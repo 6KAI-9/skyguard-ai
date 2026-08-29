@@ -1,65 +1,94 @@
 # PROBLEM_STATEMENT — SIH26073 (§0.4)
 
-**Status: NOT independently verified against sih.gov.in verbatim.** The official portal
-(`sih.gov.in`) requires an authenticated team login to view full problem-statement detail pages
-and returned `403` to an unauthenticated fetch. The text below is compiled from two independent
-third-party mirrors that scrape the official SIH 2026 listing and agree closely with each other
-and with the roadmap's own summary. Treat this as high-confidence but not verbatim-official.
-**Action item:** log in to the team's sih.gov.in dashboard and paste the verbatim official text
-here, replacing this notice, when convenient — see `docs/DECISIONS.md` ADR-0002.
-
-**Sources:**
-- https://sih2026-ps-viewer.vercel.app/ps/SIH26073
-- https://github.com/vedantchalke36/sih-2026-problem-statements (ps_2026/SIH26073)
+**Status: VERBATIM, official.** Retrieved by the team from the sih.gov.in portal login and
+pasted in directly (2026-08-29). This supersedes the earlier third-party-mirror-compiled version
+of this file. See `docs/DECISIONS.md` ADR-0003 for what changed and what it means for the build.
 
 ---
 
-## SIH26073 — AI/ML-Based Intelligent Anomaly Detection for Automatic Weather Stations (AWS)
+**Problem Statement ID:** 26073
+
+**Problem Statement Title:** AI/ML-Based Intelligent Anomaly Detection for Automatic Weather
+Stations (AWS)
 
 **Organization:** Ministry of Earth Sciences (MoES)
-**Department:** India Meteorological Department (IMD)
+**Department:** India Meteorological Department
 **Category:** Software
 **Theme:** Disaster Management
-**Submission deadline:** 20 September 2026
 
-### Problem statement
+## Description
 
-AWS observations often contain anomalies caused by sensor malfunction, communication failures,
-calibration drift, and other environmental factors that compromise forecasting accuracy.
-Traditional quality-control methods fail to catch complex anomalies in meteorological data
-streams that impact forecast accuracy.
+### Title (as suggested by the PS itself)
 
-Participants must develop an AI/ML-based intelligent anomaly detection system capable of
-automatically identifying faulty readings from weather stations using three parameters:
+> SkyGuard AI: Intelligent Real-Time Anomaly Detection System for Temperature, Pressure, and
+> Humidity Sensors in Automatic Weather Stations
+
+### Background
+
+Automatic Weather Stations (AWS) are critical components of modern meteorological observation
+networks. These stations continuously monitor atmospheric parameters and provide real-time data
+for weather forecasting, climate monitoring, disaster management, aviation, agriculture, and
+scientific research. However, AWS observations often contain anomalies caused by sensor
+malfunction, communication failures, calibration drift, power fluctuations, harsh environmental
+conditions, and data corruption. Erroneous observations can significantly impact weather
+forecasting accuracy and decision-making systems. Traditional threshold-based quality control
+methods are often insufficient for identifying complex or hidden anomalies in meteorological
+data streams.
+
+### Problem Statement
+
+Develop an AI/ML-based intelligent anomaly detection system capable of automatically identifying
+abnormal, inconsistent, or faulty observations from Automatic Weather Stations in real time
+using only the following parameters:
 
 - Temperature (°C)
 - Atmospheric Pressure (hPa)
 - Relative Humidity (%)
 
-### Core objectives
+The system should distinguish between genuine meteorological events and sensor/data anomalies
+while minimizing false alarms and enabling scalable deployment across large weather observation
+networks.
 
-The system should:
-- Detect anomalies in real-time data streams
-- Identify sensor faults, spikes, and frozen values (and communication errors)
-- Learn normal temporal and seasonal patterns
-- Perform multivariate consistency analysis
-- Provide explainable AI-based reasoning
-- Predict sensor degradation
+### Objectives
 
-### Expected deliverables
+- Detect anomalies in real-time AWS data streams.
+- Identify sensor faults, spikes, frozen values, and communication errors.
+- Learn normal temporal and seasonal patterns of temperature, pressure, and humidity.
+- Perform multivariate consistency analysis among atmospheric parameters.
+- Provide confidence scores and explainable AI-based reasoning for detected anomalies.
+- Predict possible sensor degradation and maintenance requirements.
+- Optionally suggest corrected/imputed values for anomalous observations.
 
-- Real-time alerts
-- Confidence scores
+### Expected Inputs
+
+Participants may use historical AWS datasets, simulated anomalies, or streaming sensor data
+containing the following meteorological parameters:
+
+| Parameter | Unit |
+|---|---|
+| Temperature | °C |
+| Atmospheric Pressure | hPa |
+| Relative Humidity | % |
+
+### Expected Outputs
+
+- Real-time anomaly alerts
+- Severity and confidence scores
 - Root-cause classification
 - Visualization dashboard
 - Sensor health status
-- Optionally, corrected data estimates
-- Submission format: fully executable code with example usage and a document (comprehensive
-  documentation) explaining various use cases
+- Corrected data estimation (optional)
 
-### Evaluation criteria (weights)
+### Suggested Technologies
 
-| Criterion | Weight |
+- Explainable AI (SHAP/LIME) — **Preferable**
+- Edge AI for low-power deployment on ESP32
+
+### Evaluation Criteria
+
+*(To be evaluated on anomaly-injected data)*
+
+| Criterion | Weightage |
 |---|---|
 | Innovation & Novelty | 25% |
 | Detection Accuracy | 20% |
@@ -67,5 +96,21 @@ The system should:
 | Explainability | 10% |
 | Scalability | 10% |
 | Practical Deployability | 10% |
-| Visualization / UI | 5% |
+| Visualization/UI | 5% |
 | Energy Efficiency | 5% |
+
+### Example Use Case
+
+An AWS suddenly reports a temperature of 55°C with extremely high humidity and abnormal
+pressure variation while neighboring stations show normal conditions. The AI system should
+analyze temporal and spatial consistency, identify the reading as a probable sensor anomaly,
+generate an alert, and suggest corrective action.
+
+### Grand Challenge
+
+> Can AI build a self-aware and self-healing weather observation network capable of delivering
+> trustworthy atmospheric data under all environmental conditions?
+
+### Output
+
+Fully executable code with example usage and a document explaining various use cases.

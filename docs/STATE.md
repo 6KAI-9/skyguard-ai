@@ -20,9 +20,10 @@ Hard feature freeze: Day 18 (≈2026-09-17).
       `docs/BLOCKERS.md`)
 - [ ] §0.3 — invoke `engineering:architecture` (ADRs) and `engineering:testing-strategy`
       (`docs/TEST_PLAN.md`) before scaffolding — **next action**
-- [x] §0.4 — fetch PS 26073 text → `docs/PROBLEM_STATEMENT.md`, diff vs §2 (ADR-0002). No
-      contradiction found. Caveat: compiled from mirrors, not fetched verbatim from sih.gov.in
-      (portal requires team login) — re-verify when convenient.
+- [x] §0.4 — fetch PS 26073 text → `docs/PROBLEM_STATEMENT.md`, diff vs §2 (ADR-0002, then
+      superseded with verbatim official text + 3 findings in ADR-0003). No scope contradiction.
+      Open item: decide whether to add a lightweight network-consistency dashboard view
+      (ADR-0003 finding 3) — not yet actioned.
 - [ ] §0.5 — begin Phase 1 / P0 feature work (`uv` init, ruff/mypy/pre-commit, CI skeleton,
       DB models, Alembic, Docker skeleton)
 - [ ] Freeze API contract + publish OpenAPI + mock server (**Day 2 hard deadline**)
