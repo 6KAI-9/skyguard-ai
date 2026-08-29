@@ -29,14 +29,13 @@ Hard feature freeze: Day 18 (≈2026-09-17).
 
 ## Last green commit
 
-None yet — bootstrap not committed. Will be the first commit: `chore: bootstrap skyguard-ai per
-ROADMAP.md §0`.
+`0fb6d9b` — `chore: bootstrap skyguard-ai per ROADMAP.md section 0` (2026-08-29, Day 0).
 
 ## Next action
 
-Commit the bootstrap, then run §0.3 — load `engineering:architecture` to draft initial ADRs and
-`engineering:testing-strategy` to draft `docs/TEST_PLAN.md` — before any feature code, then begin
-§0.5 / Day 1 (`uv init`, ruff/mypy/pre-commit, CI skeleton, Docker skeleton, DB models, Alembic).
+Run §0.3 — load `engineering:architecture` to draft initial ADRs and `engineering:testing-strategy`
+to draft `docs/TEST_PLAN.md` — before any feature code, then begin §0.5 / Day 1 (`uv init`,
+ruff/mypy/pre-commit, CI skeleton, Docker skeleton, DB models, Alembic).
 
 ## Blockers
 
