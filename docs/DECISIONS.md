@@ -264,3 +264,54 @@ none. Its status column is updated in the same commit as the test it tracks, the
 `docs/STATE.md` already requires. The provenance marker adds a small authoring burden to every
 document containing a number, which is the intended cost: it makes the placeholder-number failure
 mode structurally impossible rather than a thing we have to remember.
+
+---
+
+## ADR-0008 — Accept a lightweight network-consistency view into P8; actions ADR-0003 finding 3
+
+**Date:** 2026-08-30 (pre-Day-1)
+
+**Decision:** Accepted by the team. A **network-consistency panel** ships as part of the P8 dashboard:
+a same-timestamp cross-station comparison over the stations §6.2 already vendors, rendering each
+station's current deviation from the network's contemporaneous distribution as a robust z-score. It
+is a **presentation-layer view over data the plan already has** — it is explicitly *not* spatial
+interpolation, not a sixth evidence channel, and it does not feed the fusion. The anomaly score is
+computed exactly as before; this panel only shows the operator what the neighbours were doing at the
+same moment.
+
+This closes the open item ADR-0003 finding 3 left for "whoever owns `docs/STATE.md` next."
+
+**Why accepted rather than deferred or rejected.** The sponsor's own canonical example in the PS
+text is framed spatially: *"...while neighboring stations show normal conditions... analyze temporal
+**and spatial** consistency..."* ROADMAP §2's reasoning for cutting IDW/kriging stands unchanged —
+100–400 km Indian AWS spacing makes interpolation genuinely noisy — but that argument is about
+*inferring a value* at an unmeasured point, which is a much stronger claim than *displaying what the
+neighbours read*. Rejecting the whole spatial dimension because interpolation is unreliable
+overshoots. A judge who wrote or read that example will look for it, and "here is the network view"
+is a better answer than a well-argued explanation of why we did not build one.
+
+**Alternatives considered:**
+- *Defer to a P3 stretch.* Rejected on §17.1's own logic — items on the cut list get cut, so
+  deferring here is functionally a rejection with extra steps, taken without admitting it.
+- *Reject and answer verbally in Q&A.* The §2 argument is sound and would survive the question. But
+  it spends a prepared answer to avoid a panel that costs one aggregation query, and it leaves the
+  demo unable to narrate the PS's own scenario at the moment it would land hardest.
+- *Promote it to a full sixth evidence channel feeding the fusion.* Rejected firmly. That **is** the
+  scope creep §2 cut and §21 flags as the top risk. It would need its own ablation row, its own
+  validation that it reduces FAR, and it would put station-count coupling into the inference path.
+  The panel is a view; it must not become a detector without a new ADR.
+
+**Consequences and constraints this puts on other work:**
+- **Day 2, hard.** The API contract freeze must include the endpoint that serves this
+  (`GET /api/v1/stations/network-consistency`, time-window parameterised, returning per-station
+  deviation at a timestamp). Adding it after the freeze defeats the point of freezing (§15.1).
+- **Degrades gracefully.** With few stations reporting at a timestamp the z-score is meaningless.
+  The panel must show "insufficient network coverage" rather than a confident number computed from
+  two stations. This is a testable behaviour, not a nicety — it becomes a row in
+  `docs/TESTING_MATRIX.md` when the endpoint is built.
+- **Never conflated with the anomaly score in the UI.** §11.1 already forbids conflating the three
+  existing numbers; this adds a fourth surface and the same rule applies. The panel is context, and
+  the UI must not let it read as evidence that fed the verdict.
+- **Honest framing in the deck.** We say "network context view," never "spatial anomaly detection."
+  Claiming the latter for a z-score across widely spaced stations is exactly the kind of overclaim
+  §20.1 exists to prevent.

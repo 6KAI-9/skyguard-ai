@@ -27,8 +27,8 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
       available equivalents were used — recorded here so §22's mapping isn't taken as literal.)*
 - [x] §0.4 — fetch PS 26073 text → `docs/PROBLEM_STATEMENT.md`, diff vs §2 (ADR-0002, then
       superseded with verbatim official text + 3 findings in ADR-0003). No scope contradiction.
-      **Open item, still unactioned:** decide whether to add a lightweight network-consistency
-      dashboard view (ADR-0003 finding 3). See "Open decisions" below.
+      ADR-0003 finding 3 is now closed by **ADR-0008** — the network-consistency view is accepted
+      into P8 as a presentation-layer panel. Two follow-ups it creates are tracked below.
 - [ ] §0.5 — begin Phase 1 / P0 feature work (`uv` init, ruff/mypy/pre-commit, CI skeleton,
       DB models, Alembic, Docker skeleton) — **next action**
 - [ ] Freeze API contract + publish OpenAPI + mock server (**Day 2 hard deadline**)
@@ -54,14 +54,21 @@ Begin §0.5 / Day 1. In order, each with its own failing-test-first gate where a
 **P0 exit gate:** `make ci` green on an empty-but-wired repo; OpenAPI schema published; mock server
 responds.
 
+## Carried follow-ups — not blockers, but they have deadlines
+
+1. **`GET /api/v1/stations/network-consistency` must be in the Day-2 contract freeze** (ADR-0008).
+   The endpoint ships in the frozen OpenAPI schema and the mock server even though the panel itself
+   is P8 work. Adding it after the freeze defeats the freeze (§15.1).
+2. **Network-consistency graceful degradation is a testing-matrix row** (ADR-0008). When too few
+   stations report at a timestamp the panel shows "insufficient network coverage", never a z-score
+   computed from two stations. Added to `docs/TESTING_MATRIX.md` when the endpoint is built.
+3. **"Energy Efficiency" is a scored PS criterion the roadmap never mentions** (ADR-0002). No
+   architecture change needed — CPU-only LightGBM is already the efficient choice — but the deck
+   (§23) and demo script (§19) must say so explicitly. Owner: QA/Docs (§18), at P10.
+
 ## Open decisions — need a human, not an agent
 
-1. **Network-consistency dashboard view** (ADR-0003 finding 3). The official PS's own worked example
-   is a spatial scenario ("neighboring stations show normal conditions"), but ROADMAP.md §2 cut
-   spatial IDW. Proposal on the table: a presentation-layer same-timestamp cross-station z-score
-   view over the stations §6.2 already vendors — well short of IDW/kriging, no new measured
-   variable, no contradiction with §2. Options: accept into P8, defer to P3 stretch, or reject.
-   **Blocks nothing right now**; it must be settled before the P8 frontend page list is fixed.
+None currently open.
 
 ## Blockers
 
