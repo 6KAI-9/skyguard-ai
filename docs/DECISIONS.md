@@ -105,3 +105,162 @@ ADR alone.
 **Minor note:** the background text's additional fault causes (power fluctuations, data
 corruption) map cleanly onto the existing 9-type FaultLab taxonomy (§9.1) — power fluctuations →
 `COMMUNICATION`/`MISSING`, data corruption → `NOISE`/`SPIKE`/`DROP`. No new fault type needed.
+
+---
+
+## ADR-0004 — Ratify the ROADMAP §7 technology stack; defer three genuinely open choices
+
+**Date:** 2026-08-30 (pre-Day-1; Day 1 = 31 Aug per §17.2)
+
+**Decision:** The per-layer stack in `docs/ROADMAP.md` §7 is adopted as specified and is now
+binding: Python 3.12 with `uv`, FastAPI + Pydantic v2, Polars (Pandas only at library boundaries),
+scikit-learn, LightGBM per station per variable, PostgreSQL 16 + TimescaleDB with a SQLite fallback,
+SQLAlchemy 2.0 async + Alembic, native FastAPI WebSockets with in-process asyncio pub/sub,
+Next.js 15 + TypeScript strict + Tailwind v4 + shadcn/ui, pytest + pytest-asyncio + hypothesis,
+Vitest + Playwright, ruff + mypy `--strict` on `engine/` only, GitHub Actions, Docker Compose, and
+JSON run manifests in `benchmarks/results/` in place of MLflow. §7 already carries the justification
+for each choice against its obvious alternative; this ADR does not restate it. **Any deviation from
+§7 requires a new ADR that supersedes this one for that layer** — including adding a library §7 does
+not name.
+
+**Three choices §7 deliberately leaves open, decided here as deferrals rather than picks:**
+
+- **PyOD / ECOD as a second opinion to Isolation Forest.** Not a P0 dependency. It enters
+  `pyproject.toml` only if and when it earns a row in the ablation table at P4. Adding it now would
+  put a dependency in the lockfile that nothing justifies, which §1.1 forbids.
+- **uPlot for the live chart.** Recharts is the default. uPlot is adopted only after the live stream
+  is *measured* dropping frames at demo rate — §15.3 sets that test for Day 15. Switching on
+  suspicion rather than measurement is how a working chart gets replaced with a broken one on Day 16.
+- **Map rendering — MapLibre with local assets vs. a committed India TopoJSON with D3 /
+  `react-simple-maps`.** Deferred to Day 8 as §15.3 instructs, but the *constraint* is decided now
+  and is not deferrable: **no hosted tile CDN, in either option.** The venue-wifi failure mode is
+  the risk; which offline renderer wins is a taste call for the frontend owner.
+
+**Alternatives considered:** Re-derive the stack from scratch at P0. Rejected — §7 already argues
+each layer against its alternative, and a six-person team with 21 days cannot afford to relitigate
+settled choices. The useful work at P0 is not re-choosing, it is naming what §7 left open so those
+gaps do not get filled silently by whoever writes the first import.
+
+**Consequence:** `pyproject.toml` at P0 carries only what P0 through P3 actually need. Every later
+dependency arrives with a one-line justification in this file (§1.1). The three deferred items each
+have a named decision point (P4, Day 15, Day 8) rather than drifting to Day 19.
+
+---
+
+## ADR-0005 — Persistence: dual-target Postgres/TimescaleDB and SQLite, with an append-only raw table
+
+**Date:** 2026-08-30 (pre-Day-1)
+
+**Decision:** Two supported database targets behind one `DATABASE_URL`. **PostgreSQL 16 +
+TimescaleDB** is the demo and compose target — hypertables and continuous aggregates are the correct
+answer for time-series and they demo well. **SQLite + WAL via `aiosqlite`** is the test-suite and
+local-dev target, so the gate stays fast and no teammate needs Docker running to work. Timescale-
+specific DDL (`create_hypertable`, compression policies, continuous aggregates) is isolated in
+conditional Alembic migrations that no-op on SQLite; no application code branches on the backend.
+
+**The schema invariant, which is not negotiable:** the raw observation table is **append-only and
+never updated**. Corrections live in a separate `corrections` table holding a foreign key to the raw
+row, the proposed value, the method, the model version, the confidence, the prediction interval, and
+the human decision if one was made. The same rule covers QC flags and inference verdicts — derived
+state is written alongside the raw row, never over it.
+
+**Alternatives considered:**
+- *SQLite only.* Simpler, one target, no compose service that can fail live. Rejected — the
+  time-series story is a real part of the pitch, and "we used SQLite" invites the scaling question
+  with no good answer.
+- *Postgres only.* Honest, but it puts Docker in the critical path of every unit test and every
+  teammate's first hour on the project. The gate must stay fast or it gets bypassed.
+- *Mutable raw table with an audit column.* Rejected outright. It answers the judge question "can we
+  trust your correction?" with "trust us," and it makes the PROP-04 immutability property
+  unenforceable at the storage layer, where it actually needs to hold.
+
+**Consequence:** Every migration must be tested against both targets — that is real recurring cost,
+and it is accepted as the price of a fast gate. A conditional migration that is only ever exercised
+on one backend is a latent Day-17 failure, so CI runs the migration suite against both. The
+append-only rule makes the raw table monotonically growing; at the vendored data volume this is not
+a concern, and saying so is a better answer than pretending we optimised for it.
+
+---
+
+## ADR-0006 — Fusion: learned logistic primary, fixed-weight reported alongside, guard as a post-fusion gate
+
+**Date:** 2026-08-30 (pre-Day-1)
+
+**Decision:** Adopt ROADMAP §11 as specified, with the primary path being **learned logistic fusion**
+over the five channel scores, fitted on the val FaultLab labels, then **isotonic-calibrated on val**.
+The **fixed-weight variant of §11.1 ships alongside it, not instead of it** — both are reported in
+the ablation table and the numbers pick which one leads the deck. The **Extreme-Event Guard** is a
+post-fusion multiplicative gate that only ever *reduces* the score, never raises it; its strength
+parameter is tuned on val to maximise EEPR subject to a recall floor on the fault suite, and both
+sides of that trade are reported. **Explainability is the exact linear decomposition** of channel
+contributions — the fusion is linear in five bounded scores, so contributions are exact,
+deterministic, and free — with TreeSHAP on the LightGBM temporal model as the second layer telling
+us which *features* drove the residual.
+
+**Alternatives considered:**
+- *Fixed weights only.* Maximally transparent and it is the blueprint's starting point. Rejected as
+  the primary because the weights are guessed; a logistic fit over the same five inputs is exactly as
+  interpretable and learns them from evidence. Kept as a reported variant precisely because "we
+  guessed" vs "we fitted" is a comparison worth showing rather than asserting.
+- *A non-linear fusion (gradient boosting over the five channel scores).* Rejected. It would likely
+  gain a little on the sealed set and would cost the exact decomposition, which is the XAI story and
+  the thing that makes the narrative paragraph generable rather than hardcoded. Trading exact
+  explainability for a marginal metric gain is the wrong trade for this project's judging criteria.
+- *KernelSHAP over the whole pipeline.* Explicitly rejected per §11.3 — slow, approximate, and it
+  produces nothing the linear decomposition does not already give exactly. Reach for SHAP only where
+  it is exact, which is TreeSHAP on trees.
+- *An additive guard (subtract a penalty) or a hard veto.* Rejected. Multiplicative keeps the score
+  bounded in `[0,1]` without clamping, which is what PROP-03 asserts, and a hard veto would let a
+  single mis-fired guard silence a genuine fault with no gradation.
+
+**Consequence:** The fusion is fitted on synthetic labels, so its generalisation to unseen real fault
+modes is **not** established by the sealed-test number alone. That is stated plainly in the deck and
+is exactly why the NOAA ISD QC-flag validation (§14.4) is mandatory rather than optional — it is the
+answer to the strongest question a knowledgeable judge can ask. The guard also introduces a real
+failure mode we must measure, not assume away: a guard that preserves extremes by going blind to
+faults is worthless, which is what the ablation row and the paired FAR/EEPR regression gates
+(`docs/TEST_PLAN.md` §7) exist to catch.
+
+---
+
+## ADR-0007 — Test harness shape, gate ordering, and how the number-provenance check avoids false positives
+
+**Date:** 2026-08-30 (pre-Day-1)
+
+**Decision:** `docs/TEST_PLAN.md` and `docs/TESTING_MATRIX.md` are created at §0.3, before any
+scaffolding, and encode the following decisions that ROADMAP §16 left to implementation:
+
+- **Four backend suites** — `unit/`, `property/`, `integration/`, `regression/` — split by resource
+  cost, not by feature area, so the fast majority can run on every save.
+- **Coverage floors are written in exactly one place**, `pyproject.toml` under `[tool.coverage]`.
+  Documentation points at that file rather than restating the numbers, so the two cannot drift.
+- **Pytest is deliberately excluded from pre-commit**, which runs only ruff and mypy on `engine/`.
+  A commit hook slow enough to be annoying gets bypassed with `--no-verify`, and §1.1 forbids that;
+  the way to keep the rule followed is to keep the hook fast.
+- **The false-alarm ceiling `K` lives in `benchmarks/thresholds.json`**, not inline in the test, and
+  is populated once from a measured baseline at P5. Until then the FAR regression test asserts only
+  that the path runs. Raising `K` later requires an ADR.
+- **The §14.6 number-provenance check operates on an explicit-allow basis.** A naive grep for numeric
+  patterns in `docs/` also fires on coverage floors, display-band edges, and section references —
+  and a check that cries wolf gets disabled, which would defeat the entire purpose. So: files with a
+  `GENERATED — DO NOT EDIT` header are skipped wholesale; everywhere else a numeric literal must sit
+  on a line carrying an inline `<!-- threshold: <reason> -->` marker or the build fails. The marker
+  is valid **only** for configured values we chose, never for a measured result. Where a document can
+  simply point at the config file holding the number instead of restating it, that is preferred over
+  the marker.
+
+**Alternatives considered:**
+- *Write the test plan after the first modules exist.* Rejected by §0.3 and on the merits — a harness
+  designed after the code measures whatever the code happens to do.
+- *A blocklist-based provenance grep with regex exceptions.* Rejected. Exceptions accumulate silently
+  and nobody reviews them; an explicit per-line marker is visible in the diff and forces the author
+  to state which class the number belongs to.
+- *Put pytest in pre-commit for safety.* Rejected as above — it converts a followed rule into a
+  bypassed one.
+
+**Consequence:** Two more documents to keep current, and `docs/TESTING_MATRIX.md` in particular is
+worthless the moment it stops matching reality — it is a ledger, and a stale ledger is worse than
+none. Its status column is updated in the same commit as the test it tracks, the same discipline
+`docs/STATE.md` already requires. The provenance marker adds a small authoring burden to every
+document containing a number, which is the intended cost: it makes the placeholder-number failure
+mode structurally impossible rather than a thing we have to remember.

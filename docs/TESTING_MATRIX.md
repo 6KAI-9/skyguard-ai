@@ -1,0 +1,79 @@
+# TESTING_MATRIX — behavioural traceability ledger
+
+Every row of ROADMAP.md §16.1 is an automated test. This file is the ledger that proves it: one row
+per scenario, its test ID, the file that implements it, and its live status. Strategy lives in
+`docs/TEST_PLAN.md`; this file tracks execution.
+
+**Status values:** `TODO` (not written) · `RED` (written, failing as expected — the correct state
+before implementation) · `GREEN` (passing) · `BLOCKED` (see `docs/BLOCKERS.md`).
+
+**Rule:** a phase cannot be tagged green while any row scheduled for that phase is `TODO`. A row may
+never move from `RED` to `GREEN` by weakening the test (§1.1).
+
+---
+
+## Behavioural matrix — ROADMAP §16.1
+
+| ID | Scenario | Expected | Test file | Phase | Status |
+|---|---|---|---|---|---|
+| TM-01 | Clean sequence, no injection | No alert. Feeds the FAR measurement. | `regression/test_false_alarm_rate.py` | P5 | TODO |
+| TM-02 | Temperature spike, all severity bands | `SPIKE`, `faulty_variable = temperature`, every band | `integration/test_faultlab_roundtrip.py` | P6 | TODO |
+| TM-03 | Pressure spike | Detected, attributed to pressure | `integration/test_faultlab_roundtrip.py` | P6 | TODO |
+| TM-04 | Humidity spike | Detected, attributed to humidity | `integration/test_faultlab_roundtrip.py` | P6 | TODO |
+| TM-05 | Frozen value for N or more intervals | `FROZEN`, maintenance recommendation raised | `unit/test_root_cause.py` | P6 | TODO |
+| TM-06 | Gradual drift | `DRIFT`, degradation risk rises, drift slope CI excludes zero | `unit/test_health.py` | P6 | TODO |
+| TM-07 | Calibration step offset | `CALIBRATION_OFFSET`, **not** `SPIKE` | `unit/test_root_cause.py` | P6 | TODO |
+| TM-08 | Missing block | `MISSING` | `unit/test_qc_layer0.py` | P1 | TODO |
+| TM-09 | All variables absent | `COMMUNICATION` — one alert, not three | `unit/test_root_cause.py` | P6 | TODO |
+| TM-10 | Multivariate inconsistency, all values in range | `MULTIVARIATE_INCONSISTENCY` | `unit/channels/test_coherence.py` | P4 | TODO |
+| TM-11 | **`Td > T` injected** | Layer-0 hard flag, score 1.0, no ML invoked | `unit/test_qc_layer0.py` | P1 | TODO |
+| TM-12 | **Persistent genuine extreme (real heatwave from history)** | **NOT flagged.** Counted in EEPR. | `regression/test_eepr.py` | P5 | TODO |
+| TM-13 | **Real cyclone pressure drop from history** | **NOT flagged** | `regression/test_eepr.py` | P5 | TODO |
+| TM-14 | Low-confidence correction case | Routed to manual review, **not** auto-corrected | `unit/test_correction.py` | P6 | TODO |
+| TM-15 | Sensor recovers after fault window | Health recovers, alert closes | `unit/test_health.py` | P6 | TODO |
+| TM-16 | Duplicate timestamp | Rejected at ingestion | `integration/test_ingestion_pipeline.py` | P7 | TODO |
+| TM-17 | Out-of-order timestamp | Rejected or explicitly reordered — never silently accepted | `integration/test_ingestion_pipeline.py` | P7 | TODO |
+| TM-18 | Extreme value at exact physical bound | Boundary handled, no off-by-one | `unit/test_qc_layer0.py` | P1 | TODO |
+| TM-19 | Empty / single-observation station | No crash, degrades gracefully | `integration/test_inference_service.py` | P7 | TODO |
+| TM-20 | WebSocket client disconnects mid-stream | Server survives, no leak | `integration/test_websocket.py` | P7 | TODO |
+
+---
+
+## Property tests — ROADMAP §16.2
+
+| ID | Property | Test file | Phase | Status |
+|---|---|---|---|---|
+| PROP-01 | `Td ≤ T` for any generated series, seed, duration | `property/test_physics_invariants.py` | P1 | TODO |
+| PROP-02 | Every feature at `t` computable from data `≤ t` (no leakage) | `property/test_no_leakage.py` | P3 | TODO |
+| PROP-03 | `F ∈ [0,1]`; channel contributions sum to 1 | `property/test_fusion_bounds.py` | P5 | TODO |
+| PROP-04 | A correction never mutates the raw observation row | `property/test_raw_immutability.py` | P6 | TODO |
+| PROP-05 | Generator and FaultLab byte-identical for a fixed seed | `property/test_determinism.py` | P1 | TODO |
+
+---
+
+## Regression gates — ROADMAP §16.3
+
+| ID | Gate | Test file | Phase | Status |
+|---|---|---|---|---|
+| REG-FAR | Clean fixture produces at most `K` alerts (`K` from `benchmarks/thresholds.json`) | `regression/test_false_alarm_rate.py` | P5 | TODO |
+| REG-EEPR | Real-extreme fixture stays unflagged, zero tolerance | `regression/test_eepr.py` | P5 | TODO |
+
+---
+
+## Notes on rows that are easy to get wrong
+
+- **TM-07 vs TM-02.** A calibration offset and a spike both start with a jump. The distinguishing
+  evidence is persistence and the absence of a return to baseline. If TM-07 passes because the
+  detector calls everything `CALIBRATION_OFFSET`, TM-02 catches it — the two rows guard each other,
+  so never write them against the same fixture.
+- **TM-09.** The natural implementation emits three independent alerts, one per absent variable.
+  The test asserts exactly one `COMMUNICATION` alert. This is an operator-experience requirement,
+  not a cosmetic one.
+- **TM-11.** Must be caught at Layer 0, before any feature is computed. A test that passes because
+  the ML stack happened to score it high is a failing test wearing a green badge — assert that the
+  ML path was not entered.
+- **TM-12 / TM-13.** The fixtures are *real* events from the vendored station history, never
+  synthetic approximations of extremes. Synthesising the extreme would make the guard trivially
+  correct against its own assumptions.
+- **TM-18.** Test *at* the bound, on both sides, not near it. Physical bounds are exactly where
+  off-by-one errors hide.
