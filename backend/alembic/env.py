@@ -13,6 +13,7 @@ Two things differ from the generated stub, both deliberate:
 
 from __future__ import annotations
 
+import logging
 import sys
 from logging.config import fileConfig
 from pathlib import Path
@@ -29,8 +30,29 @@ from app.db.session import create_sync_engine
 
 config = context.config
 
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+if config.config_file_name is not None and not logging.getLogger().handlers:
+    # Two compounding gotchas in `logging.config.fileConfig`, not one.
+    #
+    # `disable_existing_loggers` defaults to True and disables every logger
+    # already registered in the process that `alembic.ini`'s `[loggers]`
+    # section does not explicitly name (only `root`, `sqlalchemy`, `alembic`
+    # are) — `disable_existing_loggers=False` fixes that half.
+    #
+    # It is not the whole fix: `fileConfig` *also* unconditionally replaces
+    # the root logger's handler list with whatever `[handler_console]`
+    # configures, regardless of that flag. Under `pytest`, that silently
+    # ejects the handler `caplog` attaches to root — a migration test's own
+    # `caplog.records` would come back empty for anything logged afterward,
+    # discovered because a real one did.
+    #
+    # The guard is the standard fix for both at once: only let this file
+    # configure logging when nothing has configured it yet, i.e. this is a
+    # genuinely fresh standalone process (the real `alembic upgrade head` CLI,
+    # or `docker compose`'s migration step) rather than a call made
+    # programmatically from inside an already-logging-configured process
+    # (pytest, or the FastAPI app's own startup path) that owns its handlers
+    # and must keep them.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
