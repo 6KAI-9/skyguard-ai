@@ -145,7 +145,12 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
       expressions reference them instead of re-spelling the numbers. `Td ≤ T` is now enforced as a
       property across the whole admissible domain, not just at sampled points. Three findings in
       **ADR-0011**; the two that were real defects are listed below.
-- [ ] `units.py` (§6.5) — the single place that parses or converts a unit. Nothing else may.
+- [x] `units.py` (§6.5) — `714cf8d`. Timezone-aware UTC storage with IST display, the Kelvin and
+      tenths conversions the §6.1 ladder needs, Pa→hPa, the §10.1 physical ranges, the station/MSL
+      distinction, and the `AWS-###` form. Naive datetimes and offset-less ISO strings are refused
+      rather than assumed: India is UTC+05:30, so a wrong guess shifts a record by five and a half
+      hours. The ranges live here, not in the QC module, so the two layers cannot disagree about
+      what a valid reading is.
 - [ ] Layer-0 QC (§10.1) — ranges, `Td ≤ T`, missing, heartbeat, time monotonicity. Closes
       **TM-08**, **TM-11**, **TM-18**, which are the three testing-matrix rows dated P1.
 - [ ] Synthetic generator (§6.4) — seasonal + diurnal + AR(1) temperature, semidiurnal S2 pressure
