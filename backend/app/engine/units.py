@@ -243,7 +243,22 @@ HUMIDITY_RANGE_PERCENT = (0.0, 100.0)
 #: §6.5: `AWS-###` internally. Anchored at both ends and uppercase-only, because
 #: these strings become dictionary keys and database values — accepting
 #: `aws-042` alongside `AWS-042` creates two stations out of one.
-STATION_ID_PATTERN = re.compile(r"^AWS-\d{3}$")
+#:
+#: The digit class is written `[0-9]` and **not** `\d`. Python's `\d` matches any
+#: Unicode decimal digit, so `AWS-٤٢٣` in Arabic-Indic numerals satisfied the
+#: pattern. That is a parser differential, not a cosmetic nicety: the string
+#: passed validation, `int()` read its digits as 423, and it was still not
+#: string-equal to `AWS-423` — one station becoming two rows, cache keys that
+#: never hit, and a join that silently drops observations. It also meant this
+#: validator accepted identifiers `format_station_id` cannot emit, leaving the
+#: two halves of one convention disagreeing.
+#:
+#: `re.ASCII` would fix it too, but as a flag it can be dropped by a refactor
+#: without the pattern looking any different. The explicit class cannot.
+#:
+#: Matching is done with `fullmatch`, which is what actually rejects a trailing
+#: newline — `$` alone matches before a final `\n`.
+STATION_ID_PATTERN = re.compile(r"^AWS-[0-9]{3}$")
 
 _MIN_STATION_NUMBER = 0
 _MAX_STATION_NUMBER = 999

@@ -232,6 +232,52 @@ class TestStationIdentifiers:
     def test_rejects_an_identifier_with_too_few_digits(self) -> None:
         assert not is_valid_station_id("AWS-42")
 
+    # `ruff` RUF001 flags the fullwidth digits below as confusable with ASCII.
+    # It is right, and being confusable is the entire point — these are the
+    # characters that slipped past `\d`. The rule is suppressed on that one line
+    # rather than repo-wide, so it keeps protecting every other file, where a
+    # lookalike digit really would be a mistake.
+    @pytest.mark.parametrize(
+        ("script", "candidate"),
+        [
+            ("arabic-indic", "AWS-٤٢٣"),
+            ("devanagari", "AWS-०१२"),
+            ("fullwidth", "AWS-０４２"),  # noqa: RUF001
+        ],
+    )
+    def test_rejects_non_ascii_decimal_digits(self, script: str, candidate: str) -> None:
+        """A parser differential, and the reason `[0-9]` is written out rather
+        than `\\d`.
+
+        Python's `\\d` matches **any** Unicode decimal digit, so `AWS-٤٢٣` in
+        Arabic-Indic numerals satisfies `^AWS-\\d{3}$`. That single fact splits
+        the system three ways: the string passes validation, `int()` parses its
+        digits as 423, and yet it is not string-equal to `AWS-423`. The result
+        is two rows in `stations` for one station, cache keys that never hit,
+        and a join that silently drops observations.
+
+        It also puts the two halves of this module in disagreement:
+        `format_station_id` can only ever emit ASCII, so the validator was
+        accepting identifiers the formatter cannot produce.
+        """
+        assert not is_valid_station_id(candidate)
+
+    def test_rejects_a_trailing_newline(self) -> None:
+        """`$` matches before a final newline in Python, so `re.match` on this
+        pattern would accept `"AWS-042\\n"`. `fullmatch` is what actually closes
+        that, and this test is here so a later switch to `match` fails loudly
+        rather than silently admitting whitespace-terminated identifiers.
+        """
+        assert not is_valid_station_id("AWS-042\n")
+
+    def test_every_formatted_identifier_validates(self) -> None:
+        """The formatter and the validator must agree across the whole range.
+
+        They are the two halves of one convention (§6.5); if either drifts, one
+        module writes identifiers another rejects.
+        """
+        assert all(is_valid_station_id(format_station_id(n)) for n in range(0, 1000))
+
     def test_rejects_a_number_outside_the_three_digit_range(self) -> None:
         with pytest.raises(ValueError, match="station number"):
             format_station_id(1000)
