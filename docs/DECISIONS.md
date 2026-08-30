@@ -353,6 +353,7 @@ is a leftover. Removing a dependency means striking its row in the same commit.
 | `lightgbm` | The primary temporal model, locked by §2. The Windows build risk ADR-0004 flagged is retired — it installed clean. |
 | `pyyaml` | FaultLab scenarios are YAML (§12), so scenario loading needs a parser. |
 | `httpx` | The data-acquisition client (§6), and the transport the API tests drive the ASGI app through — `httpx.ASGITransport`, rather than starlette's `TestClient`, which now warns unless `httpx2` is installed and so fails under `filterwarnings = ["error"]`. |
+| `meteostat` | Source 1 of the §6.1 acquisition ladder — hourly Indian station observations, no API key, free for non-commercial use (cited in `docs/DATASET_CARD.md`). Brings `pandas` transitively (its own return type); nothing in this project imports `pandas` directly — Polars converts at the acquisition boundary and nowhere else. |
 
 ### Development
 
@@ -625,3 +626,88 @@ half of the property test. `RH = 100*e/e_s(T)` is additionally clamped to
 `[rh_min_percent, 100.0]`, with `rh_min_percent = 1.0` chosen — like `physics.
 MIN_RELATIVE_HUMIDITY_PERCENT` in ADR-0011 — to sit comfortably above the numerical floor `physics.py`
 enforces, so the generator can never itself produce the value that floor exists to reject.
+
+---
+
+## ADR-0013 — Acquisition: station selection by query not memory, three candidates excluded, the period, and an Alembic logging defect found along the way
+
+**Date:** 2026-08-31 (P1, ROADMAP §6.1–§6.3)
+
+**Context.** §6.1's Meteostat vendoring needed a concrete station list, a concrete period, and a
+decision about three climate-relevant candidates that turned out not to have real-observation
+hourly coverage. None of these are specified by the roadmap in enough detail to be mechanical, so
+each is recorded here.
+
+### 1. The station registry was built by querying Meteostat, not by typing WMO numbers from memory
+
+§1.1 forbids hardcoding an expected value copied from a possibly-wrong source. The same discipline
+applies to *identifiers*: rather than recalling WMO station numbers for target cities, each
+candidate city's known coordinates were queried against `meteostat.stations.nearby()`, and the
+returned station's name, elevation, and distance to the query point were checked against
+`meteostat.stations.meta()` before it entered the registry. All nine resolved within roughly 7 km
+of their named city. This is slower than typing nine numbers from memory and produces a registry
+that is actually verified rather than merely plausible.
+
+### 2. Three candidates — Jodhpur, Shimla, Guwahati — are excluded, not backfilled with model data
+
+§6.2 asks for stations spanning "coastal humid, inland arid, high-altitude, monsoon-heavy."
+Jodhpur (Thar desert, inland arid), Shimla (Himalayan hill station, high-altitude), and Guwahati
+(Northeast India, the most extreme monsoon rainfall in the country) were the strongest candidates
+for three of those four zones. `meteostat.stations.inventory()` showed none of the three has
+real-observation hourly coverage on Meteostat's blended network (`dwd_mosmix`) spanning multiple
+years — their only multi-year hourly option is `metno_forecast`, which is **numerical model
+output**, not station observations. Two more arid alternates (Jaisalmer, Bhuj) and two more
+high-rainfall alternates (Shillong, Cherrapunji) were checked and have the identical gap, which is
+evidence this is a structural limitation of Meteostat's coverage for these regions rather than an
+unlucky first pick.
+
+**Decision:** exclude all three rather than silently accept model output as if it were observed
+data. This project's premise is a trust layer over genuine sensor readings; quietly mixing model
+reanalysis into a "real vendored dataset" would undermine the exact claim §14.4's real-label
+validation exists to make. Nine stations still clear §6.2's 8–15 floor and still span three of the
+four named zones (Srinagar covers high-altitude at 1664 m; Nagpur and Ahmedabad are the closest
+available real-observation stand-ins for arid, semi-arid rather than true desert). The gap is
+recorded in `docs/DATASET_CARD.md` rather than left for a reader to discover by noticing an absence.
+
+### 3. The period is 2021-01-01 to 2024-12-31
+
+Coverage on the blended provider begins 2018-01-28. The first roughly two and a half years were
+skipped as a stabilisation margin — a newly onboarded blended pipeline is exactly where a lower,
+still-improving completeness figure would live, and the four years chosen for the actual dataset
+all measured effectively complete (`docs/DATA_PROFILE.md`, generated, has the exact per-station
+figures). Four full calendar years span four monsoon cycles and end safely before this project's
+"today" (`docs/STATE.md`).
+
+### 4. Pressure is confirmed MSL two ways, not one
+
+`docs/STATE.md`'s carried follow-up and §6.2 both require stating explicitly whether `pres` is
+station-level or mean-sea-level. Meteostat's own documentation says MSL, and this is now confirmed
+independently: Srinagar sits at 1664 m elevation, where the difference between station-level and
+MSL pressure is on the order of 190–200 hPa at the standard ~12 hPa/100 m approximation, yet its
+fetched values sit in the same roughly 990–1040 hPa band as the sea-level stations. A station-level
+reading at that altitude would show roughly 840–880 hPa instead. The data itself, not only the
+documentation, says MSL.
+
+### 5. A real, previously-dormant logging defect, found while building this and fixed at its source
+
+`backend/tests/unit/test_data_acquisition.py`'s fallback-logging test failed only when run after
+`backend/tests/integration/test_schema_governance.py`, never in isolation. Cause:
+`backend/alembic/env.py` called `logging.config.fileConfig()` with its default
+`disable_existing_loggers=True`, which disables every logger already registered in the process
+that `alembic.ini`'s `[loggers]` section does not name — under `pytest`, every test module (and
+every logger a module creates at import time, such as `data_acquisition.py`'s) is imported during
+collection, before a single test runs, so the *first* real migration in a session used to silently
+disable every application logger for the rest of the process. `disable_existing_loggers=False`
+closed half of it; the other half is that `fileConfig` also unconditionally replaces the root
+logger's handler list regardless of that flag, which would have ejected `pytest`'s own log-capture
+handler had the two ever raced. Fixed with the standard guard —
+`if config.config_file_name is not None and not logging.getLogger().handlers:` — so Alembic only
+configures logging when nothing already has (the real `alembic upgrade head` CLI, a genuinely fresh
+process), and never inside an already-configured process such as `pytest` or the running
+application. `backend/tests/integration/test_alembic_logging.py` runs a real migration and proves a
+logger created beforehand survives it, both the `.disabled` flag and actual delivery through
+`caplog`.
+
+This was not this session's code to begin with — it predates P1 — and was found only because a
+new module's logging assertion happened to be the first thing in the whole suite that checked
+logger state after a migration ran.

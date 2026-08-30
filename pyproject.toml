@@ -25,6 +25,7 @@ dependencies = [
     "lightgbm>=4.5",
     "pyyaml>=6.0",
     "httpx>=0.28",
+    "meteostat>=2.1.4",
 ]
 
 [dependency-groups]

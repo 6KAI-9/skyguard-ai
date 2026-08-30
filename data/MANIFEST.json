@@ -1,0 +1,74 @@
+[
+  {
+    "path": "AWS-001.parquet",
+    "sha256": "0d21cb59bc09ddbb8387730b661d073f9d3535034bd5522584d8a5731c80f283",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-001",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-002.parquet",
+    "sha256": "4a26b847770476d8f1120c155846dea7b30436014545734ec598d5582aa1c3ef",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-002",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-003.parquet",
+    "sha256": "c0d13c194f8172f2bbc4b5f1c4ea4b9803d730fa5acd287951005dde97efac83",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-003",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-004.parquet",
+    "sha256": "e1d374e91d31d819d3c5c4159b03674b67f86fbcc676544db80242646d4c0e15",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-004",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-005.parquet",
+    "sha256": "06f4548130f2bba47f2efc51de9e44e0b4f46299faf838b0b83263d8dc271670",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-005",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-006.parquet",
+    "sha256": "06e90293b3769054f3fb39d3e67bb7930f463deeb460a9b87b18d9262698b0dd",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-006",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-007.parquet",
+    "sha256": "1c81b3aed8bebfa181ffefb2bb12a2e8e6b4b9250608917fd9c06e7993e6ea28",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-007",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-008.parquet",
+    "sha256": "a8d5680725bde435436b61d2eeda362519766d958935899d69335dfd39194abd",
+    "row_count": 35028,
+    "source": "meteostat",
+    "station_id": "AWS-008",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  },
+  {
+    "path": "AWS-009.parquet",
+    "sha256": "c4a85ba9a77506cb059746ae48eb0a1c784deb99786c3276b28679dea0b6fb7d",
+    "row_count": 35064,
+    "source": "meteostat",
+    "station_id": "AWS-009",
+    "retrieved_at": "2026-08-30T19:10:13.958442+00:00"
+  }
+]

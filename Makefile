@@ -19,8 +19,8 @@ UV := uv
 .DEFAULT_GOAL := help
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
         provenance contract contract-verify ci ci-python frontend-lint frontend-build \
-        docker-build data data-verify faultlab-verify bench-baselines bench-ablation \
-        bench-report hooks clean
+        docker-build data data-verify data-profile faultlab-verify bench-baselines \
+        bench-ablation bench-report hooks clean
 
 ## ---------------------------------------------------------------------------
 ## Setup
@@ -146,11 +146,22 @@ ci: ci-python frontend-lint frontend-build docker-build  ## the full gate
 ## exit code 0, and a no-op target that silently succeeds is exactly that lie.
 ## ---------------------------------------------------------------------------
 
-data:  ## P1 — acquire and vendor the station data
-	@echo "make data: not implemented until P1 (ROADMAP section 6)." >&2; exit 1
+## §6.2: >= 3 years hourly, spanning multiple monsoon cycles. 2021-2024 is four
+## full calendar years, ending safely before "today" (docs/STATE.md), and skips
+## early 2018 while Meteostat's blended hourly pipeline was still stabilising.
+DATA_START := 2021-01-01
+DATA_END := 2024-12-31
+
+data:  ## P1 — acquire and vendor the station data (idempotent-in-intent; §6.1/§6.3)
+	$(UV) run python scripts/data_acquisition.py \
+		--out-dir data/raw --manifest data/MANIFEST.json \
+		--start $(DATA_START) --end $(DATA_END) --seed 20260831
 
 data-verify:  ## P1 gate — checksums against data/MANIFEST.json
-	@echo "make data-verify: not implemented until P1 (ROADMAP section 6.3)." >&2; exit 1
+	$(UV) run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
+
+data-profile:  ## Regenerate docs/DATA_PROFILE.md from data/raw/ (§6.3; GENERATED, never hand-edit)
+	$(UV) run python scripts/profile_data.py --data-dir data/raw --manifest data/MANIFEST.json --out docs/DATA_PROFILE.md
 
 faultlab-verify:  ## P2 gate — injectors, scenarios, sealed suites
 	@echo "make faultlab-verify: not implemented until P2 (ROADMAP section 9.4)." >&2; exit 1
