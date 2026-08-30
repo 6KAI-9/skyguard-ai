@@ -88,6 +88,22 @@ class TestVapourPressure:
             0.5 * saturation_vapour_pressure(25.0), rel=1e-12
         )
 
+    def test_at_saturation_is_bit_identical_to_saturation_vapour_pressure(self) -> None:
+        """`hypothesis` found `vapour_pressure(33.5, 100.0)` one ULP above
+        `saturation_vapour_pressure(33.5)` — a genuine violation of `e <= e_s`,
+        not a tolerance artefact.
+
+        The formula is `e_s(T) * RH/100`. At `RH = 100` that is
+        `e_s(T) * 100.0 / 100.0`: multiplying by 100.0 and dividing by 100.0 is
+        not guaranteed to round-trip exactly in binary floating point, even
+        though multiplying by `1.0` directly is. Saturation is therefore
+        answered directly rather than through the general formula, the same
+        treatment `dew_point` already gets at `RH = 100` and for the same
+        reason: the property `e <= e_s` must hold as `<=`, not "within a
+        tolerance of `<=`".
+        """
+        assert vapour_pressure(33.5, 100.0) == saturation_vapour_pressure(33.5)
+
     def test_rejects_relative_humidity_at_or_below_zero(self) -> None:
         """§6.5 and §10.1: 0 < RH <= 100. RH = 0 is physically implausible at
         the surface and is treated as suspect, not as a valid input.

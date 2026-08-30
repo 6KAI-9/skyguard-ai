@@ -131,18 +131,32 @@ def vapour_pressure(t_celsius: float, rh_percent: float) -> float:
     (§6.4) and the quantity Channel D reasons over (§10.4), because unlike RH it
     does not swing simply because the air warmed up.
 
+    At ``RH = 100`` the formula reads ``e_s(T) * 100.0 / 100.0``, and that
+    round trip is not guaranteed to return ``e_s(T)`` bit-for-bit — multiplying
+    by ``100.0`` and dividing by ``100.0`` can round differently from
+    multiplying by ``1.0`` directly. ``hypothesis`` found the case:
+    ``vapour_pressure(33.5, 100.0)`` came back one ULP above
+    ``saturation_vapour_pressure(33.5)``, which breaks ``e <= e_s`` as a hard
+    inequality rather than as something merely close. Saturation is therefore
+    answered directly, the same treatment ``dew_point`` already gets at
+    ``RH = 100`` and for the same reason.
+
     Args:
         t_celsius: Air temperature in degrees Celsius.
         rh_percent: Relative humidity in per cent, ``0 < RH <= 100``.
 
     Returns:
-        Actual vapour pressure in hectopascals.
+        Actual vapour pressure in hectopascals. Never above the saturation
+        value at the same temperature.
 
     Raises:
         ValueError: If the temperature or the relative humidity is inadmissible.
     """
     _check_relative_humidity(rh_percent)
-    return saturation_vapour_pressure(t_celsius) * rh_percent / 100.0
+    es = saturation_vapour_pressure(t_celsius)
+    if rh_percent == 100.0:
+        return es
+    return es * rh_percent / 100.0
 
 
 def dew_point(t_celsius: float, rh_percent: float) -> float:

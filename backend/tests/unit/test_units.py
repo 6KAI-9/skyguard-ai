@@ -147,41 +147,38 @@ class TestPressureConversions:
 
 class TestPressureReference:
     """§6.5 demands the station/MSL distinction be stated explicitly, in every
-    schema and in the dataset card.
+    schema and in the dataset card. It is not cosmetic: station pressure at
+    1000 m altitude runs roughly 100 hPa below mean-sea-level pressure — larger
+    than any weather signal in the record, and enough to put a perfectly
+    healthy high-altitude station outside the QC range if the two are
+    conflated.
 
-    It is not cosmetic. Station pressure at 1000 m altitude runs roughly 100 hPa
-    below mean-sea-level pressure — larger than any weather signal in the
-    record, and enough to put a perfectly healthy high-altitude station outside
-    the QC range if the two are conflated.
+    The type itself is not tested here. It belongs to `app.schemas.common` —
+    frozen onto the wire by the Day-2 contract (ADR-0010) as `STATION` / `MSL`,
+    before this constant existed to need one. An earlier version of this module
+    defined a second, incompatible `PressureReference` (`station` /
+    `mean_sea_level`, lowercase) rather than importing the one that already
+    existed; that duplicate is what these tests used to check. What is left to
+    verify here is narrower and specific to `units.py`'s own job: that it
+    re-exports the real thing rather than a copy, and that its one fact about a
+    data source points at the right member.
     """
 
-    def test_both_references_exist_and_are_distinct(self) -> None:
-        assert PressureReference.STATION != PressureReference.MEAN_SEA_LEVEL
-
-    def test_values_are_stable_strings_fit_for_a_schema_column(self) -> None:
-        """These are persisted and appear in the frozen API contract, so they
-        must be readable strings rather than positional integers that silently
-        change meaning if a member is ever inserted between them.
+    def test_reexports_the_frozen_contracts_enum_rather_than_a_copy(self) -> None:
+        """Importing `PressureReference` from `app.engine.units` must yield the
+        exact object `app.schemas.common` defines — not a same-named type with
+        different values, which is the defect this replaced.
         """
-        assert PressureReference.STATION.value == "station"
-        assert PressureReference.MEAN_SEA_LEVEL.value == "mean_sea_level"
+        from app.schemas.common import PressureReference as ContractPressureReference
 
-    def test_the_enum_is_a_taxonomy_not_a_source_registry(self) -> None:
-        """Exactly two kinds of pressure reference exist, and per-source
-        defaults live outside the enum so it does not grow a member per entry in
-        the §6.1 ladder.
-        """
-        assert set(PressureReference) == {
-            PressureReference.STATION,
-            PressureReference.MEAN_SEA_LEVEL,
-        }
+        assert PressureReference is ContractPressureReference
 
     def test_meteostat_default_is_documented_as_mean_sea_level(self) -> None:
         """A STATE.md carried follow-up and §6.2 both call this out: Meteostat
         reports MSL. Pinning it here means the dataset card cannot claim
         otherwise without this test failing.
         """
-        assert METEOSTAT_PRESSURE_REFERENCE is PressureReference.MEAN_SEA_LEVEL
+        assert METEOSTAT_PRESSURE_REFERENCE is PressureReference.MSL
 
 
 class TestPhysicalRanges:

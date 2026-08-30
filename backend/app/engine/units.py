@@ -15,6 +15,8 @@ Timestamp            ISO 8601    UTC, timezone-aware. Store UTC, display IST.
                                  Never store a naive datetime.
 Temperature          degC        one decimal
 Pressure             hPa         state station or MSL explicitly, everywhere
+                                 (``app.schemas.common.PressureReference``,
+                                 frozen by the Day-2 contract — not redefined here)
 Relative humidity    %           0 < RH <= 100
 Dew point            degC        derived, never ingested as truth
 Vapour pressure      hPa         derived
@@ -30,8 +32,9 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from enum import StrEnum
 from zoneinfo import ZoneInfo
+
+from app.schemas.common import PressureReference
 
 __all__ = [
     "DISPLAY_TIMEZONE",
@@ -170,38 +173,21 @@ def tenths_celsius_to_celsius(tenths: int) -> float:
 #: §10.1 Layer-0 physical range, in hPa.
 PRESSURE_RANGE_HPA = (850.0, 1080.0)
 
-
-class PressureReference(StrEnum):
-    """Whether a pressure reading is station-level or reduced to mean sea level.
-
-    §6.5 requires this to be stated explicitly in every schema and in the
-    dataset card, and §6.2 repeats the requirement. The reason is arithmetic
-    rather than pedantic: station pressure at 1000 m runs roughly 100 hPa below
-    the mean-sea-level value for the same air. That is an order of magnitude
-    larger than any weather signal in the record, and it is enough to push a
-    perfectly healthy high-altitude station outside
-    :data:`PRESSURE_RANGE_HPA` — which the system would report as a sensor
-    failure rather than as the unit confusion it actually is.
-
-    The members carry string values because they are persisted and appear in the
-    frozen API contract; positional integers would change meaning if a member
-    were ever inserted between them.
-    """
-
-    STATION = "station"
-    MEAN_SEA_LEVEL = "mean_sea_level"
-
-
 #: What Meteostat's `pres` column actually is. Source 1 in the §6.1 ladder
 #: reports **mean-sea-level** pressure, which §6.2 requires the dataset card to
 #: state out loud and which a STATE.md carried follow-up tracks.
 #:
-#: This is a module constant rather than a member of `PressureReference`,
-#: because "what Meteostat defaults to" is a fact about a data source, not a
-#: kind of pressure reference. Folding it into the enum would mean an
-#: `ISD_DEFAULT` and an `OPENMETEO_DEFAULT` joining it as the §6.1 ladder is
-#: worked through, turning a two-member taxonomy into a source registry.
-METEOSTAT_PRESSURE_REFERENCE = PressureReference.MEAN_SEA_LEVEL
+#: The type is `app.schemas.common.PressureReference` — the enum the Day-2
+#: contract freeze (ADR-0010) already put on the wire as `STATION` / `MSL`, used
+#: by `stations.py`, `observations.py`, and the fixture mock. An earlier version
+#: of this module defined a second, incompatible `PressureReference` here
+#: (`station` / `mean_sea_level`, lowercase) before this constant existed to
+#: need one. Two enums for one wire concept is exactly the drift §6.5 exists to
+#: prevent — it was caught and removed rather than left to diverge quietly.
+#: `app.schemas.common` costs nothing to import: it is pure `StrEnum`
+#: definitions with no pydantic or FastAPI dependency, so this does not pull the
+#: API layer into the engine.
+METEOSTAT_PRESSURE_REFERENCE = PressureReference.MSL
 
 
 def tenths_hpa_to_hpa(tenths: int) -> float:
