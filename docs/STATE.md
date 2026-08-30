@@ -151,8 +151,17 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
       rather than assumed: India is UTC+05:30, so a wrong guess shifts a record by five and a half
       hours. The ranges live here, not in the QC module, so the two layers cannot disagree about
       what a valid reading is.
-- [ ] Layer-0 QC (§10.1) — ranges, `Td ≤ T`, missing, heartbeat, time monotonicity. Closes
-      **TM-08**, **TM-11**, **TM-18**, which are the three testing-matrix rows dated P1.
+- [x] Layer-0 QC (§10.1). `evaluate_range` (missing + physical bounds, the
+      humidity lower bound correctly exclusive where T/P are inclusive), `evaluate_psychrometric`
+      (Td<=T, exact — converts a corrupted-RH domain failure into `ERRONEOUS` rather than letting it
+      raise), `evaluate_observation` (combines both, and deliberately skips the psychrometric check
+      when temperature is already `ERRONEOUS` — running it anyway would misattribute a temperature
+      sentinel's exception to humidity), `mask_erroneous` (the "mask first, compute second"
+      primitive), plus the pure predicates `has_heartbeat_gap` / `is_time_monotonic` that P6/P7
+      enforcement will call. Reuses `QCFlag`/`Variable` from the frozen contract rather than
+      redefining them. Closes **TM-08**, **TM-11**, **TM-18**. Boundary logic mutation-checked, not
+      just passing: an off-by-one and a wrong-inclusivity mutation each failed at exactly the
+      boundary test written to catch it.
 - [ ] Synthetic generator (§6.4) — seasonal + diurnal + AR(1) temperature, semidiurnal S2 pressure
       tide, vapour pressure as the primitive humidity state. Byte-reproducible under a seed.
 - [ ] Acquisition: Meteostat, then NOAA ISD (§6.1). **ISD is not optional** — its per-observation QC
@@ -195,18 +204,11 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
 
 ## Next action
 
-**Layer-0 QC (§10.1) is next.** `units.py` is done (`714cf8d`, `85241bb`), so the ranges Layer-0
-checks against already exist in one place and the QC module must import them rather than restate
-them. Layer-0 closes **TM-08, TM-11, TM-18** — the only three testing-matrix rows dated P1 — and it
-is the last thing standing between the generator and a fixture the FaultLab can inject into at P2.
+**Layer-0 QC is done** — `units.py`, `evaluate_range`/`evaluate_psychrometric`/`evaluate_observation`/
+`mask_erroneous`, plus the `has_heartbeat_gap`/`is_time_monotonic` predicates P6/P7 will enforce
+against. TM-08, TM-11, TM-18 are GREEN in `docs/TESTING_MATRIX.md`.
 
-Two things it must get right, both already stated in §10.1: erroneous values are **masked before**
-any rolling statistic is computed, not after (a single −999 poisons a 24-hour window and cascades
-false alarms for a day), and `Td > T` is caught at Layer 0 **before any feature is computed** —
-`docs/TESTING_MATRIX.md` notes that a TM-11 test which passes because a *downstream* channel caught
-it is not passing.
-
-After that, in order: the synthetic generator (§6.4), then acquisition (§6.1). The generator comes
+**The synthetic generator (§6.4) is next, then acquisition (§6.1).** The generator comes
 first on purpose. §1.1 forbids blocking the build on network availability, and a generator that
 already works means an acquisition failure degrades to a loud fallback rather than to a stopped
 build. Acquisition then needs `meteostat` added with an ADR-0009 dependency line, and **NOAA ISD is
