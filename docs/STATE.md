@@ -188,11 +188,16 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
 
 ## Next action
 
-**Continue P1 with `units.py` (§6.5), then Layer-0 QC (§10.1).** That order is deliberate:
-Layer-0's range checks are unit assertions, and §6.5 says one module parses or converts a unit and
-nothing else does. Layer-0 then closes **TM-08, TM-11, TM-18** — the only three testing-matrix rows
-dated P1 — and it is the last thing standing between the generator and a fixture the FaultLab can
-inject into at P2.
+**Layer-0 QC (§10.1) is next.** `units.py` is done (`714cf8d`, `85241bb`), so the ranges Layer-0
+checks against already exist in one place and the QC module must import them rather than restate
+them. Layer-0 closes **TM-08, TM-11, TM-18** — the only three testing-matrix rows dated P1 — and it
+is the last thing standing between the generator and a fixture the FaultLab can inject into at P2.
+
+Two things it must get right, both already stated in §10.1: erroneous values are **masked before**
+any rolling statistic is computed, not after (a single −999 poisons a 24-hour window and cascades
+false alarms for a day), and `Td > T` is caught at Layer 0 **before any feature is computed** —
+`docs/TESTING_MATRIX.md` notes that a TM-11 test which passes because a *downstream* channel caught
+it is not passing.
 
 After that, in order: the synthetic generator (§6.4), then acquisition (§6.1). The generator comes
 first on purpose. §1.1 forbids blocking the build on network availability, and a generator that
