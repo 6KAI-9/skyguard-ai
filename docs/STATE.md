@@ -163,7 +163,7 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
 - [ ] `docs/DATASET_CARD.md` and `docs/DATA_PROFILE.md` (§6.2). The card must state explicitly
       whether `pres` is station-level or MSL — Meteostat reports MSL.
 
-### P1 progress — two defects the physics work uncovered
+### P1 progress — defects found so far
 
 1. **`make cov-physics` could never have passed.** The recipe read
    `--cov=backend/app/engine/physics`. `--cov` accepts a directory or an importable module name and
@@ -177,6 +177,14 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
    `math domain error`. Separately, dew point missed exact saturation by one ULP in *both*
    directions, and the overshoot direction trips Layer-0 QC into flagging saturated air as
    erroneous. Both fixed in the module, both reasoned through in ADR-0011.
+3. **The station-id validator accepted non-ASCII digits** (`85241bb`, found by the background
+   security review of `714cf8d`). `^AWS-\d{3}$` matched `AWS-٤٢٣` in Arabic-Indic numerals,
+   because Python's `\d` covers every Unicode decimal digit. The string validated, `int()` read
+   its digits as 423, and it was still not string-equal to `AWS-423` — one station becoming two
+   rows, cache keys that never hit, and a join silently dropping observations. Now
+   `^AWS-[0-9]{3}$`, written as an explicit class rather than an `re.ASCII` flag a refactor could
+   drop invisibly, with a round-trip test asserting the formatter and the validator agree across
+   all 1000 identifiers.
 
 ## Next action
 
