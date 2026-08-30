@@ -483,3 +483,72 @@ tripwire fails if the enumeration ever returns nothing again.
 - *Let the mock hold state so feedback and injections accumulate.* Rejected. Two teammates hitting
   one mock would get different answers, which is the single thing a contract mock must never do.
   Determinism is asserted: every GET is byte-identical across calls.
+
+---
+
+## ADR-0011 — The physics module: an enforced humidity floor, exact saturation, and a coverage gate that never worked
+
+**Date:** 2026-08-30 (P1, ROADMAP §10.2)
+
+**Context.** `backend/app/engine/physics.py` is the first engine module. Everything downstream —
+the synthetic generator (§6.4), the feature library (§10.3), Channel D coherence (§10.4) — derives
+its humidity physics from it, and §16.3 holds it to 100 per cent coverage. Three things had to be
+decided that the roadmap does not specify.
+
+### 1. The admissible humidity domain has a floor, and it is `1e-3` per cent
+
+§10.1 writes the humidity range as `0 < RH <= 100`. That is a statement about meteorology. Read
+literally as a float comparison it is not a usable precondition: `hypothesis` produced
+`RH = 5e-324`, the smallest positive double, which satisfies `0 < RH` and then makes `RH/100`
+underflow to exactly zero, so `ln(RH/100)` raised a bare `math domain error` naming neither the
+module nor the offending value. `vapour_pressure` had the same problem one step later — `e_s * RH/100`
+underflows to `0.0`, breaking the "vapour pressure is strictly positive" invariant.
+
+**Decision:** `MIN_RELATIVE_HUMIDITY_PERCENT = 1e-3`, enforced in the shared guard.
+
+**This is not a physical claim and must not be cited as one.** AWS humidity sensors resolve to about
+0.1 per cent, and the driest surface air on record sits near 1 per cent, so the floor is three orders
+of magnitude below anything an instrument can report and cannot reject a real observation. It marks
+the point below which IEEE-754 doubles stop representing the intermediate quantities. A value beneath
+it is a corrupt reading, and classifying corrupt readings is QC layer 0's job (flag `3`), not the
+physics module's. `test_the_floor_is_far_below_any_instrument_resolution` fails if anyone raises it
+into the range of real data.
+
+**Rejected alternative:** reformulating as `ln(RH) - ln(100)` to dodge the underflow. It fixes
+`dew_point` and does nothing for `vapour_pressure`, so the module would still have been total on
+part of its declared domain only — a guard that is honest about the domain beats one that is clever
+about half of it.
+
+### 2. Saturation is answered from the algebra, not from a rounding of it
+
+§10.2 states `Td <= T` "with equality iff RH = 100". In binary floating point the expression misses
+in **both** directions: at `T = 40` it returns `40.000000000000007`, at `T = 1.275390625` (again
+found by `hypothesis`) it returns `1.2753906249999998`.
+
+The overshoot is the dangerous one. Layer-0 QC treats `Td > T` as **erroneous**, flag `3`, and drops
+the observation from every rolling statistic — and fog and monsoon cloud hold RH at 100 for hours,
+so one unit in the last place would condemn the most ordinary humid data in the record.
+
+**Decision:** `dew_point` returns `t_celsius` exactly when `rh_percent == 100.0`, and passes every
+other result through `min(..., t_celsius)`. The short-circuit is not a special case bolted on to
+satisfy a test: the algebra proves the answer is exactly `T` there, so returning `T` is the *more*
+correct value. The clamp remains for `RH = 99.99…`, where float error can still push a legitimately
+sub-saturation value over the line. Neither can disguise a wrong formula — the unsaturated branch is
+pinned by a hand-computed value and by the `e_s(Td) == e(T, RH)` round-trip.
+
+### 3. `make cov-physics` could never have passed, and this is why it was found now
+
+The recipe read `--cov=backend/app/engine/physics`. `--cov` accepts a directory, measured as a
+filesystem tree, or an importable module name; it does **not** accept a path to a single file.
+Neither that form nor `…/physics.py` collects anything, so the target reported `0%` against
+`--cov-fail-under=100` — a gate that could not go green under any implementation.
+
+It was invisible during P0 because there was no `physics.py` to measure, so "no data to report" and
+"nothing exists yet" looked identical. The recipe now names the module as Python imports it,
+`app.engine.physics`, resolvable through pytest's `pythonpath = ["backend"]`, and carries a comment
+explaining why it differs from `cov-engine` directly above it, where the directory form is correct.
+
+**Verified failing, not merely passing.** A deliberately uncovered four-line function was added to
+`physics.py`; `make cov-physics` dropped to 86.49 per cent, exited 2, and named the uncovered lines.
+Removing it returned the target to 100 per cent and exit 0. Per `docs/STATE.md`'s standing rule, a
+gate only observed passing has not been observed working.

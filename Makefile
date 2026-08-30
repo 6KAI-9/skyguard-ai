@@ -84,8 +84,16 @@ cov-engine:  ## coverage against the stricter engine floor
 	$(UV) run pytest -q --cov=backend/app/engine --cov-report=term-missing \
 		--cov-fail-under=$$($(UV) run python scripts/coverage_floor.py engine)
 
+## `--cov` takes either a directory, measured as a filesystem tree, or an
+## importable module name. It does NOT take a path to a single file: both
+## `backend/app/engine/physics` and `backend/app/engine/physics.py` collect
+## nothing and report 0%, which under `--cov-fail-under=100` is a target that
+## can never go green. This recipe therefore names the module the way Python
+## imports it — `app.engine.physics`, resolvable because pytest's
+## `pythonpath = ["backend"]` puts `app` on sys.path — unlike `cov-engine`
+## above, where the directory form is correct. The discrepancy is deliberate.
 cov-physics:  ## physics.py must be fully covered or the build fails
-	$(UV) run pytest -q --cov=backend/app/engine/physics --cov-report=term-missing \
+	$(UV) run pytest -q --cov=app.engine.physics --cov-report=term-missing \
 		--cov-fail-under=$$($(UV) run python scripts/coverage_floor.py physics)
 
 ## ---------------------------------------------------------------------------
