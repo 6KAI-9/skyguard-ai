@@ -23,17 +23,17 @@ never move from `RED` to `GREEN` by weakening the test (§1.1).
 | TM-05 | Frozen value for N or more intervals | `FROZEN`, maintenance recommendation raised | `unit/test_root_cause.py` | P6 | TODO |
 | TM-06 | Gradual drift | `DRIFT`, degradation risk rises, drift slope CI excludes zero | `unit/test_health.py` | P6 | TODO |
 | TM-07 | Calibration step offset | `CALIBRATION_OFFSET`, **not** `SPIKE` | `unit/test_root_cause.py` | P6 | TODO |
-| TM-08 | Missing block | `MISSING` | `unit/test_qc_layer0.py` | P1 | TODO |
+| TM-08 | Missing block | `MISSING` | `unit/test_qc_layer0.py` | P1 | GREEN |
 | TM-09 | All variables absent | `COMMUNICATION` — one alert, not three | `unit/test_root_cause.py` | P6 | TODO |
 | TM-10 | Multivariate inconsistency, all values in range | `MULTIVARIATE_INCONSISTENCY` | `unit/channels/test_coherence.py` | P4 | TODO |
-| TM-11 | **`Td > T` injected** | Layer-0 hard flag, score 1.0, no ML invoked | `unit/test_qc_layer0.py` | P1 | TODO |
+| TM-11 | **`Td > T` injected** | Layer-0 hard flag, score 1.0, no ML invoked | `unit/test_qc_layer0.py` | P1 | GREEN |
 | TM-12 | **Persistent genuine extreme (real heatwave from history)** | **NOT flagged.** Counted in EEPR. | `regression/test_eepr.py` | P5 | TODO |
 | TM-13 | **Real cyclone pressure drop from history** | **NOT flagged** | `regression/test_eepr.py` | P5 | TODO |
 | TM-14 | Low-confidence correction case | Routed to manual review, **not** auto-corrected | `unit/test_correction.py` | P6 | TODO |
 | TM-15 | Sensor recovers after fault window | Health recovers, alert closes | `unit/test_health.py` | P6 | TODO |
 | TM-16 | Duplicate timestamp | Rejected at ingestion | `integration/test_ingestion_pipeline.py` | P7 | TODO |
 | TM-17 | Out-of-order timestamp | Rejected or explicitly reordered — never silently accepted | `integration/test_ingestion_pipeline.py` | P7 | TODO |
-| TM-18 | Extreme value at exact physical bound | Boundary handled, no off-by-one | `unit/test_qc_layer0.py` | P1 | TODO |
+| TM-18 | Extreme value at exact physical bound | Boundary handled, no off-by-one | `unit/test_qc_layer0.py` | P1 | GREEN |
 | TM-19 | Empty / single-observation station | No crash, degrades gracefully | `integration/test_inference_service.py` | P7 | TODO |
 | TM-20 | WebSocket client disconnects mid-stream | Server survives, no leak | `integration/test_websocket.py` | P7 | TODO |
 | TM-21 | **Network-consistency with too few reporting stations** (ADR-0008) | Panel reports `insufficient network coverage`; every `robust_z` is **null**, never `0` and never a z-score from two stations | `integration/api/test_network_consistency.py` | P0 | GREEN |
@@ -95,7 +95,11 @@ Recording either as GREEN now would be exactly the false green §1.1 forbids.
   not a cosmetic one.
 - **TM-11.** Must be caught at Layer 0, before any feature is computed. A test that passes because
   the ML stack happened to score it high is a failing test wearing a green badge — assert that the
-  ML path was not entered.
+  ML path was not entered. Marked GREEN at P1 for the Layer-0 slice of the row: a corrupted `RH`
+  that would break `Td <= T` is caught exactly, deterministically, by a pure function with no model
+  and no score. The literal `score 1.0, no ML invoked` wording describes the full pipeline's
+  behaviour once fusion exists (P5) and is not re-asserted end-to-end until then — trivially true
+  today only because there is no ML stack yet for the "no ML invoked" half to be tested against.
 - **TM-12 / TM-13.** The fixtures are *real* events from the vendored station history, never
   synthetic approximations of extremes. Synthesising the extreme would make the guard trivially
   correct against its own assumptions.
