@@ -29,30 +29,50 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
       superseded with verbatim official text + 3 findings in ADR-0003). No scope contradiction.
       ADR-0003 finding 3 is now closed by **ADR-0008** — the network-consistency view is accepted
       into P8 as a presentation-layer panel. Two follow-ups it creates are tracked below.
-- [ ] §0.5 — begin Phase 1 / P0 feature work (`uv` init, ruff/mypy/pre-commit, CI skeleton,
-      DB models, Alembic, Docker skeleton) — **next action**
+- [~] §0.5 — P0 feature work. Toolchain, gates, CI and the provenance check are done and green;
+      DB models, Alembic and the Docker skeleton remain. Breakdown under "§0.5 progress".
 - [ ] Freeze API contract + publish OpenAPI + mock server (**Day 2 hard deadline**)
 
 ## Last green commit
 
-`a851d12` — `docs: complete ROADMAP section 0.3 — initial ADRs + test plan` (2026-08-30).
+`1175fa8` — `feat: wire the P0 toolchain — uv, gates, Makefile, CI, provenance check`
+(2026-08-30). Gate evidence: `make ci` **exit 0** — ruff, `ruff format --check`, mypy, pytest
+(31 passed), provenance (7 files clean). All pre-commit hooks passed on the commit itself.
+
+## §0.5 progress
+
+- [x] 1. `uv` project + `pyproject.toml`, P0 dependency floor only (ADR-0004). `uv.lock` committed.
+      LightGBM installed clean on Windows — that was the build risk ADR-0004 flagged, now retired.
+- [x] 2. `ruff` + `mypy --strict` on `engine/` + `.pre-commit-config.yaml` (ruff, mypy and the
+      provenance check; pytest deliberately excluded per ADR-0007).
+- [x] 3. `Makefile` — every gate command lives there and nowhere else (§8). Unimplemented phase
+      gates (`data-verify`, `faultlab-verify`, `bench-*`) **exit 1** rather than fake a green.
+- [x] 4. `scripts/check_number_provenance.py` (§14.6) + `scripts/coverage_floor.py`, both built
+      test-first. Floors now live only in `[tool.skyguard.coverage-floors]`.
+- [x] 5. `.github/workflows/ci.yml` invoking `make` targets, not re-spelling them.
+      `.gitattributes` added: without it git checks the Makefile out CRLF and GNU Make fails on
+      every recipe on the ubuntu runner.
+- [ ] 6. **DB models + Alembic, both targets** (ADR-0005). Append-only raw observation table;
+      corrections in a separate table. Migration suite must run against Postgres *and* SQLite.
+- [ ] 7. **Docker skeleton + `docker-compose.yml`** (backend, frontend, Postgres/TimescaleDB).
 
 ## Next action
 
-Begin §0.5 / Day 1. In order, each with its own failing-test-first gate where a gate is possible:
+Task 6 — DB models and Alembic. Acceptance test first, per the loop: a migration test that runs
+the full upgrade against SQLite and asserts the raw observation table rejects an UPDATE, written
+and failing before any model code exists.
 
-1. `uv init` + `pyproject.toml` with the P0 dependency floor only (ADR-0004: nothing speculative).
-   Coverage floors go in `[tool.coverage]` here and nowhere else (ADR-0007).
-2. `ruff` + `mypy --strict` on `engine/` + `.pre-commit-config.yaml` (ruff and mypy only — pytest
-   is deliberately excluded, ADR-0007).
-3. `Makefile` — every gate command lives here and nowhere else (§8).
-4. `scripts/check_number_provenance.py` + wire into `make ci` (§14.6, design in TEST_PLAN §9).
-5. CI skeleton `.github/workflows/ci.yml` invoking `make ci`, not re-spelling the steps.
-6. DB models + Alembic, both targets (ADR-0005). Migration suite runs against Postgres and SQLite.
-7. Docker skeleton + `docker-compose.yml`.
+**P0 exit gate:** `make ci` green on an empty-but-wired repo *(currently green, with the Docker
+step skipped — see Toolchain below)*; OpenAPI schema published; mock server responds.
 
-**P0 exit gate:** `make ci` green on an empty-but-wired repo; OpenAPI schema published; mock server
-responds.
+## Toolchain — one gap
+
+`uv` 0.12.7 and GNU Make 4.4.1 were installed this session (winget) and both work. **Docker is
+not installed on this machine**, so `make ci`'s final `docker compose build` step reports SKIPPED
+and the P0 exit gate is **not fully satisfied**. `make docker-build` says so loudly rather than
+passing quietly. Installing Docker Desktop needs an elevation prompt and usually a restart, so it
+was left to a human — do it before the P0 phase tag, since `docker compose up --build` on a clean
+clone with no network is the stated deliverable (§17.2 P9).
 
 ## Carried follow-ups — not blockers, but they have deadlines
 
