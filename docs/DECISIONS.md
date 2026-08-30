@@ -552,3 +552,76 @@ explaining why it differs from `cov-engine` directly above it, where the directo
 `physics.py`; `make cov-physics` dropped to 86.49 per cent, exited 2, and named the uncovered lines.
 Removing it returned the target to 100 per cent and exit 0. Per `docs/STATE.md`'s standing rule, a
 gate only observed passing has not been observed working.
+
+---
+
+## ADR-0012 — The synthetic generator: mean-reverting pressure, IST as local solar time, structural clamps
+
+**Date:** 2026-08-31 (P1, ROADMAP §6.4)
+
+**Context.** `backend/app/engine/simulator/generator.py` is the guaranteed fallback (§1.1: never
+block the build on network availability). §6.4 specifies it in prose rather than as exact
+pseudocode for pressure and for "local solar time", and its own property test demands guarantees
+("for any seed and any duration") that a literal reading of the prose cannot actually deliver.
+Three deviations from the literal wording, each forced by that property test or by the absence of
+a spec detail, are recorded here so a later reader does not "fix" them back to the literal reading
+and reintroduce the defect the deviation exists to prevent.
+
+### 1. Pressure's "slow synoptic random walk" is a mean-reverting AR(1) process, not an unbounded walk
+
+§6.4 says "slow synoptic random walk". Its own property test requires `|dP/dt| < 10 hPa/h` to hold
+**for any seed and any duration**. A true random walk has no long-run bound: over a long enough
+duration, a large enough cumulative excursion is not merely possible under some seed, it is
+eventually certain. The two requirements are incompatible as literally stated.
+
+**Decision:** the "slow synoptic" component is a mean-reverting AR(1) process at `rho ~= 0.995`
+hourly (~200-hour, ~8-day decorrelation time — the timescale real synoptic systems evolve on). On
+the timescale of hours to days this is indistinguishable from a random walk, which is what makes it
+read and feel "slow synoptic"; over a year it stays bounded near baseline, which a literal walk
+cannot promise.
+
+**The property is additionally enforced as a hard clamp** on the per-hour delta (9.5 hPa, strictly
+under the 10 hPa/h bound), independent of the mean-reversion. This is deliberate belt-and-braces:
+mean reversion makes a large step statistically improbable; a property test that hunts for the seed
+that breaks a bound does not accept "improbable" as a proof, only "structurally impossible" does.
+
+### 2. "Local solar time" is approximated as IST wall-clock time
+
+§6.4 requires the S2 pressure tide and the diurnal temperature cycle to be phase-locked to local
+solar time, which precisely requires latitude, longitude, and the equation of time. This project's
+scope is Indian AWS stations (CLAUDE.md), and §6.5 already anchors every other timestamp convention
+in the system to IST. The generator uses `units.DISPLAY_TIMEZONE` (`Asia/Kolkata`) as a stand-in.
+
+**Why this is an acceptable approximation and not a shortcut being hidden:** IST is a single
+fixed-offset zone covering roughly 68–97°E, so true solar time across that span differs from IST by
+up to about plus or minus an hour depending on a station's exact longitude — smaller than the
+diurnal temperature swing and comparable to but not dominant over the pressure tide's own timescale.
+A fallback generator's job is physical plausibility for a detector to be tested against, not
+astronomical precision; the real vendored dataset (§6.1) that eventually replaces this carries true
+station coordinates and needs no such approximation.
+
+### 3. Deterministic seeding uses SHA-256, not Python's `hash()`
+
+Python's built-in `hash()` on strings is randomly salted per process unless `PYTHONHASHSEED` is
+pinned. Using it to derive a per-station seed from `(seed, station_id)` would make "deterministic
+under a seed" (§6.4's own requirement) true on one machine or one process and false on the next —
+exactly the kind of environment-dependent flake §1.1's determinism requirements exist to rule out.
+`derive_rng` mixes `seed` and `station_id` through `hashlib.sha256` instead, which is specified,
+stable, and identical across processes and machines.
+
+**A consequence worth stating explicitly:** the same `seed` handed to a batch fallback run covering
+several stations does **not** give every station the same noise sequence — each station's stream is
+derived from the pair, not from `seed` alone. This is deliberate: if it did, every fallback station
+in one run would show byte-identical synthetic weather, which would itself be a detectable data
+quality defect. `test_the_same_seed_with_different_stations_diverges` pins this.
+
+### 4. Vapour pressure is generated in log-space, and `RH` is clamped
+
+Not itself a deviation from §6.4 — the roadmap already specifies `e` as the primitive state — but
+the *mechanism* is worth recording. The AR(1) state is `log(e)`, not `e` directly, so `e = exp(...)`
+is strictly positive for any noise draw with no separate check needed; this is the same "guarantee
+structurally, do not hope statistically" reasoning as the pressure clamp, applied to the `0 < RH`
+half of the property test. `RH = 100*e/e_s(T)` is additionally clamped to
+`[rh_min_percent, 100.0]`, with `rh_min_percent = 1.0` chosen — like `physics.
+MIN_RELATIVE_HUMIDITY_PERCENT` in ADR-0011 — to sit comfortably above the numerical floor `physics.py`
+enforces, so the generator can never itself produce the value that floor exists to reject.
