@@ -4,8 +4,9 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P0 · Foundation** (ROADMAP.md §17.2, Days 1–2). Bootstrap (§0) complete except §0.5's last item
-and the Day-2 contract freeze.
+**P0 · Foundation** (ROADMAP.md §17.2, Days 1–2). Bootstrap (§0) complete except §0.5's last item.
+The Day-2 contract freeze is **done and gated** (`4e8df45`, ADR-0010), ahead of its deadline. P0
+cannot be *tagged* until `make ci` exits 0, which waits on the WSL blocker.
 
 ## Today
 
@@ -32,7 +33,10 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
       into P8 as a presentation-layer panel. Two follow-ups it creates are tracked below.
 - [~] §0.5 — P0 feature work. All seven items are **written**; the last one cannot be **verified**
       on this machine. Breakdown under "§0.5 progress".
-- [ ] Freeze API contract + publish OpenAPI + mock server (**Day 2 hard deadline**) — next action
+- [x] Freeze API contract + publish OpenAPI + mock server (**Day 2 hard deadline**) — done
+      2026-08-30 in `4e8df45`, ahead of the deadline. Every §15.1 route implemented, published to
+      `contracts/openapi.json`, served by a fixture mock, and **gated**: `make contract-verify`
+      fails on any byte difference and runs inside `make ci-python`. Details in ADR-0010.
 
 ## Last fully green commit
 
@@ -42,9 +46,14 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
 
 ## This session's gate evidence — partial, and stated as such
 
-The Docker-skeleton commit is green on **`make ci-python` — exit 0**: ruff, `ruff format --check`
-(33 files), `mypy` (no issues), `pytest -q` (50 passed), provenance (7 files clean).
+The contract-freeze commit (`4e8df45`) is green on **`make ci-python` — exit 0**: ruff,
+`ruff format --check` (54 files), `mypy` (no issues), `pytest -q` (**120 passed**), provenance
+(7 files clean), `contract-verify` (`openapi.json` matches the live app, 1.0.0).
 `make frontend-lint` and `make frontend-build` skipped cleanly — `frontend/` has no `package.json`.
+
+The freeze gate was verified to **fail**, not merely to pass: drifting `contracts/openapi.json` on
+purpose made `make contract-verify` exit non-zero with a diff naming the moved route, and it passed
+again once restored. A gate only observed passing has not been observed working.
 
 **`make ci` as a whole exits 2.** `make docker-build` now *fails* rather than skipping, because
 Docker Desktop has since been installed on this machine but its engine cannot start — WSL is
@@ -115,17 +124,26 @@ missing. Full diagnosis, evidence, and the three steps a human must take are in
 
 ## Next action
 
-**The Day-2 API contract freeze** — the hard deadline, and the thing five teammates are blocked on.
-Publish the OpenAPI schema and stand up the mock server. It must include
-`GET /api/v1/stations/network-consistency` (ADR-0008); adding it after the freeze defeats the
-freeze (§15.1).
+**Unblock the container gate, then tag P0.** The contract freeze is done, so the only thing between
+here and a P0 tag is `docs/BLOCKERS.md`: `wsl --install` elevated, a restart, then `make ci` must
+exit 0. Both steps need a human. Until then P0 stays untagged — §1.1 forbids tagging a phase green
+without the gate's exit code 0 in the transcript.
 
-Note that `/health` already exists on the app, deliberately **outside** `/api/v1`: it is an
-operational liveness probe used by the compose healthcheck, not part of the frozen contract. The
-richer readiness view belongs at `/api/v1/health` and is P7 work.
+**Then P1 (§6): data acquisition.** `make data` and `make data-verify` currently exit 1 by design.
+The contract being frozen means the frontend, data and docs tracks are no longer blocked on the ML
+core, which was the entire point of the Day-2 deadline (§15.1).
+
+Two notes for whoever picks up the API next:
+
+- `/health` (liveness, unversioned, used by the compose healthcheck) and `/api/v1/health`
+  (readiness, frozen) are **different routes that must keep answering differently**. Readiness
+  currently reports `ready: false` truthfully; wiring the real database and model-registry checks is
+  P7. Do not collapse them.
+- The mock in `backend/app/api/v1/fixtures.py` is **replaced, not extended**, when the engine lands
+  at P6. Its handlers' signatures are the frozen contract; their bodies are not.
 
 **P0 exit gate:** `make ci` green on an empty-but-wired repo; OpenAPI schema published; mock server
-responds. Currently **not satisfiable** — see Blockers.
+responds. The last two are now **satisfied**; `make ci` is still **not satisfiable** — see Blockers.
 
 ## Toolchain
 
@@ -139,12 +157,11 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 
 ## Carried follow-ups — not blockers, but they have deadlines
 
-1. **`GET /api/v1/stations/network-consistency` must be in the Day-2 contract freeze** (ADR-0008).
-   The endpoint ships in the frozen OpenAPI schema and the mock server even though the panel itself
-   is P8 work. Adding it after the freeze defeats the freeze (§15.1).
-2. **Network-consistency graceful degradation is a testing-matrix row** (ADR-0008). When too few
-   stations report at a timestamp the panel shows "insufficient network coverage", never a z-score
-   computed from two stations. Added to `docs/TESTING_MATRIX.md` when the endpoint is built.
+1. ~~**`GET /api/v1/stations/network-consistency` must be in the Day-2 contract freeze**
+   (ADR-0008).~~ **DONE** in `4e8df45` — the endpoint is in the frozen schema and the mock.
+2. ~~**Network-consistency graceful degradation is a testing-matrix row** (ADR-0008).~~ **DONE** —
+   `TM-21` and `TM-22` in `docs/TESTING_MATRIX.md`, both GREEN. They must *stay* green when the real
+   aggregation replaces the fixture at P8; that is why they were written now.
 3. **"Energy Efficiency" is a scored PS criterion the roadmap never mentions** (ADR-0002). No
    architecture change needed — CPU-only LightGBM is already the efficient choice — but the deck
    (§23) and demo script (§19) must say so explicitly. Owner: QA/Docs (§18), at P10.
@@ -154,6 +171,15 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 5. **Remove the frontend compose profile at P8**, together with the guard in `make docker-build`
    and the "never exercised" header in `frontend/Dockerfile`. The guard will not let this be
    forgotten, but it fires as a build failure, so knowing why in advance saves a confused hour.
+6. **Generate `frontend/src/types/api.ts` from `contracts/openapi.json`** at P8 (§8, ADR-0010).
+   §8 is blunt about why: "hand-written API types drift and cause a Day-16 integration failure."
+   The schema is published and gated, so this is now a one-command step — but nothing enforces it
+   yet, because there is no `frontend/package.json` to hang `openapi-typescript` off. Wire it into
+   `make frontend-lint`'s sibling target the moment the frontend is scaffolded.
+7. **The five-station floor in the network-consistency panel is a judgement, not a measurement**
+   (ADR-0010). It is exposed as the `minimum_stations` query parameter rather than buried, so P8 can
+   revise it against the vendored network (§6.2) — with an ADR, since it is part of the frozen
+   surface.
 
 ## Open decisions — need a human, not an agent
 
