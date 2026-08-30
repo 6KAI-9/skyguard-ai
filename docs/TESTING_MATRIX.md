@@ -60,6 +60,23 @@ never move from `RED` to `GREEN` by weakening the test (§1.1).
 
 ---
 
+## Foundations already in place
+
+`backend/tests/integration/test_schema_governance.py` (P0, GREEN) runs the real Alembic migration
+and then attacks the schema with raw SQL. It establishes the *storage-layer* half of two rows
+above, but neither row is GREEN yet, because neither of their named tests exists:
+
+- **TM-16** — `observations` carries `UNIQUE(station_id, observed_at)`, so a duplicate is refused
+  by the database. The row itself covers the **ingestion API's** behaviour on a duplicate, which
+  needs `services/ingestion.py` (P7). A constraint that rejects the write does not by itself prove
+  the endpoint responds correctly.
+- **PROP-04** — `UPDATE` and `DELETE` on `observations` are blocked by trigger on both backends,
+  and a correction is verified to leave the raw row byte-identical. The row itself is the
+  `hypothesis` property over *any* generated correction (P6), a stronger claim than the worked
+  example tested here.
+
+Recording either as GREEN now would be exactly the false green §1.1 forbids.
+
 ## Notes on rows that are easy to get wrong
 
 - **TM-07 vs TM-02.** A calibration offset and a spike both start with a jump. The distinguishing

@@ -52,15 +52,35 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
 - [x] 5. `.github/workflows/ci.yml` invoking `make` targets, not re-spelling them.
       `.gitattributes` added: without it git checks the Makefile out CRLF and GNU Make fails on
       every recipe on the ubuntu runner.
-- [ ] 6. **DB models + Alembic, both targets** (ADR-0005). Append-only raw observation table;
-      corrections in a separate table. Migration suite must run against Postgres *and* SQLite.
-- [ ] 7. **Docker skeleton + `docker-compose.yml`** (backend, frontend, Postgres/TimescaleDB).
+- [x] 6. **DB models + Alembic** (ADR-0005). `stations` / `observations` / `corrections`, with the
+      append-only rule enforced by **database trigger** on both backends — SQLite `RAISE(ABORT)`,
+      PostgreSQL trigger function — not by the ORM. Acceptance suite
+      `backend/tests/integration/test_schema_governance.py` runs the real migration and then
+      attacks it with raw SQL: UPDATE and DELETE on `observations` both rejected, the original
+      value verified unchanged afterwards, orphan corrections refused, duplicate
+      `(station_id, observed_at)` refused, two stations sharing a timestamp allowed.
+      Only the immutable spine is modelled; inference/alert/health tables arrive at P6–P7 by
+      migration rather than being declared speculatively now.
+- [ ] 7. **Docker skeleton + `docker-compose.yml`** (backend, frontend, Postgres/TimescaleDB)
+      — **next action**
 
 ## Next action
 
-Task 6 — DB models and Alembic. Acceptance test first, per the loop: a migration test that runs
-the full upgrade against SQLite and asserts the raw observation table rejects an UPDATE, written
-and failing before any model code exists.
+Task 7 — Docker skeleton. `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml` with
+Postgres + TimescaleDB. It cannot be *verified* on this machine (see Toolchain), so it must be
+written to be reviewable and then confirmed by whoever installs Docker first.
+
+Then the **Day-2 API contract freeze**, the hard deadline: publish the OpenAPI schema and stand up
+the mock server, including `GET /api/v1/stations/network-consistency` (ADR-0008).
+
+**Two things task 6 leaves open, deliberately:**
+
+1. The migration has only been *run* against SQLite. The PostgreSQL trigger branch is written but
+   unexercised until Docker exists — CI must run the migration suite against both (ADR-0005), and
+   a conditional branch exercised on one backend only is a latent Day-17 failure.
+2. `sqlite3.register_adapter` now **rejects naive datetimes outright** rather than guessing a
+   timezone (§6.5). Worth knowing when the ingestion layer starts parsing external timestamps at
+   P1: it raises instead of silently shifting a reading by five and a half hours.
 
 **P0 exit gate:** `make ci` green on an empty-but-wired repo *(currently green, with the Docker
 step skipped — see Toolchain below)*; OpenAPI schema published; mock server responds.
