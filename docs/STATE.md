@@ -185,6 +185,13 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
    `^AWS-[0-9]{3}$`, written as an explicit class rather than an `re.ASCII` flag a refactor could
    drop invisibly, with a round-trip test asserting the formatter and the validator agree across
    all 1000 identifiers.
+4. **`units.py` duplicated the frozen contract's `PressureReference`** (`f322d39`). The Day-2 freeze
+   already put it on the wire as `STATION`/`MSL`; `714cf8d` defined a second, incompatible one
+   (`station`/`mean_sea_level`) before grepping for the name. `units.py` now imports the real one.
+5. **`vapour_pressure` broke `e <= e_s` by one ULP** (`f322d39`), the same class of defect ADR-0011
+   already fixed in `dew_point`: `e_s(T) * 100.0 / 100.0` does not reliably round-trip to `e_s(T)`.
+   `hypothesis` is not seed-pinned, so this surfaced on a later run rather than the first one.
+   Same treatment: saturation is answered directly.
 
 ## Next action
 
