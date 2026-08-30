@@ -4,9 +4,14 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P0 · Foundation** (ROADMAP.md §17.2, Days 1–2). Bootstrap (§0) complete except §0.5's last item.
-The Day-2 contract freeze is **done and gated** (`4e8df45`, ADR-0010), ahead of its deadline. P0
-cannot be *tagged* until `make ci` exits 0, which waits on the WSL blocker.
+**P1 · Data** (ROADMAP.md §17.2, Days 2–3) has started. **P0 · Foundation** is feature-complete but
+**still untagged**: every P0 item is written and green except `make docker-build`, which waits on
+the WSL blocker below. That blocker is unchanged as of this session — `wsl --status` still reports
+WSL absent — and it needs a human, so P1 work proceeded around it rather than waiting.
+
+Starting P1 with the physics module rather than with acquisition is a dependency ordering, not a
+reshuffle of §17.2: the synthetic generator (§6.4) derives RH from `e` and `e_s(T)`, and the
+acquisition parsers need `units.py`'s conventions, so both sit downstream of §10.2.
 
 ## Today
 
@@ -42,18 +47,27 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
 
 `89153ab` — `feat: core schema — append-only observations enforced by database trigger`
 (2026-08-30). This is the last commit at which `make ci` could complete: Docker was absent, so
-`docker-build` reported SKIPPED and the target exited 0.
+`docker-build` reported SKIPPED and the target exited 0. Every commit since is green on
+`make ci-python` but cannot clear `make ci` while the WSL blocker stands.
 
 ## This session's gate evidence — partial, and stated as such
 
-The contract-freeze commit (`4e8df45`) is green on **`make ci-python` — exit 0**: ruff,
-`ruff format --check` (54 files), `mypy` (no issues), `pytest -q` (**120 passed**), provenance
-(7 files clean), `contract-verify` (`openapi.json` matches the live app, 1.0.0).
-`make frontend-lint` and `make frontend-build` skipped cleanly — `frontend/` has no `package.json`.
+At `2971906` (`feat: physics module`): **`make ci-python` — exit 0**: ruff, `ruff format --check`
+(57 files), `mypy` (no issues, 4 source files), `pytest -q` (**155 passed**), provenance (7 files
+clean), `contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make cov-physics` —
+exit 0** at its full-coverage floor, and **`make cov-engine` — exit 0** against its 90% floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+`make frontend-lint` and `make frontend-build` skip cleanly — `frontend/` has no `package.json`.
 
-The freeze gate was verified to **fail**, not merely to pass: drifting `contracts/openapi.json` on
-purpose made `make contract-verify` exit non-zero with a diff naming the moved route, and it passed
-again once restored. A gate only observed passing has not been observed working.
+Two gates were verified to **fail**, not merely to pass. A gate only observed passing has not been
+observed working:
+
+- **`make contract-verify`** (earlier session) — drifting `contracts/openapi.json` on purpose made
+  it exit non-zero with a diff naming the moved route; it passed again once restored.
+- **`make cov-physics`** (this session) — a deliberately uncovered four-line function in
+  `physics.py` dropped it below the floor, exit 2, naming the uncovered lines; removing the function
+  returned the target to full coverage and exit 0. The exact figure is in ADR-0011. This mattered
+  more than usual, because the recipe **had never been capable of passing** — see the P1 progress
+  note below.
 
 **`make ci` as a whole exits 2.** `make docker-build` now *fails* rather than skipping, because
 Docker Desktop has since been installed on this machine but its engine cannot start — WSL is
@@ -122,16 +136,62 @@ missing. Full diagnosis, evidence, and the three steps a human must take are in
    silently not part of it. The Dockerfile's header states the two preconditions P8 must satisfy
    (`output: "standalone"` in the Next config, and a `public/` directory that exists).
 
+## Task checkboxes — §6 / P1 Data
+
+Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · profile committed.
+
+- [x] **Physics module** (§10.2) + property tests (§16.2) — `2971906`. Alduchov–Eskridge
+      coefficients, pure stdlib, fully covered, and the coefficients exported so §10.3's Polars
+      expressions reference them instead of re-spelling the numbers. `Td ≤ T` is now enforced as a
+      property across the whole admissible domain, not just at sampled points. Three findings in
+      **ADR-0011**; the two that were real defects are listed below.
+- [ ] `units.py` (§6.5) — the single place that parses or converts a unit. Nothing else may.
+- [ ] Layer-0 QC (§10.1) — ranges, `Td ≤ T`, missing, heartbeat, time monotonicity. Closes
+      **TM-08**, **TM-11**, **TM-18**, which are the three testing-matrix rows dated P1.
+- [ ] Synthetic generator (§6.4) — seasonal + diurnal + AR(1) temperature, semidiurnal S2 pressure
+      tide, vapour pressure as the primitive humidity state. Byte-reproducible under a seed.
+- [ ] Acquisition: Meteostat, then NOAA ISD (§6.1). **ISD is not optional** — its per-observation QC
+      flags are the real-labelled validation set §14.4 depends on, and it is the answer to the
+      hardest judge question. Adding `meteostat` needs an ADR-0009 dependency line.
+- [ ] `make data` / `make data-verify` + `data/MANIFEST.json` (§6.3). Both currently exit 1 by
+      design.
+- [ ] `docs/DATASET_CARD.md` and `docs/DATA_PROFILE.md` (§6.2). The card must state explicitly
+      whether `pres` is station-level or MSL — Meteostat reports MSL.
+
+### P1 progress — two defects the physics work uncovered
+
+1. **`make cov-physics` could never have passed.** The recipe read
+   `--cov=backend/app/engine/physics`. `--cov` accepts a directory or an importable module name and
+   **not** a path to a single file, so it collected nothing and reported zero coverage against a
+   full-coverage floor. P0 could not have caught this: with no `physics.py` in existence, "no
+   data to report" and "nothing to measure yet" are the same output. Now `--cov=app.engine.physics`,
+   with a comment saying why it differs from `cov-engine` immediately above it, where the directory
+   form is correct.
+2. **The physics module's declared domain was wider than its supported one.** `hypothesis` found
+   `RH = 5e-324` — it passes `0 < RH`, then `RH/100` underflows to zero and `ln(0)` raises a bare
+   `math domain error`. Separately, dew point missed exact saturation by one ULP in *both*
+   directions, and the overshoot direction trips Layer-0 QC into flagging saturated air as
+   erroneous. Both fixed in the module, both reasoned through in ADR-0011.
+
 ## Next action
 
-**Unblock the container gate, then tag P0.** The contract freeze is done, so the only thing between
-here and a P0 tag is `docs/BLOCKERS.md`: `wsl --install` elevated, a restart, then `make ci` must
-exit 0. Both steps need a human. Until then P0 stays untagged — §1.1 forbids tagging a phase green
-without the gate's exit code 0 in the transcript.
+**Continue P1 with `units.py` (§6.5), then Layer-0 QC (§10.1).** That order is deliberate:
+Layer-0's range checks are unit assertions, and §6.5 says one module parses or converts a unit and
+nothing else does. Layer-0 then closes **TM-08, TM-11, TM-18** — the only three testing-matrix rows
+dated P1 — and it is the last thing standing between the generator and a fixture the FaultLab can
+inject into at P2.
 
-**Then P1 (§6): data acquisition.** `make data` and `make data-verify` currently exit 1 by design.
-The contract being frozen means the frontend, data and docs tracks are no longer blocked on the ML
-core, which was the entire point of the Day-2 deadline (§15.1).
+After that, in order: the synthetic generator (§6.4), then acquisition (§6.1). The generator comes
+first on purpose. §1.1 forbids blocking the build on network availability, and a generator that
+already works means an acquisition failure degrades to a loud fallback rather than to a stopped
+build. Acquisition then needs `meteostat` added with an ADR-0009 dependency line, and **NOAA ISD is
+not the optional second source** — its per-observation QC flags are the real-labelled validation set
+§14.4 is built on, and §6.1 says in terms not to skip it.
+
+**Unblock the container gate, then tag P0.** Still open, still needs a human, still the only thing
+between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` must exit 0. §1.1
+forbids tagging a phase green without the gate's exit code 0 in the transcript, so P0 stays
+untagged however much P1 progresses. Full entry in `docs/BLOCKERS.md`.
 
 Two notes for whoever picks up the API next:
 
