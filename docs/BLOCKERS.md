@@ -8,7 +8,16 @@ file is a log, not a todo list to be emptied.
 
 ---
 
-## OPEN — 2026-08-30 — `make docker-build` cannot run: WSL is not installed
+## OPEN, DEFERRED BY DECISION — 2026-08-30 — `make docker-build` cannot run: WSL is not installed
+
+**2026-08-31 update — the human has explicitly deferred this**, not asked for it to be chased:
+WSL/Docker install is deliberately postponed until it becomes a hard necessity, i.e. the P9 exit
+gate (`docker compose up --build` on a clean clone). Nothing before P9 needs it — data acquisition,
+FaultLab, features, channels, fusion, the backend service, and the frontend all run against
+`make ci-python` and `pytest` directly. **Do not re-raise this as urgent in the meantime**; it stays
+open and P0 stays untagged (§1.1: no phase green without its gate's exit code 0), but that is now
+accepted and expected, not a blocker being worked around. Re-surface it only at the P9 boundary or
+if the human asks.
 
 **Task:** §0.5 task 7 (Docker skeleton) and the **P0 exit gate**. The skeleton itself is written;
 this blocks *verifying* it and blocks tagging P0 green.

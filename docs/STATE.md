@@ -4,10 +4,13 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P1 · Data** (ROADMAP.md §17.2, Days 2–3) has started. **P0 · Foundation** is feature-complete but
-**still untagged**: every P0 item is written and green except `make docker-build`, which waits on
-the WSL blocker below. That blocker is unchanged as of this session — `wsl --status` still reports
-WSL absent — and it needs a human, so P1 work proceeded around it rather than waiting.
+**P1 · Data** (ROADMAP.md §17.2, Days 2–3) is most of the way done: physics, units, Layer-0 QC, the
+synthetic generator, and Meteostat acquisition are all green; NOAA ISD is the one item left. **P0 ·
+Foundation** is feature-complete but **still untagged**: every P0 item is written and green except
+`make docker-build`, which waits on WSL. **This is now a deliberate deferral, not an open
+blocker being worked around** — the human has explicitly said Docker/WSL gets installed at the P9
+exit-gate boundary, when it becomes a hard necessity, not before. Full note in `docs/BLOCKERS.md`;
+do not re-raise it as urgent before then.
 
 Starting P1 with the physics module rather than with acquisition is a dependency ordering, not a
 reshuffle of §17.2: the synthetic generator (§6.4) derives RH from `e` and `e_s(T)`, and the
@@ -15,9 +18,9 @@ acquisition parsers need `units.py`'s conventions, so both sit downstream of §1
 
 ## Today
 
-2026-08-30, still **pre-Day-1** (ROADMAP.md §17.2 sets Day 1 = 2026-08-31). Internal hackathon
-deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
-`docs/PROBLEM_STATEMENT.md`). Hard feature freeze: Day 18 (≈2026-09-17).
+2026-08-31 — **Day 1** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
+official SIH26073 submission deadline — see `docs/PROBLEM_STATEMENT.md`). Hard feature freeze:
+Day 18 (≈2026-09-17).
 
 ## Task checkboxes — §0 Bootstrap
 
@@ -50,24 +53,28 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
 `docker-build` reported SKIPPED and the target exited 0. Every commit since is green on
 `make ci-python` but cannot clear `make ci` while the WSL blocker stands.
 
-## This session's gate evidence — partial, and stated as such
+## Latest gate evidence — partial, and stated as such
 
-At `2971906` (`feat: physics module`): **`make ci-python` — exit 0**: ruff, `ruff format --check`
-(57 files), `mypy` (no issues, 4 source files), `pytest -q` (**155 passed**), provenance (7 files
-clean), `contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make cov-physics` —
-exit 0** at its full-coverage floor, and **`make cov-engine` — exit 0** against its 90% floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+As of the acquisition work (ADR-0013): **`make ci-python` — exit 0**: ruff, `ruff format --check`
+(73+ files), `mypy` (no issues), `pytest -q` (**288 passed**), provenance (9 files clean),
+`contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make cov-physics` — exit 0** at
+its full-coverage floor. **`make cov-engine` — exit 0**, comfortably clear of its floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+**`make cov` — exit 0**, comfortably clear of its floor too. <!-- threshold: same as above -->
+`make data` / `make data-verify` / `make data-profile` all exit 0 against the real vendored dataset.
 `make frontend-lint` and `make frontend-build` skip cleanly — `frontend/` has no `package.json`.
 
-Two gates were verified to **fail**, not merely to pass. A gate only observed passing has not been
-observed working:
+Gates verified to **fail**, not merely to pass. A gate only observed passing has not been observed
+working:
 
-- **`make contract-verify`** (earlier session) — drifting `contracts/openapi.json` on purpose made
-  it exit non-zero with a diff naming the moved route; it passed again once restored.
-- **`make cov-physics`** (this session) — a deliberately uncovered four-line function in
-  `physics.py` dropped it below the floor, exit 2, naming the uncovered lines; removing the function
-  returned the target to full coverage and exit 0. The exact figure is in ADR-0011. This mattered
-  more than usual, because the recipe **had never been capable of passing** — see the P1 progress
+- **`make contract-verify`** — drifting `contracts/openapi.json` on purpose made it exit non-zero
+  with a diff naming the moved route; it passed again once restored.
+- **`make cov-physics`** — a deliberately uncovered four-line function in `physics.py` dropped it
+  below the floor, exit 2, naming the uncovered lines; removing the function returned it to full
+  coverage. The recipe had never been capable of passing before this fix — see the P1 progress
   note below.
+- **The `qc_layer0.py` range-check boundary logic and the generator's pressure clamp** — both
+  mutation-tested by deliberately breaking them and watching the relevant test fail at exactly the
+  right assertion, then restoring. Detail in their own P1 progress notes above.
 
 **`make ci` as a whole exits 2.** `make docker-build` now *fails* rather than skipping, because
 Docker Desktop has since been installed on this machine but its engine cannot start — WSL is
@@ -175,13 +182,33 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
       example invocation. Byte-reproducibility verified at both the DataFrame level and the
       on-disk-Parquet level. The pressure clamp was mutation-tested: removing it and widening the
       noise made the property test fail with the exact violating delta named in the assertion.
-- [ ] Acquisition: Meteostat, then NOAA ISD (§6.1). **ISD is not optional** — its per-observation QC
-      flags are the real-labelled validation set §14.4 depends on, and it is the answer to the
-      hardest judge question. Adding `meteostat` needs an ADR-0009 dependency line.
-- [ ] `make data` / `make data-verify` + `data/MANIFEST.json` (§6.3). Both currently exit 1 by
-      design.
-- [ ] `docs/DATASET_CARD.md` and `docs/DATA_PROFILE.md` (§6.2). The card must state explicitly
-      whether `pres` is station-level or MSL — Meteostat reports MSL.
+- [~] Acquisition (§6.1) — **Meteostat done, NOAA ISD not yet started.** `meteostat` added with an
+      ADR-0009 line. Nine real stations vendored live (`scripts/data_acquisition.py`), all nine
+      resolved by querying `meteostat.stations.nearby()`/`.meta()` against known city coordinates —
+      not typed from memory — and confirmed within ~7 km of their named city. `make data` actually
+      ran: **9 stations, ~315k rows, 0 fell back to the synthetic generator, 0 missing except one
+      partial day at Srinagar.** Idempotency verified by running `make data` twice — the second run
+      logged all nine as "up to date, skipping fetch." `make data-verify` passes on the real
+      manifest. Three strong climate-zone candidates (Jodhpur/Thar desert, Shimla/Himalayan,
+      Guwahati/NE monsoon) were researched and **excluded** — no real-observation hourly coverage on
+      Meteostat, only model-forecast data, which would misrepresent the dataset. Full reasoning,
+      including two independent confirmations that `pres` is MSL, in **ADR-0013**.
+      **NOAA ISD is still open** and is not optional — §6.1 is explicit that its per-observation QC
+      flags are the real-labelled validation set §14.4 depends on and the answer to the hardest
+      judge question. Do not read this item as done until ISD is in.
+- [x] `make data` / `make data-verify` + `data/MANIFEST.json` (§6.3), including the idempotency
+      §6.3 asks for ("skips anything already present with a matching checksum") — `is_up_to_date`,
+      mutation-adjacent-tested via four cases (match / no prior entry / missing file / changed
+      file). One documented, currently-dormant limitation: the manifest does not record the
+      `--start`/`--end` span a station was fetched for, so it cannot detect a *range* change on a
+      manually-invoked run; the Makefile's fixed `DATA_START`/`DATA_END` never exercise this gap.
+- [x] `docs/DATASET_CARD.md` (hand-authored) and `docs/DATA_PROFILE.md` (**generated**, via
+      `scripts/profile_data.py` / `make data-profile`, following the `export_openapi.py`/
+      `BENCHMARKS.md` GENERATED-file pattern — §14.6 requires every measured number reach a
+      document through a generated file, and a profile is nothing but measured numbers). The card
+      states `pres` is MSL and points at the profile rather than restating its figures, so the two
+      cannot drift apart. `data/demo/AWS-001-2024.parquet` committed (§6.3's zero-network demo
+      fixture) — one real station-year, a slice of the vendored data, not a separate fetch.
 
 ### P1 progress — defects found so far
 
@@ -212,24 +239,42 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
    already fixed in `dew_point`: `e_s(T) * 100.0 / 100.0` does not reliably round-trip to `e_s(T)`.
    `hypothesis` is not seed-pinned, so this surfaced on a later run rather than the first one.
    Same treatment: saturation is answered directly.
+6. **A pre-existing, previously-dormant logging defect in `backend/alembic/env.py`**, found while
+   building acquisition, not caused by it. `fileConfig()` at its default
+   `disable_existing_loggers=True` disabled every logger already registered in the process that
+   `alembic.ini` does not name — under `pytest`, that is every application logger, since collection
+   imports every test module (and every module-level logger) before a single test runs. It also
+   unconditionally replaces the root logger's handler list regardless of that flag, which could have
+   ejected `pytest`'s own capture handler. Found because a new acquisition test's log-capture
+   assertion was the first thing in the suite to check logger state after a real migration ran.
+   Fixed with the standard guard — only configure logging when nothing already has — so Alembic's
+   own CLI still gets clean console output while `pytest` and the running app keep their own.
+   Full reasoning and the mechanism of both halves in **ADR-0013 §5**; regression-tested by
+   `backend/tests/integration/test_alembic_logging.py`, which runs a real migration and proves a
+   logger created beforehand survives it.
 
 ## Next action
 
-**Layer-0 QC and the synthetic generator are both done.** `units.py`,
-`evaluate_range`/`evaluate_psychrometric`/`evaluate_observation`/`mask_erroneous`, the
-`has_heartbeat_gap`/`is_time_monotonic` predicates P6/P7 will enforce against, and the §6.4
-generator with its ADR-0012 deviations (mean-reverting pressure, IST-as-local-solar-time, SHA-256
-seeding). TM-08, TM-11, TM-18 are GREEN in `docs/TESTING_MATRIX.md`. The generator is what makes
-the next step non-blocking: a network failure during acquisition now degrades to a loud fallback
-instead of stopping the build (§1.1).
+**Layer-0 QC, the synthetic generator, and Meteostat acquisition are all done and gate-verified.**
+Nine real stations, ~315k real hourly rows, `make data`/`make data-verify`/`make data-profile` all
+green, idempotency verified live (a second `make data` run skipped every station). TM-08, TM-11,
+TM-18 are GREEN in `docs/TESTING_MATRIX.md`. Full detail above and in ADR-0013.
 
-**Acquisition (§6.1) is the last §0.5/§6 item.** `meteostat` needs adding with an ADR-0009
-dependency line. **NOAA ISD is not the optional second source** — its per-observation QC flags are
-the real-labelled validation set §14.4 is built on, and §6.1 says in terms not to skip it. After
-acquisition: `make data` / `make data-verify` + `data/MANIFEST.json` (§6.3), then
-`docs/DATASET_CARD.md` and `docs/DATA_PROFILE.md` (§6.2) — the card must state whether `pres` is
-station-level or MSL, and Meteostat's is MSL (`app.schemas.common.PressureReference.MSL`, already
-wired — see `85241bb`/`f322d39`).
+**NOAA ISD is the one item left in §6.1, and it is explicitly not optional.** §6.1: its
+per-observation QC flags are the real-labelled validation set §14.4 depends on, and it is the
+prepared answer to the hardest judge question ("your faults are synthetic, so how do you know it
+works?"). This is a different shape of work than the Meteostat vendoring just finished — ISD-Lite
+is raw bulk gzip fixed-width files over direct HTTPS (`https://www.ncei.noaa.gov`, confirmed
+reachable this session), not a Python client, so it needs its own parser rather than reusing
+`data_acquisition.py`'s Meteostat path. Whoever picks this up next: read ISD-Lite's own field-width
+specification before writing the parser, and reuse `units.tenths_celsius_to_celsius`/
+`tenths_hpa_to_hpa` (§6.5) for its integer-tenths encoding — those functions were built during the
+units.py work specifically because ISD-Lite needs them.
+
+**Pressure's MSL/station reference is settled and does not need re-litigating.** Confirmed two
+independent ways in ADR-0013 §4: Meteostat's documentation, and the fetched Srinagar values
+themselves (1664 m elevation, values in the same band as sea-level stations rather than ~150 hPa
+lower). Wired as `app.schemas.common.PressureReference.MSL` (see `85241bb`/`f322d39`).
 
 **Unblock the container gate, then tag P0.** Still open, still needs a human, still the only thing
 between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` must exit 0. §1.1
