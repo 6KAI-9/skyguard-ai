@@ -390,3 +390,96 @@ members are on Windows (§21's "Docker fails on a teammate's laptop" risk).
   wheel, less to explain. Rejected for now because `asyncpg` is measurably the faster async driver
   and it is already locked and installed; revisit only if the double dependency causes real trouble,
   and record it here if so.
+
+---
+
+## ADR-0010 — The Day-2 API contract freeze: what was frozen, and what had to be invented
+
+**Date:** 2026-08-30 (pre-Day-1, ahead of the Day-2 deadline)
+
+**Decision:** ROADMAP §15.1's route table is implemented, published as a committed OpenAPI 3.1
+document at `contracts/openapi.json`, and served by a fixture-backed mock. Drift is a build failure:
+`make contract-verify` regenerates the schema from the live app and fails on any byte difference,
+and it runs inside `make ci-python`.
+
+**Why a committed artefact rather than a generated one.** A schema that exists only at runtime
+cannot appear in a pull-request diff, and a change nobody can see is a change nobody reviews. The
+committed file is what §8 wants `openapi-typescript` pointed at, and it makes "the contract moved"
+a reviewable event rather than an archaeological finding. The check is byte equality rather than a
+semantic diff: semantic comparison needs its own correctness argument, and the failure it would
+forgive (a harmless reordering) costs one `make contract`, while the failure it might miss costs an
+integration day.
+
+### Five things the roadmap did not specify, decided here
+
+§15.1 gives a route table and one worked payload. Building an executable contract from that required
+choices it does not make. Each is called out rather than blended in, because each is now frozen:
+
+1. **`GuardVerdict` has two members the roadmap never names.** §11.2 describes the extreme-event
+   guard's `G` as a continuous gate and never enumerates discrete outcomes; §15.1's example shows
+   only `SENSOR_FAULT`. `GENUINE_EXTREME` and `INDETERMINATE` are introduced because a frozen
+   contract needs a closed set. `INDETERMINATE` exists so the guard is not forced into a binary call
+   it cannot justify — the alternative is a verdict field that lies under uncertainty.
+2. **`DEFAULT_MINIMUM_REPORTING_STATIONS = 5`** for ADR-0008's panel. This is a **judgement, not a
+   measurement**, and it is deliberately a query parameter so it is visible in the API rather than
+   buried in a constant. The reasoning: the z-score is median/MAD-based, and below a handful of
+   stations the MAD is set by one or two of them. P8 may revise it against the vendored network
+   (§6.2) — with an ADR, because it is now part of the frozen surface.
+3. **`derived.saturation_vapour_pressure` added, optional.** §15.1's example shows only `dew_point`
+   and `vapour_pressure`, but CLAUDE.md's locked scope names three derived quantities (Td, e, e_s)
+   and §10.4's coherence narrative is written in terms of e against e_s. Optional, so §15.1's
+   example still validates unchanged.
+4. **Ingest answers `202`, not `201`.** The status code is frozen, so it is chosen now for the end
+   state: ingest stays asynchronous when it is real, because a thousand-row batch is not a
+   synchronous create. A client written against `201` today would have to change later.
+5. **`MAX_BATCH_SIZE = 1000`.** Large enough to backfill, small enough that one request cannot
+   monopolise the event loop. Reported in the rejection so a client is told the limit, not left to
+   guess it.
+
+### `/api/v1/health` is frozen on Day 2, though its implementation is P7
+
+`docs/STATE.md` called the readiness view "P7 work", and `backend/tests/unit/test_main.py` asserted
+`/api/v1/health` did **not** exist. §15.1's route table lists it. The freeze wins, on ADR-0008's own
+logic: a route added after the freeze defeats the freeze. So the route exists now and reports
+`ready: false` **truthfully** — the database and model registry genuinely are not wired — while the
+real dependency checks remain P7.
+
+That test was therefore changed, which §1.1 rightly makes uncomfortable. The distinction: it was not
+weakened to make a build pass, it encoded "not built yet" as "must never exist", and the premise
+changed by design. It now asserts the durable invariant instead — liveness and readiness are
+separate routes that answer *differently*, which is stronger than what it checked before, and it is
+backed by a behavioural test that both endpoints are hit and disagree.
+
+### The contract is enforced by four tests, not by this document
+
+- **Surface** (`test_contract_surface.py`) — every §15.1 route exists, and **nothing else** is served
+  under `/api/v1`. An unfrozen endpoint is one a teammate will find, use, and lose on Day 17.
+- **Payload** (`test_inference_schema.py`) — §15.1's worked example is transcribed verbatim and must
+  validate and round-trip. The contract's own example is the acceptance test.
+- **Invariants** — contributions sum to 1 (§11.3), severity agrees with its score's §11.1 band,
+  timestamps are timezone-aware (§6.5), an applied correction carries its provenance and lies inside
+  its own prediction interval. These are enforced in the schema, so a violating payload cannot be
+  serialised at all.
+- **Freeze** (`test_export_openapi.py`) — the committed document matches the live app.
+
+**One near-miss worth recording.** The surface test originally enumerated `app.routes` looking for
+`APIRoute` objects. On FastAPI 0.141 that returns **zero** routes — inclusion is deferred behind an
+`_IncludedRouter` wrapper whose inner routes carry un-prefixed paths — so every assertion, being a
+set difference against an empty set, passed vacuously while the app was in fact unmounted. The
+lesson generalises beyond this file: a test whose expectations come from introspecting the framework
+can fail open silently. The surface is now read from the published OpenAPI document, order-sensitive
+behaviour is asserted by making real requests, and a `test_the_surface_test_can_actually_see_routes`
+tripwire fails if the enumeration ever returns nothing again.
+
+**Alternatives considered:**
+- *Publish the schema without a verify gate.* This is the common version of "we froze the contract",
+  and it is the one that silently thaws. Without a failing build, the first field added out of band
+  is discovered by a teammate, not by CI.
+- *Use `prism` as the mock server (§15.1 offers it or a FastAPI stub).* Rejected: `prism` is another
+  runtime and another install for six laptops, and it can only serve what the schema declares. The
+  FastAPI stub serves the same shapes, shares one source of truth with the real app, and lets the
+  refusals (unknown station 404, sealed suites, naive timestamps) be exercised now rather than
+  written twice.
+- *Let the mock hold state so feedback and injections accumulate.* Rejected. Two teammates hitting
+  one mock would get different answers, which is the single thing a contract mock must never do.
+  Determinism is asserted: every GET is byte-identical across calls.

@@ -27,9 +27,43 @@ async def test_health_answers_ok() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_health_is_not_part_of_the_versioned_contract() -> None:
-    """It is an ops probe. Moving it under `/api/v1` would freeze it on Day 2."""
+def test_liveness_probe_is_not_part_of_the_versioned_contract() -> None:
+    """`/health` is an ops probe and stays outside `/api/v1`.
+
+    This test previously also asserted that `/api/v1/health` did not exist,
+    which was true at bootstrap and is no longer. ROADMAP §15.1 lists
+    `GET /api/v1/health` in the Day-2 route table, so the readiness view is
+    frozen on Day 2 exactly as ADR-0008's network-consistency endpoint is —
+    a route added after the freeze defeats the freeze. Its *implementation*
+    (real database and model-registry checks) is still P7; it currently reports
+    `ready: false` truthfully.
+
+    The durable invariant is the one asserted here: the two are separate routes
+    that answer differently. Liveness must keep saying 200/ok while the system
+    is not ready, because that is how an orchestrator tells a wedged process
+    from a healthy one with a sick dependency.
+    """
     paths = app.openapi()["paths"]
 
+    # Liveness is unversioned; readiness is versioned. Both exist, separately.
     assert "/health" in paths
-    assert "/api/v1/health" not in paths
+    assert "/api/v1/health" in paths
+    assert not "/health".startswith("/api/v1")
+
+
+async def test_liveness_and_readiness_answer_differently() -> None:
+    """The distinction earns its keep when a dependency is down.
+
+    Liveness says "the process can serve a request"; readiness says "and it can
+    actually do its job". On a Day-2 system those answers genuinely differ, and
+    a test that only checked both return 200 would not notice them collapsing
+    into the same probe.
+    """
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://skyguard.test") as client:
+        liveness = await client.get("/health")
+        readiness = await client.get("/api/v1/health")
+
+    assert liveness.json() == {"status": "ok"}
+    assert readiness.json()["ready"] is False
+    assert "dependencies" in readiness.json()

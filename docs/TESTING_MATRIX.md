@@ -36,6 +36,13 @@ never move from `RED` to `GREEN` by weakening the test (§1.1).
 | TM-18 | Extreme value at exact physical bound | Boundary handled, no off-by-one | `unit/test_qc_layer0.py` | P1 | TODO |
 | TM-19 | Empty / single-observation station | No crash, degrades gracefully | `integration/test_inference_service.py` | P7 | TODO |
 | TM-20 | WebSocket client disconnects mid-stream | Server survives, no leak | `integration/test_websocket.py` | P7 | TODO |
+| TM-21 | **Network-consistency with too few reporting stations** (ADR-0008) | Panel reports `insufficient network coverage`; every `robust_z` is **null**, never `0` and never a z-score from two stations | `integration/api/test_network_consistency.py` | P0 | GREEN |
+| TM-22 | Network-consistency panel carries no verdict fields (ADR-0008, §20.1) | No `anomaly`, `severity`, `score` or `extreme_guard` key anywhere in the response — it is context, never evidence that fed a verdict | `integration/api/test_network_consistency.py` | P0 | GREEN |
+
+TM-21 is the row ADR-0008 requires ("this is a testable behaviour, not a nicety") and that
+`docs/STATE.md` carried as an open follow-up. It is GREEN at P0 against the frozen contract's mock;
+it must **stay** green when the real aggregation replaces the fixture at P8, which is the point of
+writing it now rather than then.
 
 ---
 

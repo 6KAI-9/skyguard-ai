@@ -18,12 +18,22 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-# No explicit `version=`: the OpenAPI version string is part of what gets frozen
-# on Day 2, and choosing it here would mean choosing it twice.
+from app.api.v1.router import api_router
+
+#: The frozen contract's version string (§15.1, Day 2). It is the OpenAPI
+#: document's `info.version`, so bumping it is a contract event: the committed
+#: schema changes, `make contract-verify` fails, and somebody has to say why.
+API_VERSION = "1.0.0"
+
 app = FastAPI(
     title="SkyGuard AI",
     description="Trust layer between an Automatic Weather Station stream and its consumers.",
+    version=API_VERSION,
 )
+
+# Every `/api/v1` route arrives through this one mount. That is what lets the
+# contract test assert "no route outside the contract" and mean it.
+app.include_router(api_router)
 
 
 @app.get("/health", tags=["ops"])

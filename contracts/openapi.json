@@ -1,0 +1,2507 @@
+{
+  "components": {
+    "schemas": {
+      "AlertDetail": {
+        "additionalProperties": false,
+        "description": "§15.1 `/alerts/{id}` — the whole verdict, not a summary of it.",
+        "properties": {
+          "alert": {
+            "$ref": "#/components/schemas/AlertSummary"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/InferenceVerdict"
+          }
+        },
+        "required": [
+          "alert",
+          "verdict"
+        ],
+        "title": "AlertDetail",
+        "type": "object"
+      },
+      "AlertFeedback": {
+        "additionalProperties": false,
+        "description": "The operator's verdict on our verdict (§13.5).\n\n`note` is optional free text for the human's own record. It is deliberately\nnot part of the label: the three-way decision is what gets counted.",
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/HumanDecision"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reviewer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "AlertFeedback",
+        "type": "object"
+      },
+      "AlertFeedbackAck": {
+        "additionalProperties": false,
+        "description": "What the UI gets back after recording a decision.\n\nReturns the stored decision rather than an empty 204 so the client can\nreconcile optimistic state without a second round trip.",
+        "properties": {
+          "alert_id": {
+            "title": "Alert Id",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/HumanDecision"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alert_id",
+          "decision",
+          "recorded_at"
+        ],
+        "title": "AlertFeedbackAck",
+        "type": "object"
+      },
+      "AlertList": {
+        "additionalProperties": false,
+        "description": "§15.1 `/alerts` — filtered by severity, station, type, variable, time.",
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AlertSummary"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "alerts",
+          "total"
+        ],
+        "title": "AlertList",
+        "type": "object"
+      },
+      "AlertSummary": {
+        "additionalProperties": false,
+        "description": "One row of the alert stream (§15.2 Command Centre).",
+        "properties": {
+          "acknowledged": {
+            "default": false,
+            "title": "Acknowledged",
+            "type": "boolean"
+          },
+          "anomaly_score": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Anomaly Score",
+            "type": "number"
+          },
+          "faulty_variable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Variable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "human_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HumanDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "raised_at": {
+            "format": "date-time",
+            "title": "Raised At",
+            "type": "string"
+          },
+          "root_cause": {
+            "$ref": "#/components/schemas/RootCauseType"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "station_id",
+          "raised_at",
+          "severity",
+          "root_cause",
+          "anomaly_score"
+        ],
+        "title": "AlertSummary",
+        "type": "object"
+      },
+      "Anomaly": {
+        "additionalProperties": false,
+        "description": "The detection verdict.\n\n`score`, `calibrated_probability` and `detection_confidence` are the three\nnumbers §11.1 insists stay conceptually separate. They are separate fields\nhere for the same reason, and the UI is forbidden from merging them.",
+        "properties": {
+          "calibrated_probability": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Isotonic-calibrated P(fault). Null until calibration exists (§11.1)",
+            "title": "Calibrated Probability"
+          },
+          "detection_confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Detection Confidence",
+            "type": "number"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceScores"
+          },
+          "extreme_guard": {
+            "$ref": "#/components/schemas/ExtremeGuard"
+          },
+          "score": {
+            "description": "Fused anomaly score F* after the guard",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "number"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          }
+        },
+        "required": [
+          "score",
+          "severity",
+          "detection_confidence",
+          "evidence",
+          "extreme_guard"
+        ],
+        "title": "Anomaly",
+        "type": "object"
+      },
+      "ChannelContribution": {
+        "additionalProperties": false,
+        "description": "One channel's exact share of the fused score (§11.3).",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/EvidenceChannel"
+          },
+          "weight": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "channel",
+          "weight"
+        ],
+        "title": "ChannelContribution",
+        "type": "object"
+      },
+      "Correction": {
+        "additionalProperties": false,
+        "description": "A *proposed* replacement value. Never applied to the raw row (ADR-0005).\n\nWhen `applied` is false the remaining fields are null: the system declined\nto correct, usually because confidence fell below the gate, and inventing a\nvalue to fill the shape would defeat the gate.",
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "prediction_interval": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lower and upper bound. A correction without one is a point estimate pretending to be a measurement.",
+            "title": "Prediction Interval"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "title": "Correction",
+        "type": "object"
+      },
+      "DependencyState": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ready"
+        ],
+        "title": "DependencyState",
+        "type": "object"
+      },
+      "DerivedValues": {
+        "additionalProperties": false,
+        "description": "Quantities computed from the measured three (§2). Never measured directly.",
+        "properties": {
+          "dew_point": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Td, °C",
+            "title": "Dew Point"
+          },
+          "saturation_vapour_pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e_s, hPa",
+            "title": "Saturation Vapour Pressure"
+          },
+          "vapour_pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e, hPa",
+            "title": "Vapour Pressure"
+          }
+        },
+        "title": "DerivedValues",
+        "type": "object"
+      },
+      "DigitalTwinProfile": {
+        "additionalProperties": false,
+        "description": "The station's learned normal behaviour (§10.2).\n\nPresent on the detail route so the operator can see what \"expected\" means\nfor *this* station rather than for a global average - a 40 degrees C\nafternoon is unremarkable in an inland arid zone and alarming on a coastal\none.",
+        "properties": {
+          "diurnal_amplitude_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diurnal Amplitude C"
+          },
+          "observations_used": {
+            "minimum": 0.0,
+            "title": "Observations Used",
+            "type": "integer"
+          },
+          "residual_scale": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Robust MAD-based sigma_r per variable, the unit FaultLab injects in (§9.1)",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Variable"
+            },
+            "title": "Residual Scale",
+            "type": "object"
+          },
+          "trained_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trained At"
+          }
+        },
+        "required": [
+          "observations_used"
+        ],
+        "title": "DigitalTwinProfile",
+        "type": "object"
+      },
+      "DriftEstimate": {
+        "additionalProperties": false,
+        "description": "Theil-Sen slope with an interval (§12.4).\n\n`time_to_threshold_hours` is deliberately *not* a predicted failure date.\n§20.1 forbids that outright; this is time to threshold under linear\ncontinuation, and the interval is what makes that honest.",
+        "properties": {
+          "confidence_interval": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Confidence Interval",
+            "type": "array"
+          },
+          "slope_per_day": {
+            "title": "Slope Per Day",
+            "type": "number"
+          },
+          "time_to_threshold_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time To Threshold Hours"
+          }
+        },
+        "required": [
+          "slope_per_day",
+          "confidence_interval"
+        ],
+        "title": "DriftEstimate",
+        "type": "object"
+      },
+      "EvidenceChannel": {
+        "description": "The five fusion channels, `s_A`..`s_E` (§11.1, §15.1).",
+        "enum": [
+          "statistical",
+          "isolation",
+          "temporal",
+          "coherence",
+          "persistence"
+        ],
+        "title": "EvidenceChannel",
+        "type": "string"
+      },
+      "EvidenceScores": {
+        "additionalProperties": false,
+        "description": "The five channel scores that fusion consumes (§11.1). Each in [0, 1].",
+        "properties": {
+          "coherence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coherence",
+            "type": "number"
+          },
+          "isolation": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Isolation",
+            "type": "number"
+          },
+          "persistence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Persistence",
+            "type": "number"
+          },
+          "statistical": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Statistical",
+            "type": "number"
+          },
+          "temporal": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Temporal",
+            "type": "number"
+          }
+        },
+        "required": [
+          "statistical",
+          "isolation",
+          "temporal",
+          "coherence",
+          "persistence"
+        ],
+        "title": "EvidenceScores",
+        "type": "object"
+      },
+      "Explanation": {
+        "additionalProperties": false,
+        "description": "Exact linear decomposition plus the generated paragraph (§11.3).\n\nThe narrative is *generated from the evidence* — §11.3 is explicit that it\nmust never be hardcoded — so it is a plain string here and the templating\nlives in the engine.",
+        "properties": {
+          "contributions": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelContribution"
+            },
+            "title": "Contributions",
+            "type": "array"
+          },
+          "narrative": {
+            "title": "Narrative",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contributions",
+          "narrative"
+        ],
+        "title": "Explanation",
+        "type": "object"
+      },
+      "ExtremeGuard": {
+        "additionalProperties": false,
+        "description": "The post-fusion gate that keeps real weather (§11.2).\n\n`reasons` is a free list of short machine-readable tokens rather than an\nenum: §11.2 lists five *contributing factors* to `G`, not a closed set of\nemitted labels, and freezing a vocabulary the engine has not been built\nagainst would be freezing a guess.",
+        "properties": {
+          "G": {
+            "description": "Guard strength; higher means more weather-like",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "G",
+            "type": "number"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/GuardVerdict"
+          }
+        },
+        "required": [
+          "G",
+          "verdict"
+        ],
+        "title": "ExtremeGuard",
+        "type": "object"
+      },
+      "FaultInjectionAck": {
+        "additionalProperties": false,
+        "description": "Confirmation that an injection is live, and how to identify it later.",
+        "properties": {
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "fault_type": {
+            "$ref": "#/components/schemas/FaultType"
+          },
+          "injection_id": {
+            "title": "Injection Id",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "severity_band": {
+            "$ref": "#/components/schemas/SeverityBand"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "variable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Variable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "injection_id",
+          "station_id",
+          "fault_type",
+          "severity_band",
+          "starts_at",
+          "seed"
+        ],
+        "title": "FaultInjectionAck",
+        "type": "object"
+      },
+      "FaultInjectionRequest": {
+        "additionalProperties": false,
+        "description": "§15.1 `POST /faultlab/inject` — station, fault type, severity, duration.",
+        "properties": {
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "fault_type": {
+            "$ref": "#/components/schemas/FaultType"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "severity_band": {
+            "$ref": "#/components/schemas/SeverityBand"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "variable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Variable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "station_id",
+          "fault_type",
+          "severity_band"
+        ],
+        "title": "FaultInjectionRequest",
+        "type": "object"
+      },
+      "FaultScenario": {
+        "additionalProperties": false,
+        "description": "One entry of `faultlab/scenarios/*.yaml` (§9.3).",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "fault_type": {
+            "$ref": "#/components/schemas/FaultType"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sealed": {
+            "default": false,
+            "title": "Sealed",
+            "type": "boolean"
+          },
+          "severity_bands": {
+            "items": {
+              "$ref": "#/components/schemas/SeverityBand"
+            },
+            "title": "Severity Bands",
+            "type": "array"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/Variable"
+            },
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "fault_type",
+          "severity_bands",
+          "variables"
+        ],
+        "title": "FaultScenario",
+        "type": "object"
+      },
+      "FaultScenarioList": {
+        "additionalProperties": false,
+        "properties": {
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/FaultScenario"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenarios"
+        ],
+        "title": "FaultScenarioList",
+        "type": "object"
+      },
+      "FaultType": {
+        "description": "FaultLab injection taxonomy (§9.1). What we injected, not what we detected.",
+        "enum": [
+          "SPIKE",
+          "DROP",
+          "FROZEN",
+          "DRIFT",
+          "NOISE",
+          "MISSING",
+          "COMMUNICATION",
+          "MULTIVARIATE",
+          "CALIBRATION_OFFSET"
+        ],
+        "title": "FaultType",
+        "type": "string"
+      },
+      "GuardVerdict": {
+        "description": "The extreme-event guard's call (§11.2).\n\n`SENSOR_FAULT` is §15.1's own example value. The other two members are\n**not** spelled out in the roadmap — §11.2 describes `G` as a continuous\ngate and never names its discrete outcomes. They are introduced here\nbecause the contract needs a closed set on Day 2, and are recorded in\nDECISIONS.md rather than left as an undocumented invention.",
+        "enum": [
+          "SENSOR_FAULT",
+          "GENUINE_EXTREME",
+          "INDETERMINATE"
+        ],
+        "title": "GuardVerdict",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "health_by_variable": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Variable"
+            },
+            "title": "Health By Variable",
+            "type": "object"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timestamp",
+          "health_by_variable"
+        ],
+        "title": "HealthPoint",
+        "type": "object"
+      },
+      "HistoryPoint": {
+        "additionalProperties": false,
+        "description": "One downsampled point: what was observed against what was expected.",
+        "properties": {
+          "anomaly_score": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anomaly Score"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/ObservedValues"
+          },
+          "observed": {
+            "$ref": "#/components/schemas/ObservedValues"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timestamp",
+          "observed",
+          "expected"
+        ],
+        "title": "HistoryPoint",
+        "type": "object"
+      },
+      "HumanDecision": {
+        "description": "The human-in-the-loop verdict on an alert (§15.1 `/alerts/{id}/feedback`).",
+        "enum": [
+          "confirmed",
+          "genuine",
+          "false_alarm"
+        ],
+        "title": "HumanDecision",
+        "type": "string"
+      },
+      "InferenceVerdict": {
+        "additionalProperties": false,
+        "description": "The full per-observation answer. §15.1's central payload.",
+        "properties": {
+          "anomaly": {
+            "$ref": "#/components/schemas/Anomaly"
+          },
+          "correction": {
+            "$ref": "#/components/schemas/Correction"
+          },
+          "derived": {
+            "$ref": "#/components/schemas/DerivedValues"
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/Explanation"
+          },
+          "observed": {
+            "$ref": "#/components/schemas/ObservedValues"
+          },
+          "qc_flags": {
+            "$ref": "#/components/schemas/QCFlags"
+          },
+          "root_cause": {
+            "$ref": "#/components/schemas/RootCause"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "trust_score": {
+            "$ref": "#/components/schemas/TrustScore"
+          }
+        },
+        "required": [
+          "station_id",
+          "timestamp",
+          "observed",
+          "derived",
+          "qc_flags",
+          "anomaly",
+          "root_cause",
+          "explanation",
+          "correction",
+          "trust_score"
+        ],
+        "title": "InferenceVerdict",
+        "type": "object"
+      },
+      "IngestRequest": {
+        "additionalProperties": false,
+        "description": "Single or batch — always a list, possibly of length one.",
+        "properties": {
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/ObservationIn"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Observations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "observations"
+        ],
+        "title": "IngestRequest",
+        "type": "object"
+      },
+      "IngestResponse": {
+        "additionalProperties": false,
+        "description": "One verdict per accepted observation, in the order they were sent.\n\n`rejected` carries the ones Layer-0 QC refused outright, with the reason.\nReturning them alongside the verdicts rather than failing the whole batch\nmeans one malformed row in a thousand-row backfill does not discard the\nother 999 — while still making the rejection visible rather than silent.",
+        "properties": {
+          "accepted": {
+            "minimum": 0.0,
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedObservation"
+            },
+            "title": "Rejected",
+            "type": "array"
+          },
+          "verdicts": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceVerdict"
+            },
+            "title": "Verdicts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "verdicts",
+          "accepted"
+        ],
+        "title": "IngestResponse",
+        "type": "object"
+      },
+      "LoadedModel": {
+        "additionalProperties": false,
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ModelMetricSnapshot"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per-station models name their station (§10.3); null for shared models",
+            "title": "Station Id"
+          },
+          "trained_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trained At"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "LoadedModel",
+        "type": "object"
+      },
+      "ModelMetricSnapshot": {
+        "additionalProperties": false,
+        "description": "A metric copied programmatically from `benchmarks/results/*.json` (§14.6).\n\n`source` is required. A metric without the file it came from is exactly the\nunsourced number the provenance check exists to catch, and shipping one\nthrough the API would route around that gate.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "severity_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "§14.3 requires metrics stratified by band; null means aggregate",
+            "title": "Severity Band"
+          },
+          "source": {
+            "description": "Path of the benchmarks/results/*.json file this came from",
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "source"
+        ],
+        "title": "ModelMetricSnapshot",
+        "type": "object"
+      },
+      "ModelStatus": {
+        "additionalProperties": false,
+        "description": "§15.1 `/models/status` — versions, training dates, metric snapshot.",
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/LoadedModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "temporal_model_loaded": {
+            "title": "Temporal Model Loaded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "models",
+          "temporal_model_loaded"
+        ],
+        "title": "ModelStatus",
+        "type": "object"
+      },
+      "NetworkConsistency": {
+        "additionalProperties": false,
+        "description": "ADR-0008 `/stations/network-consistency` - the network context view.\n\nNever \"spatial anomaly detection\" (§20.1 framing rule, restated by ADR-0008):\nthis shows what the neighbours read at the same moment. It does not infer a\nvalue anywhere, and it does not feed the anomaly score.\n\nWhen `sufficient_coverage` is false, `deviations` still lists who reported -\nthe operator should be able to see *that* the network was quiet - but every\n`robust_z` is null. A z-score is withheld, not faked and not silently zeroed.",
+        "properties": {
+          "deviations": {
+            "items": {
+              "$ref": "#/components/schemas/StationDeviation"
+            },
+            "title": "Deviations",
+            "type": "array"
+          },
+          "minimum_stations": {
+            "minimum": 1.0,
+            "title": "Minimum Stations",
+            "type": "integer"
+          },
+          "network_mad": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Network Mad"
+          },
+          "network_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Network Median"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Human-readable reason when coverage is insufficient (ADR-0008)",
+            "title": "Note"
+          },
+          "reporting_stations": {
+            "minimum": 0.0,
+            "title": "Reporting Stations",
+            "type": "integer"
+          },
+          "sufficient_coverage": {
+            "title": "Sufficient Coverage",
+            "type": "boolean"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "variable": {
+            "$ref": "#/components/schemas/Variable"
+          }
+        },
+        "required": [
+          "timestamp",
+          "variable",
+          "reporting_stations",
+          "minimum_stations",
+          "sufficient_coverage"
+        ],
+        "title": "NetworkConsistency",
+        "type": "object"
+      },
+      "ObservationIn": {
+        "additionalProperties": false,
+        "description": "One raw reading as a station reports it.\n\nThe three values are optional for the same reason they are nullable in the\ndatabase: a dropped variable is a fact about the sensor, and the MISSING and\nCOMMUNICATION root causes exist to detect exactly that. A client must be\nable to say \"the hygrometer sent nothing\" without inventing a number.",
+        "properties": {
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "pressure_hpa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Hpa"
+          },
+          "pressure_reference": {
+            "$ref": "#/components/schemas/PressureReference"
+          },
+          "relative_humidity_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Humidity Pct"
+          },
+          "source": {
+            "description": "meteostat | isd | synthetic | faultlab | simulator",
+            "title": "Source",
+            "type": "string"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          }
+        },
+        "required": [
+          "station_id",
+          "observed_at",
+          "pressure_reference",
+          "source"
+        ],
+        "title": "ObservationIn",
+        "type": "object"
+      },
+      "ObservedValues": {
+        "additionalProperties": false,
+        "description": "The reading exactly as the station sent it. Never modified (ADR-0005).\n\nAll three are optional because a real station drops variables, and a missing\ntemperature is a *fact about the sensor* that MISSING and COMMUNICATION\nroot-cause detection depends on. Coercing it to a number would destroy the\nsignal.",
+        "properties": {
+          "humidity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "% RH",
+            "title": "Humidity"
+          },
+          "pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "hPa",
+            "title": "Pressure"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "°C",
+            "title": "Temperature"
+          }
+        },
+        "title": "ObservedValues",
+        "type": "object"
+      },
+      "PressureReference": {
+        "description": "STATION or MSL (§6.5). Explicit in every schema, never inferred.\n\nMeteostat reports mean-sea-level. Silently mixing the two references makes\nevery pressure residual in the system meaningless, which is why this is a\nrequired field rather than a defaulted one.",
+        "enum": [
+          "STATION",
+          "MSL"
+        ],
+        "title": "PressureReference",
+        "type": "string"
+      },
+      "QCFlag": {
+        "description": "Layer-0 QC codes (§10.4). Integers on the wire, exactly as §15.1 shows.\n\nERRONEOUS values must never enter rolling statistics — §10.4 is explicit\nthat one -999 sentinel poisons a 24-hour mean and cascades false alarms for\na day. Mask first, compute second.",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          9
+        ],
+        "title": "QCFlag",
+        "type": "integer"
+      },
+      "QCFlags": {
+        "additionalProperties": false,
+        "description": "Layer-0 verdict per variable (§10.4).",
+        "properties": {
+          "humidity": {
+            "$ref": "#/components/schemas/QCFlag",
+            "default": 0
+          },
+          "pressure": {
+            "$ref": "#/components/schemas/QCFlag",
+            "default": 0
+          },
+          "temperature": {
+            "$ref": "#/components/schemas/QCFlag",
+            "default": 0
+          }
+        },
+        "title": "QCFlags",
+        "type": "object"
+      },
+      "Readiness": {
+        "additionalProperties": false,
+        "description": "§15.1 `GET /api/v1/health` — deployment readiness, never sensor health.\n\n`ready` is the conjunction of the dependencies, so a caller does not have to\nre-derive it and cannot derive it differently from the way the orchestrator\ndoes.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/DependencyState"
+            },
+            "title": "Dependencies",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready",
+          "checked_at",
+          "dependencies"
+        ],
+        "title": "Readiness",
+        "type": "object"
+      },
+      "RejectedObservation": {
+        "additionalProperties": false,
+        "description": "A row Layer-0 QC refused, and why. Defined before its container so the\nforward reference resolves at class-creation time rather than needing a\n`model_rebuild()` that a future import reshuffle could quietly strand.",
+        "properties": {
+          "index": {
+            "description": "Position in the submitted batch",
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "station_id",
+          "reason"
+        ],
+        "title": "RejectedObservation",
+        "type": "object"
+      },
+      "RootCause": {
+        "additionalProperties": false,
+        "description": "What kind of fault, and *which sensor* (§12.1, §12.2).\n\n`faulty_variable` is the field §12.2 argues converts \"an anomaly occurred at\nAWS-042\" into an actionable instruction. It is null when the root cause is\nnot attributable to a single sensor — COMMUNICATION, for instance, is a\nproperty of the whole station.",
+        "properties": {
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "faulty_variable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Variable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "$ref": "#/components/schemas/RootCauseType"
+          }
+        },
+        "required": [
+          "type",
+          "confidence"
+        ],
+        "title": "RootCause",
+        "type": "object"
+      },
+      "RootCauseType": {
+        "description": "Stage-1 rule-tree outputs (§12.1), including its `UNKNOWN` fallthrough.\n\nDistinct from `FaultType`: this is what the classifier *concluded*, whereas\n`FaultType` is what FaultLab *injected*. §12.1 spells the multivariate case\n`MULTIVARIATE_INCONSISTENCY` while §9.1 injects it as `MULTIVARIATE`; both\nspellings are kept, on their own enums, rather than reconciled into one that\nmatches neither section.",
+        "enum": [
+          "SPIKE",
+          "DROP",
+          "FROZEN",
+          "DRIFT",
+          "NOISE",
+          "MISSING",
+          "COMMUNICATION",
+          "CALIBRATION_OFFSET",
+          "MULTIVARIATE_INCONSISTENCY",
+          "UNKNOWN"
+        ],
+        "title": "RootCauseType",
+        "type": "string"
+      },
+      "Severity": {
+        "description": "Operator-facing severity of one observation's anomaly score (§11.1).",
+        "enum": [
+          "NORMAL",
+          "WATCH",
+          "SUSPICIOUS",
+          "CRITICAL"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
+      "SeverityBand": {
+        "description": "How hard an injected FaultLab fault was (§9.1, §9.2). Benchmark axis only.",
+        "enum": [
+          "mild",
+          "moderate",
+          "severe",
+          "gross"
+        ],
+        "title": "SeverityBand",
+        "type": "string"
+      },
+      "StationDetail": {
+        "additionalProperties": false,
+        "description": "§15.1 `/stations/{id}` - summary plus the digital-twin profile.",
+        "properties": {
+          "health_by_variable": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "§12.3 is explicit that health is per variable: a station can have a healthy barometer and a dying hygrometer.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Variable"
+            },
+            "title": "Health By Variable",
+            "type": "object"
+          },
+          "pressure_reference": {
+            "$ref": "#/components/schemas/PressureReference"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/DigitalTwinProfile"
+          },
+          "station": {
+            "$ref": "#/components/schemas/StationSummary"
+          }
+        },
+        "required": [
+          "station",
+          "pressure_reference",
+          "profile"
+        ],
+        "title": "StationDetail",
+        "type": "object"
+      },
+      "StationDeviation": {
+        "additionalProperties": false,
+        "description": "One station's standing relative to its contemporaries (ADR-0008).",
+        "properties": {
+          "reported": {
+            "description": "False when this station had no reading at the timestamp",
+            "title": "Reported",
+            "type": "boolean"
+          },
+          "robust_z": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deviation from the network median in MAD units at this timestamp",
+            "title": "Robust Z"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "station_id",
+          "reported"
+        ],
+        "title": "StationDeviation",
+        "type": "object"
+      },
+      "StationHealth": {
+        "additionalProperties": false,
+        "description": "§15.1 `/stations/{id}/health` - series, drift estimate + CI, degradation risk.",
+        "properties": {
+          "current": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/VariableHealth"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Variable"
+            },
+            "title": "Current",
+            "type": "object"
+          },
+          "maintenance_recommendation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenance Recommendation"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/HealthPoint"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "current",
+          "series"
+        ],
+        "title": "StationHealth",
+        "type": "object"
+      },
+      "StationHistory": {
+        "additionalProperties": false,
+        "description": "§15.1 `/stations/{id}/history` - a time window, downsampled.\n\n`downsampled_from` is reported rather than hidden: a chart drawn from 500\npoints out of 40 000 is a different claim from one drawn from all of them,\nand the operator is entitled to know which they are looking at.",
+        "properties": {
+          "downsampled_from": {
+            "minimum": 0.0,
+            "title": "Downsampled From",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "interval_seconds": {
+            "exclusiveMinimum": 0.0,
+            "title": "Interval Seconds",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "start",
+          "end",
+          "interval_seconds",
+          "downsampled_from",
+          "points"
+        ],
+        "title": "StationHistory",
+        "type": "object"
+      },
+      "StationList": {
+        "additionalProperties": false,
+        "properties": {
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationSummary"
+            },
+            "title": "Stations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stations"
+        ],
+        "title": "StationList",
+        "type": "object"
+      },
+      "StationSummary": {
+        "additionalProperties": false,
+        "description": "One row of the Command Centre grid (§15.2).",
+        "properties": {
+          "climate_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Climate Zone"
+          },
+          "elevation_m": {
+            "title": "Elevation M",
+            "type": "number"
+          },
+          "health": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Health",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_reported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reported At"
+          },
+          "latitude": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "trust": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Trust",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "latitude",
+          "longitude",
+          "elevation_m",
+          "status",
+          "health",
+          "trust"
+        ],
+        "title": "StationSummary",
+        "type": "object"
+      },
+      "TrustScore": {
+        "additionalProperties": false,
+        "description": "Product-level reliability index, 0-100 (§20.1 — never a scientific standard).\n\nTwo scopes: this observation, and the station's rolling state. §11.1's rule\nagainst conflating numbers applies here too — trust is not the anomaly score\ninverted.",
+        "properties": {
+          "observation": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Observation",
+            "type": "integer"
+          },
+          "station": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Station",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "observation",
+          "station"
+        ],
+        "title": "TrustScore",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "Variable": {
+        "description": "The three measured variables (§2). Derived quantities are not members.\n\nA fourth member here would be the scope creep §21 names as the top risk;\nadding one requires an ADR.",
+        "enum": [
+          "temperature",
+          "pressure",
+          "humidity"
+        ],
+        "title": "Variable",
+        "type": "string"
+      },
+      "VariableHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "degradation_risk": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Degradation Risk",
+            "type": "number"
+          },
+          "drift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriftEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "health": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Health",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "health",
+          "degradation_risk"
+        ],
+        "title": "VariableHealth",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Trust layer between an Automatic Weather Station stream and its consumers.",
+    "title": "SkyGuard AI",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/alerts": {
+      "get": {
+        "description": "Every filter §15.1 names, applied in one pass.\n\n`total` is the count *after* filtering. Returning the unfiltered total would\nbe more useful for pagination and is not what the field says, and a field\nthat does not mean what it says is worse than a missing one.",
+        "operationId": "list_alerts_api_v1_alerts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Severity"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "station_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "root_cause",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RootCauseType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Root Cause"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variable",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Variable"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Variable"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Filter by severity, station, type, variable, time",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/{id}": {
+      "get": {
+        "operationId": "get_alert_api_v1_alerts__id__get",
+        "parameters": [
+          {
+            "description": "Alert handle, e.g. ALERT-0001",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Alert handle, e.g. ALERT-0001",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Full XAI payload, evidence breakdown, correction",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/{id}/feedback": {
+      "post": {
+        "description": "Record the operator's verdict on ours.\n\nThe mock does not persist — it acknowledges. Persisting into a module-level\ndict would make the mock stateful, and a stateful mock gives two teammates\nhitting the same server different answers, which is the one thing a contract\nmock must never do.",
+        "operationId": "submit_feedback_api_v1_alerts__id__feedback_post",
+        "parameters": [
+          {
+            "description": "Alert handle, e.g. ALERT-0001",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Alert handle, e.g. ALERT-0001",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertFeedbackAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Human-in-the-loop label: confirmed / genuine / false alarm",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/v1/faultlab/inject": {
+      "post": {
+        "description": "Fire a fault at a station.\n\nTwo refusals are worth more than the happy path here:\n\n- An unknown station is a 404, not a silently ignored request. The demo\n  button that appears to work and does nothing is the worst possible\n  failure at a judging table.\n- The sealed suites are not reachable from this route at all. §1.1 forbids\n  modifying `faultlab/scenarios/test/` once sealed, and an endpoint that can\n  fire them is an endpoint that can contaminate the evaluation set. The\n  guard lives here rather than in the UI because a UI-only guard is one\n  `curl` away from being no guard.",
+        "operationId": "inject_api_v1_faultlab_inject_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaultInjectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaultInjectionAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inject a fault into the live stream (the demo button)",
+        "tags": [
+          "faultlab"
+        ]
+      }
+    },
+    "/api/v1/faultlab/scenarios": {
+      "get": {
+        "operationId": "list_scenarios_api_v1_faultlab_scenarios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaultScenarioList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Available scenarios",
+        "tags": [
+          "faultlab"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "description": "Whether this process can actually do its job right now.\n\nDistinct from `/health` at the app root, which answers only \"is the process\nalive\". The distinction earns its keep exactly when the database is down:\nliveness must still answer 200 so the orchestrator can tell a wedged process\nfrom a healthy one with a sick dependency, while readiness must say no.\n\nThe mock reports the honest state of a Day-2 system: the process is up, and\nnothing is wired to it yet.",
+        "operationId": "readiness_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Readiness: deployment health, not sensor health",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/models/status": {
+      "get": {
+        "operationId": "model_status_api_v1_models_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Loaded model versions, training dates, metric snapshot",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/observations": {
+      "post": {
+        "description": "202 rather than 201: the verdicts are provisional until the engine exists.\n\nThe status code is part of the frozen contract, so it is chosen now with the\nend state in mind. Ingest will stay asynchronous when it is real — a batch of\na thousand rows is not a synchronous create — and a client written against\n201 today would have to change.",
+        "operationId": "ingest_api_v1_observations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ingest single or batch, returns inference verdicts",
+        "tags": [
+          "observations"
+        ]
+      }
+    },
+    "/api/v1/stations": {
+      "get": {
+        "operationId": "list_stations_api_v1_stations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List stations with status, health and trust",
+        "tags": [
+          "stations"
+        ]
+      }
+    },
+    "/api/v1/stations/network-consistency": {
+      "get": {
+        "description": "What the neighbours read at the same moment. **Not** spatial interpolation.\n\nADR-0008 is explicit that this is a presentation-layer view: it does not\ninfer a value anywhere, it is not a sixth evidence channel, and it never\nfeeds the fusion. The UI must not let it read as evidence for a verdict.\n\nBelow `minimum_stations`, every `robust_z` is withheld rather than computed.\nA z-score from two stations is a confident-looking number with nothing\nbehind it, and ADR-0008 requires the panel to say so.",
+        "operationId": "network_consistency_api_v1_stations_network_consistency_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "variable",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Variable",
+              "default": "temperature"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minimum_stations",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "minimum": 1,
+              "title": "Minimum Stations",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Test and demo hook: pretend only this many stations reported, so the insufficient-coverage path can be exercised on demand.",
+            "in": "query",
+            "name": "reporting",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Test and demo hook: pretend only this many stations reported, so the insufficient-coverage path can be exercised on demand.",
+              "title": "Reporting"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkConsistency"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Network context view: same-timestamp cross-station deviation (ADR-0008)",
+        "tags": [
+          "stations"
+        ]
+      }
+    },
+    "/api/v1/stations/{id}": {
+      "get": {
+        "operationId": "get_station_api_v1_stations__id__get",
+        "parameters": [
+          {
+            "description": "Station handle, e.g. AWS-042",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Station handle, e.g. AWS-042",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Station detail + digital-twin profile",
+        "tags": [
+          "stations"
+        ]
+      }
+    },
+    "/api/v1/stations/{id}/health": {
+      "get": {
+        "description": "Per-variable health (§12.3), never a single station number.\n\nThe drift estimate carries `time_to_threshold_hours`, which §20.1 forbids\npresenting as a predicted failure date. It is time to threshold under linear\ncontinuation, and the confidence interval is what keeps that honest.",
+        "operationId": "get_station_health_api_v1_stations__id__health_get",
+        "parameters": [
+          {
+            "description": "Station handle, e.g. AWS-042",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Station handle, e.g. AWS-042",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationHealth"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Health series, drift estimate + CI, degradation risk",
+        "tags": [
+          "stations"
+        ]
+      }
+    },
+    "/api/v1/stations/{id}/history": {
+      "get": {
+        "description": "Observed against expected over a window.\n\nThe fixture walks backwards from `FIXTURE_NOW` in fixed steps so the series\nis identical on every call - a chart that renders differently on refresh is\nindistinguishable from a chart with a bug.",
+        "operationId": "get_station_history_api_v1_stations__id__history_get",
+        "parameters": [
+          {
+            "description": "Station handle, e.g. AWS-042",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Station handle, e.g. AWS-042",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 24,
+              "maximum": 720,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "interval_seconds",
+            "required": false,
+            "schema": {
+              "default": 3600,
+              "minimum": 60,
+              "title": "Interval Seconds",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Time-window query, downsampled, observed vs expected",
+        "tags": [
+          "stations"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Liveness. Answers if and only if the process can serve a request.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Health Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "ops"
+        ]
+      }
+    }
+  }
+}

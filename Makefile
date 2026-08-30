@@ -18,9 +18,9 @@ UV := uv
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
-        provenance ci ci-python frontend-lint frontend-build docker-build \
-        data data-verify faultlab-verify bench-baselines bench-ablation bench-report \
-        hooks clean
+        provenance contract contract-verify ci ci-python frontend-lint frontend-build \
+        docker-build data data-verify faultlab-verify bench-baselines bench-ablation \
+        bench-report hooks clean
 
 ## ---------------------------------------------------------------------------
 ## Setup
@@ -62,6 +62,15 @@ test-fast:  ## unit + property only; the loop you run on every save
 
 provenance:  ## ROADMAP §14.6 — no unsourced metric may reach a document
 	$(UV) run python scripts/check_number_provenance.py
+
+## The Day-2 freeze (ROADMAP §15.1). `contract` republishes the schema;
+## `contract-verify` is the gate that makes the freeze mean something — it fails
+## when the live app and the committed document disagree.
+contract:  ## Regenerate contracts/openapi.json from the live app
+	$(UV) run python scripts/export_openapi.py --write
+
+contract-verify:  ## Fail if the frozen OpenAPI contract has drifted
+	$(UV) run python scripts/export_openapi.py
 
 ## Coverage floors live in pyproject.toml [tool.skyguard.coverage-floors] and
 ## nowhere else (ADR-0007). These recipes never restate a number — they read it
@@ -117,7 +126,7 @@ docker-build:  ## docker compose build; loudly skipped when Docker is absent
 ## The full gate. Ordered cheapest-first so it fails fast (TEST_PLAN §6.3).
 ## ---------------------------------------------------------------------------
 
-ci-python: lint fmt-check types test provenance  ## every Python-side gate
+ci-python: lint fmt-check types test provenance contract-verify  ## every Python-side gate
 
 ci: ci-python frontend-lint frontend-build docker-build  ## the full gate
 	@echo ""

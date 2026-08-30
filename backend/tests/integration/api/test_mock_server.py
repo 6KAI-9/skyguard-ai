@@ -1,0 +1,236 @@
+"""The Day-2 mock server's behaviour — the part five teammates actually consume.
+
+§15.1 calls the mock "the highest-leverage scheduling decision in the entire
+plan", and its value rests on one property: **determinism**. A mock whose
+answers move is a mock that produces frontend bugs which do not exist. Most of
+this file is about that, plus the refusals that must not be softened later
+(sealed suites, unknown stations, naive timestamps).
+
+Nothing here asserts a *quality* — these are invented fixtures, and a test that
+checked a score against a threshold would be checking a number nobody measured.
+"""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from app.schemas.inference import InferenceVerdict
+from main import app
+
+
+def _client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://skyguard.test"
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/stations",
+        "/api/v1/stations/AWS-042",
+        "/api/v1/stations/AWS-042/history",
+        "/api/v1/stations/AWS-042/health",
+        "/api/v1/stations/network-consistency",
+        "/api/v1/alerts",
+        "/api/v1/alerts/ALERT-0001",
+        "/api/v1/faultlab/scenarios",
+        "/api/v1/models/status",
+        "/api/v1/health",
+    ],
+)
+async def test_every_get_is_byte_identical_across_calls(path: str) -> None:
+    """The property the whole mock rests on. No clock, no random, no database."""
+    async with _client() as client:
+        first = await client.get(path)
+        second = await client.get(path)
+
+    assert first.status_code == 200
+    assert first.content == second.content
+
+
+async def test_alert_detail_carries_a_verdict_that_validates() -> None:
+    """The detail route promises the *full* XAI payload (§15.1), not a summary."""
+    async with _client() as client:
+        response = await client.get("/api/v1/alerts/ALERT-0001")
+
+    verdict = InferenceVerdict.model_validate(response.json()["verdict"])
+
+    assert verdict.station_id == "AWS-042"
+    assert verdict.explanation.contributions
+    assert verdict.anomaly.extreme_guard.verdict
+
+
+async def test_alert_detail_verdict_is_rebased_onto_its_own_station() -> None:
+    """A canonical verdict copied without rebasing would report the wrong station."""
+    async with _client() as client:
+        response = await client.get("/api/v1/alerts/ALERT-0002")
+
+    body = response.json()
+
+    assert body["alert"]["station_id"] == "AWS-063"
+    assert body["verdict"]["station_id"] == "AWS-063"
+
+
+async def test_alert_filters_narrow_the_result() -> None:
+    async with _client() as client:
+        everything = await client.get("/api/v1/alerts")
+        critical = await client.get("/api/v1/alerts", params={"severity": "CRITICAL"})
+
+    assert everything.json()["total"] == 3
+    assert critical.json()["total"] == 1
+    assert critical.json()["alerts"][0]["id"] == "ALERT-0001"
+
+
+async def test_unknown_station_and_alert_are_404_not_empty_success() -> None:
+    """A 200 with an empty body would let a frontend render a blank station page
+    and never learn the id was wrong."""
+    async with _client() as client:
+        station = await client.get("/api/v1/stations/AWS-999")
+        alert = await client.get("/api/v1/alerts/ALERT-9999")
+
+    assert station.status_code == 404
+    assert alert.status_code == 404
+
+
+async def test_ingest_returns_one_verdict_per_observation() -> None:
+    payload = {
+        "observations": [
+            {
+                "station_id": "AWS-042",
+                "observed_at": "2026-09-15T09:30:00Z",
+                "temperature_c": 55.2,
+                "pressure_hpa": 1006.2,
+                "relative_humidity_pct": 72.1,
+                "pressure_reference": "MSL",
+                "source": "simulator",
+            },
+            {
+                "station_id": "AWS-011",
+                "observed_at": "2026-09-15T09:31:00Z",
+                "temperature_c": 30.9,
+                "pressure_hpa": 1008.1,
+                "relative_humidity_pct": 80.0,
+                "pressure_reference": "MSL",
+                "source": "simulator",
+            },
+        ]
+    }
+    async with _client() as client:
+        response = await client.post("/api/v1/observations", json=payload)
+
+    body = response.json()
+
+    assert response.status_code == 202
+    assert body["accepted"] == 2
+    assert [v["station_id"] for v in body["verdicts"]] == ["AWS-042", "AWS-011"]
+
+
+async def test_ingest_rejects_a_naive_timestamp() -> None:
+    """§6.5 at the boundary where external timestamps actually arrive."""
+    payload = {
+        "observations": [
+            {
+                "station_id": "AWS-042",
+                "observed_at": "2026-09-15T09:30:00",
+                "pressure_reference": "MSL",
+                "source": "simulator",
+            }
+        ]
+    }
+    async with _client() as client:
+        response = await client.post("/api/v1/observations", json=payload)
+
+    assert response.status_code == 422
+    assert "timezone-aware" in response.text
+
+
+async def test_ingest_rejects_an_empty_batch() -> None:
+    """An empty ingest is a client bug, and answering 202 would hide it."""
+    async with _client() as client:
+        response = await client.post("/api/v1/observations", json={"observations": []})
+
+    assert response.status_code == 422
+
+
+async def test_faultlab_inject_is_replayable_by_seed() -> None:
+    """§9.2: scenario + seed → byte-identical output."""
+    request = {
+        "station_id": "AWS-042",
+        "fault_type": "SPIKE",
+        "severity_band": "gross",
+        "variable": "temperature",
+        "duration_minutes": 30,
+        "seed": 4242,
+    }
+    async with _client() as client:
+        first = await client.post("/api/v1/faultlab/inject", json=request)
+        second = await client.post("/api/v1/faultlab/inject", json=request)
+
+    assert first.status_code == 202
+    assert first.content == second.content
+    assert first.json()["seed"] == 4242
+
+
+async def test_faultlab_inject_into_an_unknown_station_is_refused() -> None:
+    """The demo button that appears to work and does nothing is the worst
+    failure available at a judging table."""
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/faultlab/inject",
+            json={
+                "station_id": "AWS-999",
+                "fault_type": "SPIKE",
+                "severity_band": "mild",
+                "variable": "temperature",
+            },
+        )
+
+    assert response.status_code == 404
+
+
+async def test_communication_fault_may_not_name_a_single_variable() -> None:
+    """§9.1: COMMUNICATION removes every variable at once."""
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/faultlab/inject",
+            json={
+                "station_id": "AWS-042",
+                "fault_type": "COMMUNICATION",
+                "severity_band": "severe",
+                "variable": "temperature",
+            },
+        )
+
+    assert response.status_code == 422
+
+
+async def test_sealed_scenarios_are_flagged_in_the_listing() -> None:
+    """§1.1 forbids modifying a sealed suite; the listing must say which are."""
+    async with _client() as client:
+        response = await client.get("/api/v1/faultlab/scenarios")
+
+    scenarios = response.json()["scenarios"]
+
+    assert any(s["sealed"] for s in scenarios)
+    assert any(not s["sealed"] for s in scenarios)
+
+
+async def test_model_status_admits_there_is_no_trained_model() -> None:
+    """Truthful on Day 2. A mock claiming a loaded model would let the dashboard
+    ship a badge nobody ever verified."""
+    async with _client() as client:
+        response = await client.get("/api/v1/models/status")
+
+    assert response.json()["temporal_model_loaded"] is False
+
+
+async def test_every_model_metric_names_the_results_file_it_came_from() -> None:
+    """§14.6 has no exemption for metrics served over HTTP."""
+    async with _client() as client:
+        response = await client.get("/api/v1/models/status")
+
+    for model in response.json()["models"]:
+        for metric in model["metrics"]:
+            assert metric["source"], f"{model['name']} serves an unsourced metric"
