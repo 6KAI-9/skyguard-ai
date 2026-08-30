@@ -120,3 +120,20 @@ describe where you are, it's wrong.
 - `docs/BLOCKERS.md` — escalations after a 3-strike repair failure
 - `docs/PROBLEM_STATEMENT.md` — verbatim official PS 26073 text (§0.4); wins on conflict
 - Repo layout: `docs/ROADMAP.md` §8. Team ownership: `docs/ROADMAP.md` §18.
+
+## Tools and skills
+
+- **Load the skill before the work, not after.** If an installed skill covers the task, invoke it
+  first and let its checklist become the task's todo list. Say which one and why. A skill read
+  from memory is not the skill — they change.
+- **TDD is not optional and not conditional.** It is already step 2 of the execution loop above;
+  load the TDD skill rather than approximating it. This covers every new module and every change
+  to an algorithm, including bug fixes.
+- **Skill *scheduling* is `docs/ROADMAP.md` §22**, and §22 is a phase→skill table, not a standing
+  instruction to run everything continuously. `engineering:code-review` runs at **phase end**.
+  Running it after every task spends the context §1.2 budgets and does not find more.
+- **Do not refactor, restructure, or "tidy" outside the current task.** If it needs doing, it is
+  the next task and goes in `docs/STATE.md`. §21 names scope creep as the top project risk, and an
+  unprompted refactor is scope creep that arrives already committed.
+- Several skills §22 names are **not installed** in this environment (`docs/STATE.md` §0.3). Use
+  the nearest installed equivalent and record the substitution — §22's names are not literal.
