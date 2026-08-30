@@ -1,0 +1,53 @@
+# Pre-commit hooks — the FAST subset only.
+#
+# ADR-0007 / TEST_PLAN §6.4: pytest is deliberately absent. A commit hook slow
+# enough to be annoying gets bypassed with `git commit --no-verify`, and ROADMAP
+# §1.1 forbids that outright. The way to keep a rule followed is to keep it
+# cheap. The full suite runs in `make ci`, which is what gates the merge.
+
+default_language_version:
+  python: python3.12
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      # data/raw/ and the sealed test suites must never be committed by
+      # accident, and a stray large file is usually one of them (ROADMAP §6.3).
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.5
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      # mypy runs from the project venv rather than a pre-commit-managed one so
+      # it sees the same resolved dependencies the gate does. A hook that type
+      # checks against different versions than CI is worse than no hook.
+      - id: mypy-engine
+        name: mypy --strict (engine only)
+        entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      # Cheap, and it catches the single most damaging failure mode in judging
+      # before the number ever reaches a commit (ROADMAP §14.6).
+      - id: number-provenance
+        name: number provenance (no unsourced metrics in docs)
+        entry: uv run python scripts/check_number_provenance.py
+        language: system
+        files: '(^docs/.*\.md$|^README\.md$)'
+        pass_filenames: false

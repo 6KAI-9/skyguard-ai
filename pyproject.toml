@@ -1,0 +1,146 @@
+[project]
+name = "skyguard-ai"
+version = "0.1.0"
+description = "Trust layer between an Automatic Weather Station stream and its consumers — SIH 2026 PS 26073"
+# No `readme` field: ROADMAP §8 generates README.md last (P9), from measured
+# numbers. Pointing at a file that does not exist yet fails the build backend.
+requires-python = ">=3.12,<3.13"
+
+# Every dependency below carries a one-line justification in docs/DECISIONS.md (ADR-0009).
+# ROADMAP.md §1.1: never add a dependency without one.
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "alembic>=1.14",
+    "aiosqlite>=0.20",
+    "asyncpg>=0.30",
+    "polars>=1.17",
+    "pyarrow>=18.1",
+    "numpy>=2.1",
+    "scikit-learn>=1.6",
+    "lightgbm>=4.5",
+    "pyyaml>=6.0",
+    "httpx>=0.28",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.122",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pre-commit>=4.0",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/app"]
+
+# ---------------------------------------------------------------------------
+# ruff — lint + format. ROADMAP §7.
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["backend/alembic/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "N",        # pep8-naming
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "A",        # builtin shadowing
+    "C4",       # comprehensions
+    "DTZ",      # naive-datetime bans — §6.5 requires timezone-aware UTC everywhere
+    "T20",      # no print()
+    "SIM",      # simplify
+    "PTH",      # pathlib over os.path
+    "RUF",
+]
+ignore = [
+    "E501",  # line length is enforced by the formatter, not the linter
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may shadow builtins in fixtures and use non-snake-case locals in assertions.
+"backend/tests/**" = ["A", "N806"]
+# The provenance checker and other scripts legitimately write to stdout.
+"scripts/**" = ["T20"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+# ---------------------------------------------------------------------------
+# mypy — strict, but only on the ML core. ROADMAP §7: "strict typing on the ML
+# core where correctness matters; pragmatic elsewhere."
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+warn_unused_configs = true
+show_error_codes = true
+files = ["backend/app/engine"]
+mypy_path = "backend"
+
+[[tool.mypy.overrides]]
+module = ["lightgbm.*", "sklearn.*", "polars.*", "pyarrow.*"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend", "scripts"]
+asyncio_mode = "auto"
+addopts = "--strict-markers --strict-config"
+filterwarnings = ["error"]
+markers = [
+    "slow: takes more than a second; excluded from the fast local loop",
+]
+
+# ---------------------------------------------------------------------------
+# coverage — ADR-0007: the floors are written HERE and nowhere else, so docs
+# cannot drift from them and the §14.6 provenance check has nothing to trip on.
+# Floors come from ROADMAP §16.3. They may be raised, never lowered.
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["backend/app"]
+branch = true
+omit = ["backend/app/__init__.py", "backend/alembic/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+]
+
+# ---------------------------------------------------------------------------
+# The coverage floors. ADR-0007: written HERE and nowhere else — not in a
+# Makefile recipe, not in a CI workflow, not restated in a document. Everything
+# that needs one reads it through scripts/coverage_floor.py, so the gate and the
+# documentation cannot drift apart.
+#
+# Values come from ROADMAP §16.3. They may be raised, never lowered; lowering a
+# floor to make a build pass is a §1.1 violation and requires an ADR.
+# ---------------------------------------------------------------------------
+[tool.skyguard.coverage-floors]
+general = 70   # everything outside the engine
+engine = 90    # backend/app/engine/
+physics = 100  # physics.py is fully covered or the build fails

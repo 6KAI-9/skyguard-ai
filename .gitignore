@@ -11,6 +11,15 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# Coverage artefacts. Never commit these — a stale coverage database in the tree
+# is one more number that looks sourced and isn't (ROADMAP §14.6).
+.coverage
+.coverage.*
+htmlcov/
+
+# NOTE: uv.lock is deliberately NOT ignored. ROADMAP §7 requires exact
+# reproducibility across six laptops; the lockfile is what delivers it.
+
 # Node / frontend
 node_modules/
 .next/

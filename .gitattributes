@@ -1,0 +1,29 @@
+# Line-ending policy.
+#
+# The team develops on Windows; CI runs on ubuntu-latest. Without this file git
+# checks the Makefile out with CRLF, and GNU Make on Linux treats the trailing
+# CR as part of the command — every recipe fails with an unreadable error. Same
+# hazard for shell scripts. Normalise to LF in the repository and on checkout.
+
+* text=auto eol=lf
+
+# Files where the ending is load-bearing, stated explicitly rather than left to
+# the auto-detection heuristic.
+Makefile      text eol=lf
+*.mk          text eol=lf
+*.sh          text eol=lf
+*.py          text eol=lf
+*.toml        text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+*.json        text eol=lf
+*.md          text eol=lf
+
+# Binary — never touch these, and never diff them as text.
+*.parquet     binary
+*.png         binary
+*.jpg         binary
+*.pdf         binary
+*.pkl         binary
+*.joblib      binary
+*.txt.gz      binary

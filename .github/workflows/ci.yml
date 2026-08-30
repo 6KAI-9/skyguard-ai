@@ -1,0 +1,81 @@
+name: CI
+
+# ROADMAP §16.3: nothing merges to main red, no exceptions.
+#
+# This workflow deliberately does NOT re-spell the gate steps. It calls the same
+# Makefile targets a developer runs locally, so the two cannot drift — a CI file
+# that lists its own checks is how "green locally, red in CI" starts.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Fail rather than silently reaching for a different interpreter.
+  UV_PYTHON_DOWNLOADS: never
+
+jobs:
+  python:
+    name: Python gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (locked)
+        run: uv sync --group dev --frozen
+
+      # lint -> fmt-check -> types -> test -> provenance, cheapest first.
+      - name: Gate
+        run: make ci-python
+
+      - name: Coverage floors
+        run: |
+          make cov
+          make cov-engine
+
+  frontend:
+    name: Frontend gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      # Both targets no-op cleanly until frontend/ is scaffolded at P8, so this
+      # job is green-but-honest rather than absent. It starts gating real work
+      # the moment package.json lands, with no workflow edit required.
+      - name: Gate
+        run: |
+          make frontend-lint
+          make frontend-build
+
+  docker:
+    name: Container build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build images
+        run: make docker-build

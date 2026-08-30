@@ -1,0 +1,147 @@
+# SkyGuard AI — every gate command lives here and nowhere else (ROADMAP §8).
+#
+# CI invokes these targets rather than re-spelling the steps, so the local gate
+# and the CI gate cannot drift apart. If you find yourself typing a check by
+# hand twice, it belongs in this file.
+
+# Recipes run under a POSIX shell. On Windows this is Git Bash, which ships with
+# Git for Windows; without it `make` would hand recipes to cmd.exe and every
+# multi-command line would break.
+ifeq ($(OS),Windows_NT)
+SHELL := bash.exe
+else
+SHELL := /bin/bash
+endif
+.SHELLFLAGS := -eu -o pipefail -c
+
+UV := uv
+
+.DEFAULT_GOAL := help
+.PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
+        provenance ci ci-python frontend-lint frontend-build docker-build \
+        data data-verify faultlab-verify bench-baselines bench-ablation bench-report \
+        hooks clean
+
+## ---------------------------------------------------------------------------
+## Setup
+## ---------------------------------------------------------------------------
+
+help:  ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
+		| sort \
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
+
+setup:  ## Create the venv and install every dependency, locked
+	$(UV) sync --group dev
+	@echo "setup: run 'make hooks' to install the pre-commit hooks"
+
+hooks:  ## Install the git pre-commit hooks
+	$(UV) run pre-commit install
+
+## ---------------------------------------------------------------------------
+## The individual gates. Each one is also a task gate in docs/STATE.md.
+## ---------------------------------------------------------------------------
+
+lint:  ## ruff lint
+	$(UV) run ruff check .
+
+fmt:  ## ruff format, writing changes
+	$(UV) run ruff format .
+
+fmt-check:  ## ruff format, failing instead of writing
+	$(UV) run ruff format --check .
+
+types:  ## mypy --strict on the engine only (ROADMAP §7)
+	$(UV) run mypy
+
+test:  ## the whole Python suite
+	$(UV) run pytest -q
+
+test-fast:  ## unit + property only; the loop you run on every save
+	$(UV) run pytest -q backend/tests/unit backend/tests/property
+
+provenance:  ## ROADMAP §14.6 — no unsourced metric may reach a document
+	$(UV) run python scripts/check_number_provenance.py
+
+## Coverage floors live in pyproject.toml [tool.skyguard.coverage-floors] and
+## nowhere else (ADR-0007). These recipes never restate a number — they read it
+## back through scripts/coverage_floor.py, which fails loudly on an unknown
+## scope rather than defaulting to something weaker.
+cov:  ## coverage against the general floor
+	$(UV) run pytest -q --cov --cov-report=term-missing \
+		--cov-fail-under=$$($(UV) run python scripts/coverage_floor.py general)
+
+cov-engine:  ## coverage against the stricter engine floor
+	$(UV) run pytest -q --cov=backend/app/engine --cov-report=term-missing \
+		--cov-fail-under=$$($(UV) run python scripts/coverage_floor.py engine)
+
+cov-physics:  ## physics.py must be fully covered or the build fails
+	$(UV) run pytest -q --cov=backend/app/engine/physics --cov-report=term-missing \
+		--cov-fail-under=$$($(UV) run python scripts/coverage_floor.py physics)
+
+## ---------------------------------------------------------------------------
+## Frontend and container gates
+## ---------------------------------------------------------------------------
+
+frontend-lint:  ## npm run lint, skipped cleanly until the frontend exists
+	@if [ -f frontend/package.json ]; then \
+		cd frontend && npm run lint; \
+	else \
+		echo "frontend-lint: frontend/ not scaffolded yet - skipping"; \
+	fi
+
+frontend-build:  ## npm run build, skipped cleanly until the frontend exists
+	@if [ -f frontend/package.json ]; then \
+		cd frontend && npm run build; \
+	else \
+		echo "frontend-build: frontend/ not scaffolded yet - skipping"; \
+	fi
+
+docker-build:  ## docker compose build; loudly skipped when Docker is absent
+	@if command -v docker >/dev/null 2>&1; then \
+		docker compose build; \
+	else \
+		echo "docker-build: SKIPPED - docker is not installed on this machine."; \
+		echo "  The P0 exit gate is NOT fully satisfied until this step runs."; \
+		echo "  See docs/STATE.md for the outstanding toolchain item."; \
+	fi
+
+## ---------------------------------------------------------------------------
+## The full gate. Ordered cheapest-first so it fails fast (TEST_PLAN §6.3).
+## ---------------------------------------------------------------------------
+
+ci-python: lint fmt-check types test provenance  ## every Python-side gate
+
+ci: ci-python frontend-lint frontend-build docker-build  ## the full gate
+	@echo ""
+	@echo "make ci: all gates completed."
+
+## ---------------------------------------------------------------------------
+## Phase gates not yet implemented. They fail loudly rather than reporting a
+## false green — ROADMAP §1.1 forbids declaring a phase green without a real
+## exit code 0, and a no-op target that silently succeeds is exactly that lie.
+## ---------------------------------------------------------------------------
+
+data:  ## P1 — acquire and vendor the station data
+	@echo "make data: not implemented until P1 (ROADMAP section 6)." >&2; exit 1
+
+data-verify:  ## P1 gate — checksums against data/MANIFEST.json
+	@echo "make data-verify: not implemented until P1 (ROADMAP section 6.3)." >&2; exit 1
+
+faultlab-verify:  ## P2 gate — injectors, scenarios, sealed suites
+	@echo "make faultlab-verify: not implemented until P2 (ROADMAP section 9.4)." >&2; exit 1
+
+bench-baselines:  ## P3 gate — the baseline ladder
+	@echo "make bench-baselines: not implemented until P3 (ROADMAP section 14.3)." >&2; exit 1
+
+bench-ablation:  ## P5 gate — the ablation table
+	@echo "make bench-ablation: not implemented until P5 (ROADMAP section 14.3)." >&2; exit 1
+
+bench-report:  ## P9 — generate docs/BENCHMARKS.md from results JSON
+	@echo "make bench-report: not implemented until P9 (ROADMAP section 14.6)." >&2; exit 1
+
+## ---------------------------------------------------------------------------
+
+clean:  ## Remove build and test caches, never data or models
+	rm -rf .pytest_cache .ruff_cache .mypy_cache .coverage htmlcov
+	find . -type d -name __pycache__ -not -path "./.venv/*" -exec rm -rf {} + 2>/dev/null || true

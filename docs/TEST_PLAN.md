@@ -24,7 +24,7 @@ stop a "recall improvement" that is actually a regression into constant alarming
 ```
 backend/tests/
 ├── unit/           small · single process · no I/O · milliseconds
-│   ├── test_physics.py            # 100% coverage required
+│   ├── test_physics.py            # full coverage — floor in pyproject.toml
 │   ├── test_qc_layer0.py
 │   ├── test_features.py
 │   ├── channels/                  # one file per channel A–E
