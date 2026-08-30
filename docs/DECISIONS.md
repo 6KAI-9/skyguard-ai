@@ -315,3 +315,78 @@ is a better answer than a well-argued explanation of why we did not build one.
 - **Honest framing in the deck.** We say "network context view," never "spatial anomaly detection."
   Claiming the latter for a z-score across widely spaced stations is exactly the kind of overclaim
   §20.1 exists to prevent.
+
+---
+
+## ADR-0009 — The dependency ledger: one line of justification per package
+
+**Date:** 2026-08-30 (pre-Day-1)
+
+**Status:** Living. Append a row here in the same commit that adds a dependency, never after.
+
+**Context:** `CLAUDE.md` and ROADMAP §1.1 forbid adding a dependency without a one-line
+justification in this file, and `pyproject.toml` has cited "ADR-0009" as the place that lives since
+the toolchain commit. It did not exist. A rule that points at a missing document is not a rule, so
+this ADR is both the ledger and the correction of that dangling reference.
+
+**Decision:** Every runtime and development dependency is listed below with the single reason it is
+present and the section that asks for it. A package with no row here is a bug; a row with no package
+is a leftover. Removing a dependency means striking its row in the same commit.
+
+### Runtime
+
+| Package | Why it is here |
+|---|---|
+| `fastapi` | The API framework of §7. Its generated OpenAPI schema *is* the Day-2 contract deliverable, so the framework and the deliverable are the same choice. |
+| `uvicorn[standard]` | ASGI server. `[standard]` is what brings the WebSocket implementation the live stream (§10, §15) needs; plain `uvicorn` cannot serve it. |
+| `pydantic` | Validation at the boundary. The frozen contract is expressed as models, so the boundary and the contract cannot drift apart. |
+| `pydantic-settings` | One typed settings object, so ADR-0005's single `DATABASE_URL` switch has exactly one reader. |
+| `sqlalchemy[asyncio]` | Reaches both ADR-0005 targets behind one URL. `[asyncio]` is required by the async engine the request path uses. |
+| `alembic` | The append-only guarantee is a database trigger, i.e. DDL, so it must be created by a migration rather than by ORM configuration. |
+| `aiosqlite` | Async SQLite driver — the fast test path and the no-Docker path of ADR-0005. |
+| `asyncpg` | Async PostgreSQL driver — the compose and demo path of ADR-0005. |
+| `psycopg[binary]` | **Synchronous** PostgreSQL driver, for Alembic. Alembic migrates synchronously and `asyncpg` cannot serve it; a bare `postgresql://` URL resolves to `psycopg2`, which this project does not depend on. See the note below — this was a live defect, not a precaution. |
+| `polars` | The feature library of §9. Chosen over Pandas in §7; Pandas appears only at boundaries. |
+| `pyarrow` | Parquet is the vendored data format (§6), and Polars delegates Parquet I/O to it. |
+| `numpy` | The numeric substrate under physics, features, and every channel. |
+| `scikit-learn` | Isolation Forest (channel B), isotonic calibration (§10.7), and several of the named baselines the benchmark must beat. |
+| `lightgbm` | The primary temporal model, locked by §2. The Windows build risk ADR-0004 flagged is retired — it installed clean. |
+| `pyyaml` | FaultLab scenarios are YAML (§12), so scenario loading needs a parser. |
+| `httpx` | The data-acquisition client (§6), and the transport the API tests drive the ASGI app through — `httpx.ASGITransport`, rather than starlette's `TestClient`, which now warns unless `httpx2` is installed and so fails under `filterwarnings = ["error"]`. |
+
+### Development
+
+| Package | Why it is here |
+|---|---|
+| `pytest` | The runner every gate in the Makefile invokes. |
+| `pytest-asyncio` | The async engine and the WebSocket path cannot be tested without it; `asyncio_mode = "auto"` depends on it. |
+| `pytest-cov` | Produces the coverage numbers the §16 floors are enforced against. |
+| `hypothesis` | The property tests of §16 (`Td ≤ T`, no leakage, contributions sum to 1) are generative by nature. |
+| `ruff` | Lint and format in one tool, per §7. |
+| `mypy` | `--strict` on the engine, per §7. |
+| `pre-commit` | Runs the gates before a commit exists rather than after, per ADR-0007. |
+| `types-pyyaml` | `mypy --strict` cannot type-check YAML scenario loading without stubs. |
+
+**On `psycopg[binary]` specifically — why this is a fix and not a nicety.** `Settings.sync_database_url`
+derived the synchronous URL by deleting the async driver suffix, which turned
+`postgresql+asyncpg://…` into `postgresql://…`. SQLAlchemy resolves that to psycopg2, which is not
+installed, so `alembic upgrade head` inside the container would have raised `ModuleNotFoundError`
+the first time anyone ran `docker compose up` — while the whole test suite stayed green, because the
+suite runs on SQLite where the same deletion produces a correct URL. The translation is now an
+explicit map that **raises on an async driver it has no sync counterpart for** rather than emitting a
+URL that parses and then fails to import, and `backend/tests/unit/test_config.py` constructs a real
+PostgreSQL engine to prove the driver resolves. psycopg 3 was chosen over psycopg2 because it ships
+maintained binary wheels for both Linux and Windows, which matters for a six-laptop team where two
+members are on Windows (§21's "Docker fails on a teammate's laptop" risk).
+
+**Alternatives considered:**
+- *Justify dependencies in `pyproject.toml` comments only.* That is where the pointer already was,
+  and comments there cannot hold the psycopg reasoning above without becoming an essay in a config
+  file. The ledger belongs with the other decisions.
+- *Let `sync_database_url` pass unknown drivers through unchanged.* Rejected. That is precisely the
+  behaviour that hid this defect: it produced a plausible URL and deferred the failure to runtime,
+  in a container, at migration time.
+- *Drop `asyncpg` and use psycopg 3 for both async and sync.* Genuinely tempting — one driver, one
+  wheel, less to explain. Rejected for now because `asyncpg` is measurably the faster async driver
+  and it is already locked and installed; revisit only if the double dependency causes real trouble,
+  and record it here if so.

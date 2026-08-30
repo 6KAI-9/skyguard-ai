@@ -1,0 +1,103 @@
+# SkyGuard AI — the localhost deployment target (ROADMAP §3, §17.2 P9).
+#
+# The P9 deliverable is a literal `docker compose up --build` on a clean clone,
+# after which the health checks pass. Everything here is shaped by that sentence:
+# no external secret store, no registry the demo has to reach, defaults that work
+# with nothing set.
+#
+# Passwords below are demo defaults for a service bound to localhost with no
+# public exposure. They are written in the open deliberately rather than hidden
+# in a `.env` that would then have to exist on six laptops — but that means they
+# are exactly as trustworthy as they look, and nothing here should be reused
+# anywhere real.
+
+name: skyguard
+
+services:
+  # -------------------------------------------------------------------------
+  # PostgreSQL + TimescaleDB (ADR-0005). Timescale from the start, not plain
+  # Postgres: the hypertable and continuous-aggregate migrations arrive later,
+  # and discovering then that the image cannot run them is a change to the one
+  # file everybody's laptop depends on. The tag is pinned — `latest-pg16` would
+  # let a Timescale release land in the middle of the build week.
+  # -------------------------------------------------------------------------
+  db:
+    image: timescale/timescaledb:2.29.2-pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-skyguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-skyguard}
+      POSTGRES_DB: ${POSTGRES_DB:-skyguard}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      # Published so a teammate can point psql or a GUI at it while debugging.
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      # `pg_isready` alone reports true during the image's own first-boot
+      # initialisation, when the server is briefly up on a unix socket that the
+      # network cannot reach. Naming the host, database and user makes it a real
+      # connection attempt instead.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-skyguard} -d ${POSTGRES_DB:-skyguard}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  # -------------------------------------------------------------------------
+  # FastAPI backend.
+  # -------------------------------------------------------------------------
+  backend:
+    build:
+      # Repository root: the Dockerfile installs from pyproject.toml + uv.lock,
+      # which are not inside backend/.
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      SKYGUARD_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-skyguard}:${POSTGRES_PASSWORD:-skyguard}@db:5432/${POSTGRES_DB:-skyguard}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    # Migrations run here rather than in the image's CMD so that the step is
+    # visible in the file people actually read, and so a bare `docker run` of the
+    # image does not silently mutate whatever database it was pointed at.
+    # `alembic upgrade head` is idempotent, so restarts are safe.
+    command: >
+      sh -c "alembic upgrade head &&
+             exec uvicorn main:app --host 0.0.0.0 --port 8000"
+    restart: unless-stopped
+
+  # -------------------------------------------------------------------------
+  # Next.js frontend — P8 (ROADMAP §17.2, from Day 8).
+  #
+  # `profiles:` keeps this service out of every default compose command. Without
+  # it `docker compose build` fails today, because frontend/ contains a
+  # Dockerfile and no application for it to build. It is not a way of leaving the
+  # service half-wired indefinitely: `make docker-build` fails the moment
+  # frontend/package.json appears while this key is still here.
+  # -------------------------------------------------------------------------
+  frontend:
+    profiles: ["frontend"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      # Read by the browser, so it names the published host port rather than the
+      # compose service — `http://backend:8000` resolves inside the compose
+      # network and nowhere else.
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:${BACKEND_PORT:-8000}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    restart: unless-stopped
+
+volumes:
+  db-data:

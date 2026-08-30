@@ -17,6 +17,7 @@ dependencies = [
     "alembic>=1.14",
     "aiosqlite>=0.20",
     "asyncpg>=0.30",
+    "psycopg[binary]>=3.2",
     "polars>=1.17",
     "pyarrow>=18.1",
     "numpy>=2.1",
@@ -80,7 +81,10 @@ ignore = [
 "scripts/**" = ["T20"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app"]
+# `main` is the ASGI entrypoint module (backend/main.py), not a package on PyPI.
+# Without it here, isort files `from main import app` among the third-party
+# imports, which reads as though the entrypoint were somebody else's code.
+known-first-party = ["app", "main"]
 
 # ---------------------------------------------------------------------------
 # mypy — strict, but only on the ML core. ROADMAP §7: "strict typing on the ML

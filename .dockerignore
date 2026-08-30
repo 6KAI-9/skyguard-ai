@@ -1,0 +1,33 @@
+# Keep the build context to what the image actually needs. Everything excluded
+# here is either large, machine-specific, or would silently invalidate the layer
+# cache on every commit.
+
+.git/
+.github/
+.venv/
+venv/
+
+**/__pycache__/
+**/*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Vendored and generated data. `data/demo/` is deliberately NOT excluded: the
+# offline demo (ROADMAP §6) needs its committed Parquet inside the image.
+data/raw/
+data/interim/
+data/processed/
+*.db
+*.db-wal
+*.db-shm
+
+# Frontend build artefacts — the frontend image builds these itself.
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+benchmarks/results/
+docs/

@@ -10,6 +10,17 @@ from __future__ import annotations
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Async driver -> the sync driver Alembic should use for the same database.
+# Spelled out rather than derived, because the mapping is not mechanical: SQLite
+# drops to the stdlib driver and needs no suffix at all, while PostgreSQL must
+# name `psycopg` explicitly — a bare `postgresql://` resolves to psycopg2, which
+# this project does not depend on and which therefore fails at engine
+# construction. See ADR-0009.
+_SYNC_DRIVERS = {
+    "aiosqlite": "",
+    "asyncpg": "+psycopg",
+}
+
 
 class Settings(BaseSettings):
     """Runtime configuration, read from the environment or a local `.env`."""
@@ -33,8 +44,23 @@ class Settings(BaseSettings):
         whatever `database_url` points at. Deriving it here keeps one URL in
         configuration instead of two that can quietly disagree about which
         database the migrations actually ran against.
+
+        An async driver with no known sync counterpart raises rather than being
+        passed through: the pass-through case produces a URL that parses
+        perfectly and then fails to import its driver, which is a failure that
+        surfaces inside a container at migration time instead of here.
         """
-        return self.database_url.replace("+aiosqlite", "").replace("+asyncpg", "")
+        scheme, separator, remainder = self.database_url.partition("://")
+        backend, plus, async_driver = scheme.partition("+")
+        if not plus:
+            return self.database_url
+        if async_driver not in _SYNC_DRIVERS:
+            raise ValueError(
+                f"no synchronous driver is mapped for {async_driver!r}. Add one to "
+                "_SYNC_DRIVERS and depend on it in pyproject.toml, or Alembic cannot "
+                "migrate the database the application runs on."
+            )
+        return f"{backend}{_SYNC_DRIVERS[async_driver]}{separator}{remainder}"
 
 
 settings = Settings()

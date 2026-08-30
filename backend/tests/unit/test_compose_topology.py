@@ -1,0 +1,86 @@
+"""What can be checked about the compose topology without Docker installed.
+
+Docker is not on every machine (see docs/STATE.md), so `docker compose build`
+cannot be the only thing standing between a typo and Day 17. These assertions
+need nothing but a YAML parser, and they cover the failures that are cheap to
+make and expensive to find: a build context that does not contain the files the
+Dockerfile copies, an unpinned database image, and — the one that actually
+happened — a connection URL naming a driver the application cannot translate.
+
+This is deliberately not a substitute for building the images. It is the subset
+of the question that can be answered honestly today.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+# Private on purpose: the mapping is an implementation detail of the settings
+# object. The test reaches for it anyway because the whole point is to check that
+# compose and that mapping agree, and asserting against a copy of the mapping
+# would be asserting that a copy equals itself.
+from app.core.config import _SYNC_DRIVERS
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+COMPOSE_FILE = REPO_ROOT / "docker-compose.yml"
+
+
+def _compose() -> dict[str, Any]:
+    return yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+
+
+def test_compose_file_parses() -> None:
+    assert _compose()["services"].keys() >= {"db", "backend", "frontend"}
+
+
+def test_backend_build_context_contains_what_its_dockerfile_copies() -> None:
+    """The Dockerfile copies pyproject.toml and uv.lock, which are not in backend/."""
+    build = _compose()["services"]["backend"]["build"]
+    context = (REPO_ROOT / build["context"]).resolve()
+
+    assert (REPO_ROOT / build["dockerfile"]).is_file()
+    assert (context / "pyproject.toml").is_file()
+    assert (context / "uv.lock").is_file()
+
+
+def test_database_image_is_pinned() -> None:
+    """`latest-pg16` would let a Timescale release land mid-build-week."""
+    image = _compose()["services"]["db"]["image"]
+    tag = image.rsplit(":", 1)[-1]
+
+    assert "latest" not in tag, f"database image {image!r} is not pinned to a version"
+
+
+def test_backend_database_url_names_a_driver_the_application_can_translate() -> None:
+    """The regression test for the defect ADR-0009 records.
+
+    Alembic needs the synchronous spelling of this URL. If compose hands the
+    backend an async driver that `_SYNC_DRIVERS` has no entry for, the container
+    builds, starts, and dies at `alembic upgrade head` — the slowest possible
+    place to find a one-word mistake.
+    """
+    url = _compose()["services"]["backend"]["environment"]["SKYGUARD_DATABASE_URL"]
+    scheme = url.split("://", 1)[0]
+    _backend, _plus, async_driver = scheme.partition("+")
+
+    assert async_driver in _SYNC_DRIVERS, (
+        f"compose points the backend at {scheme!r}, which app.core.config cannot give "
+        f"Alembic a synchronous URL for. Known: {sorted(_SYNC_DRIVERS)}"
+    )
+
+
+def test_frontend_is_profile_gated_exactly_while_it_has_no_application() -> None:
+    """Mirrors the guard in `make docker-build`, from the other side.
+
+    While frontend/ holds only a Dockerfile the service must be gated, or
+    `docker compose build` fails for everyone. Once the app is scaffolded the
+    gate must come off, or ROADMAP §17.2 P9's `docker compose up --build` quietly
+    starts a system with no user interface.
+    """
+    frontend = _compose()["services"]["frontend"]
+    scaffolded = (REPO_ROOT / "frontend" / "package.json").is_file()
+
+    assert bool(frontend.get("profiles")) is not scaffolded

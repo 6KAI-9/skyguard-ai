@@ -4,7 +4,8 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P0 · Foundation** (ROADMAP.md §17.2, Days 1–2). Bootstrap (§0) complete except §0.5.
+**P0 · Foundation** (ROADMAP.md §17.2, Days 1–2). Bootstrap (§0) complete except §0.5's last item
+and the Day-2 contract freeze.
 
 ## Today
 
@@ -29,15 +30,26 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
       superseded with verbatim official text + 3 findings in ADR-0003). No scope contradiction.
       ADR-0003 finding 3 is now closed by **ADR-0008** — the network-consistency view is accepted
       into P8 as a presentation-layer panel. Two follow-ups it creates are tracked below.
-- [~] §0.5 — P0 feature work. Toolchain, gates, CI and the provenance check are done and green;
-      DB models, Alembic and the Docker skeleton remain. Breakdown under "§0.5 progress".
-- [ ] Freeze API contract + publish OpenAPI + mock server (**Day 2 hard deadline**)
+- [~] §0.5 — P0 feature work. All seven items are **written**; the last one cannot be **verified**
+      on this machine. Breakdown under "§0.5 progress".
+- [ ] Freeze API contract + publish OpenAPI + mock server (**Day 2 hard deadline**) — next action
 
-## Last green commit
+## Last fully green commit
 
-`1175fa8` — `feat: wire the P0 toolchain — uv, gates, Makefile, CI, provenance check`
-(2026-08-30). Gate evidence: `make ci` **exit 0** — ruff, `ruff format --check`, mypy, pytest
-(31 passed), provenance (7 files clean). All pre-commit hooks passed on the commit itself.
+`89153ab` — `feat: core schema — append-only observations enforced by database trigger`
+(2026-08-30). This is the last commit at which `make ci` could complete: Docker was absent, so
+`docker-build` reported SKIPPED and the target exited 0.
+
+## This session's gate evidence — partial, and stated as such
+
+The Docker-skeleton commit is green on **`make ci-python` — exit 0**: ruff, `ruff format --check`
+(33 files), `mypy` (no issues), `pytest -q` (50 passed), provenance (7 files clean).
+`make frontend-lint` and `make frontend-build` skipped cleanly — `frontend/` has no `package.json`.
+
+**`make ci` as a whole exits 2.** `make docker-build` now *fails* rather than skipping, because
+Docker Desktop has since been installed on this machine but its engine cannot start — WSL is
+missing. Full diagnosis, evidence, and the three steps a human must take are in
+`docs/BLOCKERS.md`. **P0 must not be tagged green until that is resolved and `make ci` exits 0.**
 
 ## §0.5 progress
 
@@ -61,38 +73,69 @@ deadline: 2026-09-20 (also the official SIH26073 submission deadline — see
       `(station_id, observed_at)` refused, two stations sharing a timestamp allowed.
       Only the immutable spine is modelled; inference/alert/health tables arrive at P6–P7 by
       migration rather than being declared speculatively now.
-- [ ] 7. **Docker skeleton + `docker-compose.yml`** (backend, frontend, Postgres/TimescaleDB)
-      — **next action**
+- [~] 7. **Docker skeleton + `docker-compose.yml`** — written, reviewable, **not yet built**.
+      `backend/Dockerfile` (multi-stage; pinned `uv==0.12.7`; `libgomp1`, because LightGBM's wheel
+      fails at import without OpenMP; non-root; `PYTHONPATH=/app/backend`, the same import layout
+      pytest uses), `frontend/Dockerfile` (Next.js standalone — **never exercised**, see below),
+      `.dockerignore`, and `docker-compose.yml` with `db` (TimescaleDB, pinned `2.29.2-pg16`),
+      `backend`, and a profile-gated `frontend`. Migrations run from the compose `command`, not the
+      image `CMD`, so a bare `docker run` cannot silently migrate whatever database it is pointed
+      at. Blocked on `docs/BLOCKERS.md` for verification.
+
+### Two defects task 7 uncovered and fixed
+
+1. **The container could never have migrated.** `Settings.sync_database_url` produced the sync URL
+   by deleting the async driver suffix, turning `postgresql+asyncpg://…` into `postgresql://…`,
+   which SQLAlchemy resolves to **psycopg2 — a package this project does not depend on**. The whole
+   suite stayed green because it runs on SQLite, where the same deletion happens to be correct.
+   `alembic upgrade head` would have raised `ModuleNotFoundError` on the first `docker compose up`.
+   Fixed: `psycopg[binary]` added, the translation is now an explicit map that **raises** on an
+   unknown async driver instead of emitting a URL that parses and then fails to import, and
+   `backend/tests/unit/test_config.py` constructs a real PostgreSQL engine to prove it resolves.
+2. **`pyproject.toml` cited an ADR-0009 that did not exist.** The rule "never add a dependency
+   without a one-line justification" pointed at a missing document. **ADR-0009** now exists and is
+   the dependency ledger for every runtime and dev package, including the psycopg reasoning.
+
+### Two things left deliberately open
+
+1. The migration has still only been *run* against SQLite. The PostgreSQL trigger branch is written
+   but unexercised until the daemon starts — CI must run the migration suite against both
+   (ADR-0005), and a conditional branch exercised on one backend only is a latent Day-17 failure.
+   This is now a *smaller* gap than it was: `backend/tests/unit/test_compose_topology.py` checks
+   what can be checked without Docker (build-context contents, pinned image, that the compose URL
+   names a driver the settings object can translate, and that the frontend profile matches whether
+   `frontend/` has an application).
+2. `frontend/Dockerfile` has **never built anything** — there is no `package.json` until P8. Its
+   compose service is behind the `frontend` profile so `docker compose build` does not fail on an
+   empty directory. That gate is self-removing: `make docker-build` **exits 1** the moment
+   `frontend/package.json` appears while `profiles:` is still in `docker-compose.yml`, because
+   ROADMAP §17.2 P9 promises a literal `docker compose up --build` and a profile-gated service is
+   silently not part of it. The Dockerfile's header states the two preconditions P8 must satisfy
+   (`output: "standalone"` in the Next config, and a `public/` directory that exists).
 
 ## Next action
 
-Task 7 — Docker skeleton. `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml` with
-Postgres + TimescaleDB. It cannot be *verified* on this machine (see Toolchain), so it must be
-written to be reviewable and then confirmed by whoever installs Docker first.
+**The Day-2 API contract freeze** — the hard deadline, and the thing five teammates are blocked on.
+Publish the OpenAPI schema and stand up the mock server. It must include
+`GET /api/v1/stations/network-consistency` (ADR-0008); adding it after the freeze defeats the
+freeze (§15.1).
 
-Then the **Day-2 API contract freeze**, the hard deadline: publish the OpenAPI schema and stand up
-the mock server, including `GET /api/v1/stations/network-consistency` (ADR-0008).
+Note that `/health` already exists on the app, deliberately **outside** `/api/v1`: it is an
+operational liveness probe used by the compose healthcheck, not part of the frozen contract. The
+richer readiness view belongs at `/api/v1/health` and is P7 work.
 
-**Two things task 6 leaves open, deliberately:**
+**P0 exit gate:** `make ci` green on an empty-but-wired repo; OpenAPI schema published; mock server
+responds. Currently **not satisfiable** — see Blockers.
 
-1. The migration has only been *run* against SQLite. The PostgreSQL trigger branch is written but
-   unexercised until Docker exists — CI must run the migration suite against both (ADR-0005), and
-   a conditional branch exercised on one backend only is a latent Day-17 failure.
-2. `sqlite3.register_adapter` now **rejects naive datetimes outright** rather than guessing a
-   timezone (§6.5). Worth knowing when the ingestion layer starts parsing external timestamps at
-   P1: it raises instead of silently shifting a reading by five and a half hours.
+## Toolchain
 
-**P0 exit gate:** `make ci` green on an empty-but-wired repo *(currently green, with the Docker
-step skipped — see Toolchain below)*; OpenAPI schema published; mock server responds.
+`uv` 0.12.7 and GNU Make 4.4.1 work. **Docker Desktop is installed but its engine will not start:
+this is Windows 11 Home, so Docker needs the WSL 2 backend, and WSL is not installed.** That is one
+elevated `wsl --install` and one restart away, both of which need a human. See `docs/BLOCKERS.md`.
 
-## Toolchain — one gap
-
-`uv` 0.12.7 and GNU Make 4.4.1 were installed this session (winget) and both work. **Docker is
-not installed on this machine**, so `make ci`'s final `docker compose build` step reports SKIPPED
-and the P0 exit gate is **not fully satisfied**. `make docker-build` says so loudly rather than
-passing quietly. Installing Docker Desktop needs an elevation prompt and usually a restart, so it
-was left to a human — do it before the P0 phase tag, since `docker compose up --build` on a clean
-clone with no network is the stated deliverable (§17.2 P9).
+`make docker-build` no longer takes its "docker is absent" branch, since the CLI is now present —
+it runs `docker compose build` and fails loudly. That is the correct behaviour and must not be
+softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 
 ## Carried follow-ups — not blockers, but they have deadlines
 
@@ -105,6 +148,12 @@ clone with no network is the stated deliverable (§17.2 P9).
 3. **"Energy Efficiency" is a scored PS criterion the roadmap never mentions** (ADR-0002). No
    architecture change needed — CPU-only LightGBM is already the efficient choice — but the deck
    (§23) and demo script (§19) must say so explicitly. Owner: QA/Docs (§18), at P10.
+4. **`sqlite3.register_adapter` rejects naive datetimes outright** rather than guessing a timezone
+   (§6.5). Worth knowing when the ingestion layer starts parsing external timestamps at P1: it
+   raises instead of silently shifting a reading by five and a half hours.
+5. **Remove the frontend compose profile at P8**, together with the guard in `make docker-build`
+   and the "never exercised" header in `frontend/Dockerfile`. The guard will not let this be
+   forgotten, but it fires as a build failure, so knowing why in advance saves a confused hour.
 
 ## Open decisions — need a human, not an agent
 
@@ -112,4 +161,6 @@ None currently open.
 
 ## Blockers
 
-None. See `docs/BLOCKERS.md`.
+**One open.** `make docker-build` cannot run — WSL is not installed, so Docker Desktop's engine
+never starts. Needs an elevated `wsl --install` and a restart. Blocks the P0 phase tag and nothing
+else. Full entry in `docs/BLOCKERS.md`.
