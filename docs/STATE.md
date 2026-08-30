@@ -162,8 +162,19 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
       redefining them. Closes **TM-08**, **TM-11**, **TM-18**. Boundary logic mutation-checked, not
       just passing: an off-by-one and a wrong-inclusivity mutation each failed at exactly the
       boundary test written to catch it.
-- [ ] Synthetic generator (§6.4) — seasonal + diurnal + AR(1) temperature, semidiurnal S2 pressure
-      tide, vapour pressure as the primitive humidity state. Byte-reproducible under a seed.
+- [x] Synthetic generator (§6.4). Temperature: §6.4's formula verbatim, AR(1) synoptic noise at
+      `rho ~= 0.9` hourly. Pressure: S2 semidiurnal tide (single 12-hour-period cosine, naturally
+      peaking at both 10:00 and 22:00) plus a synoptic component — **mean-reverting, not a literal
+      random walk** (ADR-0012: the property test needs `|dP/dt| < 10 hPa/h` for any duration, which
+      an unbounded walk cannot promise), with a hard 9.5 hPa/h clamp as a structural guarantee on
+      top, not a statistical hope. Humidity: vapour pressure `e` generated in log-space (positivity
+      guaranteed, not checked) as the primitive state, `RH` derived and clamped to `[1, 100]`%.
+      Deterministic per `(seed, station_id)` via SHA-256, not Python's `hash()` — reproducible
+      across machines and processes, and different stations under one shared seed do not share a
+      noise sequence (ADR-0012 §3). CLI at `--station --days --seed --out`, matching §6.4's literal
+      example invocation. Byte-reproducibility verified at both the DataFrame level and the
+      on-disk-Parquet level. The pressure clamp was mutation-tested: removing it and widening the
+      noise made the property test fail with the exact violating delta named in the assertion.
 - [ ] Acquisition: Meteostat, then NOAA ISD (§6.1). **ISD is not optional** — its per-observation QC
       flags are the real-labelled validation set §14.4 depends on, and it is the answer to the
       hardest judge question. Adding `meteostat` needs an ADR-0009 dependency line.
@@ -204,16 +215,21 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
 
 ## Next action
 
-**Layer-0 QC is done** — `units.py`, `evaluate_range`/`evaluate_psychrometric`/`evaluate_observation`/
-`mask_erroneous`, plus the `has_heartbeat_gap`/`is_time_monotonic` predicates P6/P7 will enforce
-against. TM-08, TM-11, TM-18 are GREEN in `docs/TESTING_MATRIX.md`.
+**Layer-0 QC and the synthetic generator are both done.** `units.py`,
+`evaluate_range`/`evaluate_psychrometric`/`evaluate_observation`/`mask_erroneous`, the
+`has_heartbeat_gap`/`is_time_monotonic` predicates P6/P7 will enforce against, and the §6.4
+generator with its ADR-0012 deviations (mean-reverting pressure, IST-as-local-solar-time, SHA-256
+seeding). TM-08, TM-11, TM-18 are GREEN in `docs/TESTING_MATRIX.md`. The generator is what makes
+the next step non-blocking: a network failure during acquisition now degrades to a loud fallback
+instead of stopping the build (§1.1).
 
-**The synthetic generator (§6.4) is next, then acquisition (§6.1).** The generator comes
-first on purpose. §1.1 forbids blocking the build on network availability, and a generator that
-already works means an acquisition failure degrades to a loud fallback rather than to a stopped
-build. Acquisition then needs `meteostat` added with an ADR-0009 dependency line, and **NOAA ISD is
-not the optional second source** — its per-observation QC flags are the real-labelled validation set
-§14.4 is built on, and §6.1 says in terms not to skip it.
+**Acquisition (§6.1) is the last §0.5/§6 item.** `meteostat` needs adding with an ADR-0009
+dependency line. **NOAA ISD is not the optional second source** — its per-observation QC flags are
+the real-labelled validation set §14.4 is built on, and §6.1 says in terms not to skip it. After
+acquisition: `make data` / `make data-verify` + `data/MANIFEST.json` (§6.3), then
+`docs/DATASET_CARD.md` and `docs/DATA_PROFILE.md` (§6.2) — the card must state whether `pres` is
+station-level or MSL, and Meteostat's is MSL (`app.schemas.common.PressureReference.MSL`, already
+wired — see `85241bb`/`f322d39`).
 
 **Unblock the container gate, then tag P0.** Still open, still needs a human, still the only thing
 between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` must exit 0. §1.1
