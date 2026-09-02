@@ -7,7 +7,8 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 **P1 · Data** (ROADMAP.md §17.2, Days 2–3) is **feature-complete**: physics, units, Layer-0 QC, the
 synthetic generator, Meteostat acquisition and NOAA ISD acquisition are all green, and both data
 profiles are generated. The phase gate (`make data-verify` · `pytest backend/tests/property -q` ·
-profile committed) is satisfiable and was run — see "Latest gate evidence". **P0 ·
+profile committed) was run as one sequence on the committed tree, all three exit 0, and the phase
+is **tagged `phase-1-green`** at `d6e8d9b`. **P0 ·
 Foundation** is feature-complete but **still untagged**: every P0 item is written and green except
 `make docker-build`, which waits on WSL. **This is now a deliberate deferral, not an open
 blocker being worked around** — the human has explicitly said Docker/WSL gets installed at the P9
@@ -301,14 +302,13 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
 
 ## Next action
 
-**P1 is feature-complete. The next task is the P1 phase gate and tag.** ROADMAP §6's gate is
-`make data-verify` · `pytest backend/tests/property -q` · profile committed. All three have been run
-green this session (evidence above), so what remains is to run them as one uninterrupted sequence,
-capture the exit codes in the session transcript as §1.1 requires, and
-`git tag -a phase-1-green -m "<gate command> exit 0"`. Note that P1's tag does **not** depend on the
-Docker blocker — that gates the P0 tag only, because `make ci` is P0's exit gate, not P1's.
+**P1 is done and tagged `phase-1-green`.** The gate ran as one sequence on the committed tree:
+`make data-verify` exit 0 against both manifests, `pytest backend/tests/property -q` exit 0
+(12 passed), both profiles generated and committed, and `make ci-python` exit 0 (358 passed). P1's
+tag does not depend on the Docker blocker — that gates the P0 tag only, because `make ci` is P0's
+exit gate, not P1's.
 
-**Then P2 · FaultLab** (ROADMAP §9, `make faultlab-verify`, which currently exits 1 by design). Its
+**The next task is P2 · FaultLab** (ROADMAP §9, `make faultlab-verify`, which currently exits 1 by design). Its
 first dependency is now satisfied: §9.1 parameterises fault magnitudes from each station's own
 residual distribution, and there are now two vendored datasets to derive those from.
 
@@ -379,6 +379,16 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
    The schema is published and gated, so this is now a one-command step — but nothing enforces it
    yet, because there is no `frontend/package.json` to hang `openapi-typescript` off. Wire it into
    `make frontend-lint`'s sibling target the moment the frontend is scaffolded.
+8. **Nothing detects a stale data profile.** `contract-verify` byte-compares `openapi.json` against
+   the live app and fails on drift; the two data profiles have no equivalent, so
+   `docs/DATA_PROFILE.md` or `docs/ISD_PROFILE.md` could silently fall out of step with the data
+   they describe. Verified by hand this session — regenerating both produced a diff of exactly the
+   `Generated:` timestamp line and nothing else, so they are currently accurate, and the *content*
+   is deterministic. The timestamp is the only thing standing between here and a byte-comparison
+   gate: moving it out of the document (or into a `<!-- threshold: -->`-style ignored line) would
+   let `make data-profile` be checked the way `make contract-verify` is. Small, and worth doing
+   before P5 starts putting measured numbers in front of judges.
+
 7. **The five-station floor in the network-consistency panel is a judgement, not a measurement**
    (ADR-0010). It is exposed as the `minimum_stations` query parameter rather than buried, so P8 can
    revise it against the vendored network (§6.2) — with an ADR, since it is part of the frozen
