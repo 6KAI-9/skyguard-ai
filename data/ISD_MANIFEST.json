@@ -1,0 +1,74 @@
+[
+  {
+    "path": "AWS-001.parquet",
+    "sha256": "8fecfa99adab8907bb86de7094313c42c9191879da456dbf517edb9c837f1d87",
+    "row_count": 11374,
+    "source": "noaa-isd",
+    "station_id": "AWS-001",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-002.parquet",
+    "sha256": "919654dd1ac1ddbb69bb387592ebae3ba9b2dfe0328348c4a120f457fbc27002",
+    "row_count": 11441,
+    "source": "noaa-isd",
+    "station_id": "AWS-002",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-003.parquet",
+    "sha256": "47a6eb7593e1bc21a3814b1df873fea518841ab70ad7fbe13b4516c3e05d5a0d",
+    "row_count": 11378,
+    "source": "noaa-isd",
+    "station_id": "AWS-003",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-004.parquet",
+    "sha256": "908f42f9ecab324d0d7c3be9fe10ba24e9a0e0ec0be509cc9ca477d777026b4b",
+    "row_count": 9132,
+    "source": "noaa-isd",
+    "station_id": "AWS-004",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-005.parquet",
+    "sha256": "c4144aa07e0f232e8da84617ce0dabff8af06d032499532a3509ace340bca386",
+    "row_count": 8735,
+    "source": "noaa-isd",
+    "station_id": "AWS-005",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-006.parquet",
+    "sha256": "02adfb57d23f6ec74b7ac6a7182764ec135aa7c395cdf87871058b1cca60e5ab",
+    "row_count": 8895,
+    "source": "noaa-isd",
+    "station_id": "AWS-006",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-007.parquet",
+    "sha256": "a8ac56db5d167ff3c031f67bb4fcc8c8c5181a5f060760155dca230beb6ba375",
+    "row_count": 11395,
+    "source": "noaa-isd",
+    "station_id": "AWS-007",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-008.parquet",
+    "sha256": "56bcf4fe047dbb9cd84f7fa0ec32ff160f4a3ca4a4617daa55ae464b8b1c9b9b",
+    "row_count": 3,
+    "source": "noaa-isd",
+    "station_id": "AWS-008",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  },
+  {
+    "path": "AWS-009.parquet",
+    "sha256": "5ab6fc53c5de5516cacdedf735f4f4069c07f418f8f09953a7567e4b1e8107a5",
+    "row_count": 11431,
+    "source": "noaa-isd",
+    "station_id": "AWS-009",
+    "retrieved_at": "2026-09-02T16:52:01.267622+00:00"
+  }
+]

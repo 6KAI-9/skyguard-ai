@@ -77,6 +77,12 @@ above, but neither row is GREEN yet, because neither of their named tests exists
   by the database. The row itself covers the **ingestion API's** behaviour on a duplicate, which
   needs `services/ingestion.py` (P7). A constraint that rejects the write does not by itself prove
   the endpoint responds correctly.
+- **TM-16, upstream half.** NOAA ISD acquisition deduplicates by timestamp before writing
+  (`isd_format.parse_isd_lines`, tested in `integration/test_isd_acquisition_io.py`, GREEN), so the
+  vendored validation set cannot itself carry a duplicate into ingestion. That is a *precondition*,
+  not the row: TM-16 is about how the ingestion API answers a duplicate it is handed, and an
+  acquisition that never produces one proves nothing about the endpoint.
+
 - **PROP-04** — `UPDATE` and `DELETE` on `observations` are blocked by trigger on both backends,
   and a correction is verified to leave the raw row byte-identical. The row itself is the
   `hypothesis` property over *any* generated correction (P6), a stronger claim than the worked

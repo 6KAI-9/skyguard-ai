@@ -157,11 +157,26 @@ data:  ## P1 — acquire and vendor the station data (idempotent-in-intent; §6.
 		--out-dir data/raw --manifest data/MANIFEST.json \
 		--start $(DATA_START) --end $(DATA_END) --seed 20260831
 
-data-verify:  ## P1 gate — checksums against data/MANIFEST.json
-	$(UV) run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
+## §6.1 source 2 — the NOAA ISD real-label validation set (§14.4). Kept in its
+## own directory and its own manifest, deliberately: it is the yardstick the
+## detector is measured against, and mixing it into data/raw/ is how a
+## yardstick quietly becomes part of what it measures. Years, not dates: NCEI
+## publishes one bulk file per station-year.
+ISD_START_YEAR := 2021
+ISD_END_YEAR := 2024
 
-data-profile:  ## Regenerate docs/DATA_PROFILE.md from data/raw/ (§6.3; GENERATED, never hand-edit)
+data-isd:  ## P1 — acquire the NOAA ISD validation set (§6.1 source 2, §14.4)
+	$(UV) run python scripts/isd_acquisition.py \
+		--out-dir data/isd --manifest data/ISD_MANIFEST.json \
+		--start-year $(ISD_START_YEAR) --end-year $(ISD_END_YEAR)
+
+data-verify:  ## P1 gate — checksums against both manifests
+	$(UV) run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
+	$(UV) run python scripts/verify_data.py --manifest data/ISD_MANIFEST.json --data-dir data/isd
+
+data-profile:  ## Regenerate both data profiles (§6.3; GENERATED, never hand-edit)
 	$(UV) run python scripts/profile_data.py --data-dir data/raw --manifest data/MANIFEST.json --out docs/DATA_PROFILE.md
+	$(UV) run python scripts/profile_data.py --data-dir data/isd --manifest data/ISD_MANIFEST.json --out docs/ISD_PROFILE.md
 
 faultlab-verify:  ## P2 gate — injectors, scenarios, sealed suites
 	@echo "make faultlab-verify: not implemented until P2 (ROADMAP section 9.4)." >&2; exit 1

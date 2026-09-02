@@ -4,8 +4,10 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P1 · Data** (ROADMAP.md §17.2, Days 2–3) is most of the way done: physics, units, Layer-0 QC, the
-synthetic generator, and Meteostat acquisition are all green; NOAA ISD is the one item left. **P0 ·
+**P1 · Data** (ROADMAP.md §17.2, Days 2–3) is **feature-complete**: physics, units, Layer-0 QC, the
+synthetic generator, Meteostat acquisition and NOAA ISD acquisition are all green, and both data
+profiles are generated. The phase gate (`make data-verify` · `pytest backend/tests/property -q` ·
+profile committed) is satisfiable and was run — see "Latest gate evidence". **P0 ·
 Foundation** is feature-complete but **still untagged**: every P0 item is written and green except
 `make docker-build`, which waits on WSL. **This is now a deliberate deferral, not an open
 blocker being worked around** — the human has explicitly said Docker/WSL gets installed at the P9
@@ -18,7 +20,7 @@ acquisition parsers need `units.py`'s conventions, so both sit downstream of §1
 
 ## Today
 
-2026-08-31 — **Day 1** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
+2026-09-02 — **Day 3** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
 official SIH26073 submission deadline — see `docs/PROBLEM_STATEMENT.md`). Hard feature freeze:
 Day 18 (≈2026-09-17).
 
@@ -55,12 +57,13 @@ Day 18 (≈2026-09-17).
 
 ## Latest gate evidence — partial, and stated as such
 
-As of the acquisition work (ADR-0013): **`make ci-python` — exit 0**: ruff, `ruff format --check`
-(73+ files), `mypy` (no issues), `pytest -q` (**288 passed**), provenance (9 files clean),
+As of the NOAA ISD work (ADR-0014): **`make ci-python` — exit 0**: ruff, `ruff format --check`
+(79 files), `mypy` (no issues), `pytest -q` (**358 passed**), provenance (10 files clean),
 `contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make cov-physics` — exit 0** at
 its full-coverage floor. **`make cov-engine` — exit 0**, comfortably clear of its floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
 **`make cov` — exit 0**, comfortably clear of its floor too. <!-- threshold: same as above -->
-`make data` / `make data-verify` / `make data-profile` all exit 0 against the real vendored dataset.
+`make data` / `make data-isd` / `make data-verify` / `make data-profile` all exit 0 against the
+real vendored datasets — `data-verify` now checksums both manifests.
 `make frontend-lint` and `make frontend-build` skip cleanly — `frontend/` has no `package.json`.
 
 Gates verified to **fail**, not merely to pass. A gate only observed passing has not been observed
@@ -68,6 +71,15 @@ working:
 
 - **`make contract-verify`** — drifting `contracts/openapi.json` on purpose made it exit non-zero
   with a diff naming the moved route; it passed again once restored.
+- **`make data-verify` on the ISD manifest** — appending one byte to `data/isd/AWS-003.parquet`
+  made it exit 2, naming the file and printing both checksums; restoring the file returned it to
+  exit 0.
+- **The ISD field offsets and the two missing-value sentinels** — mutation-tested. Shifting the
+  temperature slice by one character, and swapping the unsigned pressure sentinel for the signed
+  one, each failed the specific test written to catch it; both were restored.
+- **The SYNOP filter and the timestamp de-duplication** — mutation-tested the same way: removing
+  the report-type filter, and letting the last duplicate win instead of the first, each failed
+  exactly one named test.
 - **`make cov-physics`** — a deliberately uncovered four-line function in `physics.py` dropped it
   below the floor, exit 2, naming the uncovered lines; removing the function returned it to full
   coverage. The recipe had never been capable of passing before this fix — see the P1 progress
@@ -182,7 +194,7 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
       example invocation. Byte-reproducibility verified at both the DataFrame level and the
       on-disk-Parquet level. The pressure clamp was mutation-tested: removing it and widening the
       noise made the property test fail with the exact violating delta named in the assertion.
-- [~] Acquisition (§6.1) — **Meteostat done, NOAA ISD not yet started.** `meteostat` added with an
+- [x] Acquisition (§6.1) — **Meteostat and NOAA ISD both done.** `meteostat` added with an
       ADR-0009 line. Nine real stations vendored live (`scripts/data_acquisition.py`), all nine
       resolved by querying `meteostat.stations.nearby()`/`.meta()` against known city coordinates —
       not typed from memory — and confirmed within ~7 km of their named city. `make data` actually
@@ -193,9 +205,17 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
       Guwahati/NE monsoon) were researched and **excluded** — no real-observation hourly coverage on
       Meteostat, only model-forecast data, which would misrepresent the dataset. Full reasoning,
       including two independent confirmations that `pres` is MSL, in **ADR-0013**.
-      **NOAA ISD is still open** and is not optional — §6.1 is explicit that its per-observation QC
-      flags are the real-labelled validation set §14.4 depends on and the answer to the hardest
-      judge question. Do not read this item as done until ISD is in.
+- [x] **NOAA ISD** (§6.1 source 2, the real-label validation set §14.4 depends on). `data/isd/` +
+      `data/ISD_MANIFEST.json`, acquired live by `make data-isd`, nine stations over 2021–2024,
+      checksums verified and idempotency confirmed (a second run skipped all nine). Full ISD, not
+      ISD-Lite — **ISD-Lite ships no quality flags at all**, so it could not have served the
+      purpose §6.1 names it for. SYNOP (`FM-12`) only, because every METAR record in these files
+      carries a missing sea-level pressure. Parser (`scripts/isd_format.py`) and vendoring
+      (`scripts/isd_acquisition.py`) are separate modules by the §8 400-line rule. Field offsets,
+      sentinels and the 16-value quality-code domain were taken from NOAA's published format
+      document, and the station USAF/WBAN pairs resolved against NOAA's `isd-history.csv` by
+      coordinate, name and elevation rather than typed from memory. Everything measured, including
+      where the set is thin, is in **ADR-0014** and `docs/ISD_PROFILE.md` (generated).
 - [x] `make data` / `make data-verify` + `data/MANIFEST.json` (§6.3), including the idempotency
       §6.3 asks for ("skips anything already present with a matching checksum") — `is_up_to_date`,
       mutation-adjacent-tested via four cases (match / no prior entry / missing file / changed
@@ -253,33 +273,68 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
    `backend/tests/integration/test_alembic_logging.py`, which runs a real migration and proves a
    logger created beforehand survives it.
 
+### P1 progress — defects found in the NOAA ISD work
+
+7. **An acceptance test claimed provenance it did not have.** The ISD test file left uncommitted by
+   the previous session documented its fixture as "a real, valid mandatory-section line ... verified
+   byte-for-byte against a real file" and cross-checked against ISD-Lite values. It was
+   hand-constructed, and its own `TOTAL-VARIABLE-CHARACTERS` prefix proved it: the prefix claimed
+   100 variable characters where the line carried 53, which no real NOAA record does. The quoted
+   "cross-check" values were the fixture's own values, so nothing had been checked against anything.
+   Fixed by doing the verification for real — a file was downloaded from NCEI, the offsets confirmed
+   against it and against NOAA's published `POS:` table — and the fixtures are now one verbatim real
+   line plus one *labelled* synthetic line, both asserted to satisfy the length-prefix identity so a
+   transcription slip in either fails loudly.
+8. **It cited ADR-0014, which did not exist** — the same defect `pyproject.toml`'s missing ADR-0009
+   reference was. ADR-0014 now exists and is where every ISD decision is reasoned through.
+9. **It modelled NOAA's quality codes as integers.** Seven of the sixteen codes in NOAA's documented
+   domain are letters (`A`, `C`, `I`, `M`, `P`, `R`, `U`), so `int(code)` would have raised part-way
+   through a bulk file — on a *validation* dataset, where a crash mid-acquisition is most likely to
+   be worked around rather than diagnosed. Codes are now stored as the raw character and interpreted
+   through `quality_of`.
+10. **§6.1's own source table is wrong, and `units.py` had copied the error.** §6.1 lists source 2 as
+   "NOAA ISD / ISD-Lite" and credits the pair with shipping per-observation QC flags. ISD-Lite ships
+   none — the flags exist only in full ISD. `units.tenths_celsius_to_celsius` had inherited that
+   claim in its docstring. Both corrected; the functions themselves were right, since both products
+   use scaling factor 10. Per `CLAUDE.md`, ROADMAP.md wins over this file but the *official source
+   documentation* wins over an inaccurate roadmap gloss, and the divergence is recorded in ADR-0014.
+
 ## Next action
 
-**Layer-0 QC, the synthetic generator, and Meteostat acquisition are all done and gate-verified.**
-Nine real stations, ~315k real hourly rows, `make data`/`make data-verify`/`make data-profile` all
-green, idempotency verified live (a second `make data` run skipped every station). TM-08, TM-11,
-TM-18 are GREEN in `docs/TESTING_MATRIX.md`. Full detail above and in ADR-0013.
+**P1 is feature-complete. The next task is the P1 phase gate and tag.** ROADMAP §6's gate is
+`make data-verify` · `pytest backend/tests/property -q` · profile committed. All three have been run
+green this session (evidence above), so what remains is to run them as one uninterrupted sequence,
+capture the exit codes in the session transcript as §1.1 requires, and
+`git tag -a phase-1-green -m "<gate command> exit 0"`. Note that P1's tag does **not** depend on the
+Docker blocker — that gates the P0 tag only, because `make ci` is P0's exit gate, not P1's.
 
-**NOAA ISD is the one item left in §6.1, and it is explicitly not optional.** §6.1: its
-per-observation QC flags are the real-labelled validation set §14.4 depends on, and it is the
-prepared answer to the hardest judge question ("your faults are synthetic, so how do you know it
-works?"). This is a different shape of work than the Meteostat vendoring just finished — ISD-Lite
-is raw bulk gzip fixed-width files over direct HTTPS (`https://www.ncei.noaa.gov`, confirmed
-reachable this session), not a Python client, so it needs its own parser rather than reusing
-`data_acquisition.py`'s Meteostat path. Whoever picks this up next: read ISD-Lite's own field-width
-specification before writing the parser, and reuse `units.tenths_celsius_to_celsius`/
-`tenths_hpa_to_hpa` (§6.5) for its integer-tenths encoding — those functions were built during the
-units.py work specifically because ISD-Lite needs them.
+**Then P2 · FaultLab** (ROADMAP §9, `make faultlab-verify`, which currently exits 1 by design). Its
+first dependency is now satisfied: §9.1 parameterises fault magnitudes from each station's own
+residual distribution, and there are now two vendored datasets to derive those from.
+
+**What P4/§14.4 inherits, and what it must not overstate.** The real-label validation set is real
+and it is smaller and softer than the roadmap's framing implies. Read ADR-0014 §7 before writing any
+evaluation against it. In short: seven of nine stations are usable (Srinagar has effectively no ISD
+coverage; Bangalore reports no pressure), and **every flag in this network is "suspect", not one is
+"erroneous"** — so §14.4 measures agreement against a conservative operational judgement, not
+against confirmed-bad ground truth. §14.4 already asks for a hand-audit of the disagreements, and
+that audit is now the load-bearing part of the claim rather than a nicety.
 
 **Pressure's MSL/station reference is settled and does not need re-litigating.** Confirmed two
-independent ways in ADR-0013 §4: Meteostat's documentation, and the fetched Srinagar values
-themselves (1664 m elevation, values in the same band as sea-level stations rather than ~150 hPa
-lower). Wired as `app.schemas.common.PressureReference.MSL` (see `85241bb`/`f322d39`).
+independent ways in ADR-0013 §4 for Meteostat, and NOAA's format document states outright that ISD's
+sea-level pressure field is "the air pressure relative to Mean Sea Level" — so both sources agree
+and both are wired as `app.schemas.common.PressureReference.MSL`.
 
-**Unblock the container gate, then tag P0.** Still open, still needs a human, still the only thing
+**Unblock the container gate, then tag P0.** Unchanged, still needs a human, still the only thing
 between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` must exit 0. §1.1
-forbids tagging a phase green without the gate's exit code 0 in the transcript, so P0 stays
-untagged however much P1 progresses. Full entry in `docs/BLOCKERS.md`.
+forbids tagging a phase green without the gate's exit code 0 in the transcript, so P0 stays untagged
+however much P1 progresses. Full entry in `docs/BLOCKERS.md`. Per the standing note, this is a
+deliberate deferral to the P9 boundary and should not be re-raised as urgent before then.
+
+**GateGuard.** `ECC_GATEGUARD` was turned off for Day 0/1 scaffolding. P1 is now complete and the
+next engine work (P2 FaultLab, then P3–P4 channels and fusion) is exactly the code it was meant to
+guard. Turning it back on is the human's action, not an agent's: set
+`{"env": {"ECC_GATEGUARD": "on"}}` in `C:\SIH\.claude\settings.local.json` and restart.
 
 Two notes for whoever picks up the API next:
 

@@ -711,3 +711,116 @@ logger created beforehand survives it, both the `.disabled` flag and actual deli
 This was not this session's code to begin with — it predates P1 — and was found only because a
 new module's logging assertion happened to be the first thing in the whole suite that checked
 logger state after a migration ran.
+
+---
+
+## ADR-0014 — NOAA ISD: full ISD not ISD-Lite, SYNOP only, and what the real-label set actually contains
+
+**Date:** 2026-09-02 (P1, ROADMAP §6.1 source 2, §14.4)
+
+**Context.** §6.1 names source 2 "NOAA ISD / ISD-Lite" and says it must not be skipped, because it
+"ships per-observation QC flags" — the real-labelled validation set §14.4 is built on, and the
+prepared answer to "your faults are synthetic, so how do you know it works?". Turning that one
+table row into a working acquisition required five decisions the roadmap does not make, each
+settled against NOAA's published specification or against the bytes themselves rather than by
+assumption.
+
+### 1. Full ISD, not ISD-Lite — the two are not interchangeable for this purpose
+
+ISD-Lite is a derived, fixed-width, hourly-resampled subset of ISD, and it **carries no quality
+flags at all**. The per-observation quality codes live only in the full ISD mandatory data section,
+where air temperature, dew point, and sea-level pressure each carry one. Since the flags are the
+entire reason §6.1 calls this source strategically important, ISD-Lite would have delivered a
+validation set with nothing to validate against. `scripts/isd_format.py` reads full ISD.
+
+This also retires a small inaccuracy: `units.tenths_celsius_to_celsius` and `tenths_hpa_to_hpa`
+were written during the §6.5 work with docstrings citing ISD-Lite as their consumer. Both products
+use SCALING FACTOR 10, so the functions were right; only the citation needed correcting.
+
+### 2. Field positions come from NOAA's specification, not from an example line
+
+The *Federal Climate Complex Data Documentation for Integrated Surface Data* (NCEI) was read
+directly, and its `POS:` table is the source for every offset: 88-92 air temperature, 93 its
+quality code, 94-98 dew point, 99 its quality code, 100-104 sea-level pressure, 105 its quality
+code, each at SCALING FACTOR 10, with `+9999` marking a missing signed field and `99999` a missing
+pressure. The full quality-code domain (`0`-`7`, `9`, `A`, `C`, `I`, `M`, `P`, `R`, `U`) was
+transcribed from the same document.
+
+That mattered immediately. An earlier draft of the acceptance test modelled quality codes as
+integers; seven of the sixteen documented codes are letters, so `int(code)` would have raised
+part-way through a bulk file. Codes are now stored as the raw character NOAA wrote, losslessly, and
+interpreted through `quality_of`.
+
+### 3. `ISDQuality` is deliberately **not** `app.schemas.common.QCFlag`
+
+The obvious move — reuse the project's existing QC enum — is the wrong one here, and the reason is
+worth stating so it is not "tidied" later. `QCFlag` is SkyGuard's *own* Layer-0 verdict. §14.4's
+entire value comes from comparing that verdict against NOAA's independent one. Giving both a single
+type would assert by construction that "suspect" and `DOUBTFUL` mean the same thing, and make the
+comparison circular. Two types, kept apart on purpose.
+
+This is the mirror image of the `PressureReference` duplication `f322d39` fixed. The rule is not
+"always reuse" or "always separate" — it is that one wire concept gets one type, and two
+independent judgements are two concepts.
+
+### 4. FM-12 (SYNOP) only, because the alternative is an 86-per-cent pressure-free dataset
+
+Real files carry several report types per station-hour. New Delhi's 2022 file holds 20,006 records:
+17,123 FM-15 (METAR, the aviation routine report) and 2,883 FM-12 (SYNOP, the fixed-land-station
+surface observation). **Every one of those 17,123 METAR records carries a missing sea-level
+pressure.** SkyGuard's premise is thermodynamic coherence between T, P and RH (§4, §10.4), so a
+pressure-free record cannot exercise the detector §14.4 is validating; keeping METAR would have
+produced a validation set that is 86 per cent unusable while looking six times larger.
+
+FM-12 alone gives a clean 3-hourly series carrying all three measured variables and all three
+quality codes, with zero duplicate timestamps measured across the sampled files. The parser
+nonetheless deduplicates by timestamp and counts what it dropped, because the observations table
+enforces `(station_id, observed_at)` uniqueness in the database (ADR-0005) — a duplicate that
+survives to ingest fails much later and much less legibly.
+
+### 5. Station identifiers were resolved against NOAA's catalogue, not derived by a rule
+
+The same discipline as ADR-0013 §1. Each of the nine Meteostat stations was matched by great-circle
+distance against every Indian entry in NOAA's `isd-history.csv`, and the winner confirmed on three
+independent signals: distance, NOAA's station name, and elevation. The mapping that fell out is
+uniform — ISD indexes a WMO station as `<wmo-id>0` with WBAN `99999` — and the unit tests now
+assert that rule, so a later hand-edit breaks loudly.
+
+Two stations show why matching on nearest distance alone would have been wrong. At Bangalore the
+nearest catalogue entry is `433025` (HAL Airport, 0.03 km) but the correct one is `432960`
+(3.83 km), which carries the WMO identifier Meteostat uses and the matching 888 m elevation. At
+Thiruvananthapuram the nearest is `433720` at 0.01 km with an elevation of 4.6 m, while the right
+station is `433710` at 3.30 km and 64 m — elevation is what distinguishes them.
+
+### 6. No synthetic fallback here, unlike `make data`
+
+`make data` must never block on the network (§1.1) and falls back to the generator. `make data-isd`
+deliberately does not. A synthetic series carries no NOAA flags, so a fallback would manufacture a
+validation set labelled by us and present it as external corroboration — it would answer the
+judge's question with our own labels. A station that cannot be fetched is reported and left out;
+the target exits 1 only if *nothing* was acquired.
+
+### 7. What the acquired set actually contains — including where it is thin
+
+`make data-isd` ran live against NCEI. Per-station figures are in `docs/ISD_PROFILE.md`
+(GENERATED — §14.6 forbids hand-writing them anywhere else); the shape of the result is:
+
+- Seven of nine stations have four full years, with sea-level pressure essentially complete.
+- **AWS-005 (Bangalore) has no usable pressure** — very nearly every row is null. Its temperature
+  and dew-point flags remain usable; its rows cannot exercise the pressure channel.
+- **AWS-008 (Srinagar) has effectively no ISD coverage.** NCEI has no bulk file for 2021, 2022 or
+  2023, and the 2024 file yields three SYNOP records with no pressure at all. Srinagar remains a
+  full station in the Meteostat training set; it simply cannot contribute to real-label validation.
+- **Every flag in this network is "suspect"; not one is "erroneous."** The erroneous count is zero
+  at all nine stations. §14.4 must therefore be written as agreement against a *suspect* label, and
+  the deck must not imply ISD hands us confirmed-bad observations.
+
+The honest summary is that this yields a real-label validation set drawn from seven stations, and
+that §14.4's hand-audit of disagreements matters more than any headline agreement rate — a
+"suspect" flag is a conservative operational judgement, not ground truth. That framing is a
+strength rather than a hedge: it is exactly the distinction §14.4 asks to be shown to a judge.
+
+**Consequences.** `data/isd/` and `data/ISD_MANIFEST.json` join the P1 outputs, deliberately
+separate from `data/raw/` so the yardstick never becomes part of what it measures. `make data-isd`
+acquires, `make data-verify` now checksums both manifests, and `make data-profile` regenerates both
+profiles. P4/§14.4 inherits a documented, measured set rather than an assumption about one.

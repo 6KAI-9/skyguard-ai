@@ -156,9 +156,12 @@ def kelvin_to_celsius(kelvin: float) -> float:
 def tenths_celsius_to_celsius(tenths: int) -> float:
     """Convert an integer count of tenths of a degree Celsius to degrees.
 
-    NOAA ISD-Lite — source 2 in the §6.1 ladder, the one §6.1 says must not be
+    NOAA ISD — source 2 in the §6.1 ladder, the one §6.1 says must not be
     skipped because it carries the real QC flags §14.4 depends on — stores
-    temperature this way: ``254`` means 25.4 degC.
+    temperature this way: ``254`` means 25.4 degC. (§6.1 writes that source as
+    "ISD / ISD-Lite"; only full ISD actually carries the flags, so it is full
+    ISD this project reads — ADR-0014. Both products use the same scaling
+    factor of 10, so this conversion serves either.)
 
     Division is floating point rather than integer, so ``-55`` gives ``-5.5``
     and not a value truncated toward zero.
@@ -193,7 +196,7 @@ METEOSTAT_PRESSURE_REFERENCE = PressureReference.MSL
 def tenths_hpa_to_hpa(tenths: int) -> float:
     """Convert an integer count of tenths of a hectopascal to hectopascals.
 
-    ISD-Lite's sea-level pressure field: ``10132`` means 1013.2 hPa.
+    NOAA ISD's sea-level pressure field: ``10132`` means 1013.2 hPa.
     """
     return tenths / 10.0
 

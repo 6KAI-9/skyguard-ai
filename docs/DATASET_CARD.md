@@ -1,10 +1,11 @@
 # Dataset card
 
-ROADMAP §6.2. Hand-authored — unlike `docs/DATA_PROFILE.md`, which is generated from
-`data/raw/` and carries the exact per-station figures. This document does not restate those
+ROADMAP §6.2. Hand-authored — unlike `docs/DATA_PROFILE.md` and `docs/ISD_PROFILE.md`, both
+generated, which carry the exact per-station figures for the training set and the NOAA ISD
+validation set respectively. This document does not restate those
 numbers; it explains what the dataset is, where it comes from, and what it deliberately does
 not include, so the two documents cannot drift apart. Regenerate the profile with
-`make data-profile` after any change to `data/raw/`.
+`make data-profile` after any change to either.
 
 ## Source
 
@@ -93,6 +94,50 @@ multiple winter cold spells and pre-monsoon heat spikes per station — see
 - **Station identifiers:** internal `AWS-###` per §6.5; the Meteostat/WMO identifier is kept
   only in the acquisition registry, not used as the canonical key anywhere downstream.
 
+## Validation source — NOAA ISD (§6.1 source 2)
+
+A **second, separate dataset**, in `data/isd/`, acquired by `make data-isd`. It is not training
+data and must not be merged into `data/raw/`: it is the independent yardstick §14.4 measures the
+detector against, and a yardstick mixed into the training set stops being one. Per-station figures
+are in `docs/ISD_PROFILE.md` (generated); the reasoning behind every choice below is ADR-0014.
+
+**What it is:** NOAA's Integrated Surface Database — **full ISD, not ISD-Lite**. The distinction is
+the whole point. ISD-Lite carries no quality flags; full ISD attaches a per-observation quality
+code to air temperature, dew point, and sea-level pressure. Those codes are real judgements made by
+an operational quality-control system about real observations, which is what §14.4 needs and what
+synthetic FaultLab labels cannot supply.
+
+**Licence:** US Government public domain. No key, no rate limit, direct HTTPS bulk download from
+`https://www.ncei.noaa.gov/pub/data/noaa/<year>/<usaf>-<wban>-<year>.gz`.
+
+**Stations:** the same nine as above, resolved to NOAA's `USAF`/`WBAN` pair against NOAA's own
+`isd-history.csv` by coordinate, name, and elevation (ADR-0014 §5). The registry lives in
+`scripts/isd_acquisition.py`'s `STATIONS`.
+
+**Report type:** SYNOP (`FM-12`) only, giving a 3-hourly series. METAR (`FM-15`) records make up
+the large majority of every file and carry **no sea-level pressure at all**, so they cannot exercise
+a detector built on T/P/RH coherence (ADR-0014 §4).
+
+**Derived humidity:** ISD has no relative-humidity element. RH is derived from the reported
+temperature and dew point through the engine's own `physics.saturation_vapour_pressure`, so this
+dataset and the engine cannot disagree about what saturation means. The measured dew point is kept
+alongside it so the derivation stays auditable.
+
+**Known gaps — these are real and are not worked around:**
+
+- **AWS-008 (Srinagar) has effectively no ISD coverage.** NCEI holds no bulk file for it in 2021,
+  2022 or 2023, and its 2024 file yields a handful of records with no pressure. Srinagar remains a
+  full station in the Meteostat training set; it simply cannot contribute a real label.
+- **AWS-005 (Bangalore) reports SYNOP without sea-level pressure.** Its temperature and dew-point
+  flags are usable; its rows cannot exercise the pressure channel.
+- **Every flag in this network is "suspect"; none is "erroneous."** §14.4 is therefore agreement
+  against a conservative operational judgement, not against confirmed-bad ground truth — which is
+  why §14.4 asks for a hand-audit of the disagreements rather than a single agreement rate.
+
+**No synthetic fallback.** Unlike `make data`, a station that cannot be fetched here is reported
+and left out. A generated series carries no NOAA flags, so falling back would manufacture a
+"validation set" labelled by us and present it as external corroboration.
+
 ## Known data-quality notes
 
 The raw vendored files are stored exactly as acquired — append-only in spirit, never modified
@@ -117,3 +162,6 @@ source (`meteostat` or `synthetic-fallback` — §1.1's mandatory fallback when 
 fails), and retrieval timestamp. `make data-verify` recomputes every checksum and fails on any
 mismatch. `data/raw/` itself is gitignored — the manifest is the committed, reviewable record
 of what it should contain.
+
+`data/ISD_MANIFEST.json` (committed) does the same for `data/isd/`, with source `noaa-isd`.
+`make data-verify` checks both manifests and fails on a mismatch in either.

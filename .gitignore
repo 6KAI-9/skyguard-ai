@@ -2,6 +2,9 @@
 data/raw/
 data/interim/
 data/processed/
+# The NOAA ISD validation set (§6.1 source 2). Same rule as data/raw/: the
+# bytes are reproducible from data/ISD_MANIFEST.json, which is committed.
+data/isd/
 
 # Python
 __pycache__/
