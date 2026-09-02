@@ -8,7 +8,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 synthetic generator, Meteostat acquisition and NOAA ISD acquisition are all green, and both data
 profiles are generated. The phase gate (`make data-verify` · `pytest backend/tests/property -q` ·
 profile committed) was run as one sequence on the committed tree, all three exit 0, and the phase
-is **tagged `phase-1-green`** at `d6e8d9b`. **P0 ·
+is **tagged `phase-1-green`** (`git show phase-1-green` for the gate evidence). **P0 ·
 Foundation** is feature-complete but **still untagged**: every P0 item is written and green except
 `make docker-build`, which waits on WSL. **This is now a deliberate deferral, not an open
 blocker being worked around** — the human has explicitly said Docker/WSL gets installed at the P9
