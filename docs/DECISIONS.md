@@ -824,3 +824,146 @@ strength rather than a hedge: it is exactly the distinction §14.4 asks to be sh
 separate from `data/raw/` so the yardstick never becomes part of what it measures. `make data-isd`
 acquires, `make data-verify` now checksums both manifests, and `make data-profile` regenerates both
 profiles. P4/§14.4 inherits a documented, measured set rather than an assumption about one.
+
+---
+
+## ADR-0015 — FaultLab: the sigma_r ordering problem, an unreachable §9.1 example, and base rate versus stratification
+
+**Date:** 2026-09-03 (P2, ROADMAP §9)
+
+**Context.** §9 specifies nine injectors, five realism rules and a six-part gate. Most of it is
+mechanical. Six things are not, either because the roadmap under-determines them or because
+following it literally would produce something wrong. Each is settled here.
+
+### 1. `sigma_r` cannot exist yet, so injection takes it as an argument
+
+§9.1 defines `sigma_r` as the MAD-based robust scale of a station's **temporal-model** residuals on
+clean data. The temporal model is P3 (§17.2); FaultLab is P2. Inverting the phase order would mean
+building LightGBM before the labels it is evaluated against exist.
+
+**Decision:** `inject()` takes `sigma_r` as a parameter and never computes it. A model-free
+estimator (`residual_scale.py`) supplies it for P2, using the **second difference** of the series:
+a temporal model predicts level and local trend, and second differencing annihilates exactly the
+locally-linear part, leaving what a model could not have predicted. For iid noise of scale `sigma`,
+`Var(d2x) = 6*sigma**2`, hence the `sqrt(6)` divisor.
+
+First differences were rejected, and the reason is quantified rather than asserted: on a noiseless
+24-sample daily cycle of amplitude `A`, the second-difference estimator returns about 2.9 per cent
+of `A` while a first-difference estimator returns about 19 per cent — 6.6 times more. Hourly
+weather is dominated by the diurnal cycle, which a good model predicts, so `MAD(dx)` would report
+predictable signal as unpredictability.
+
+**The residual bias is an over-estimate, and that is the dangerous direction, not the safe one.**
+Larger `sigma_r` means larger injected faults, which are easier to detect, which flatters every
+metric — the same failure §9.2 attributes to an inflated base rate. A 10 degC diurnal swing
+contributes roughly 0.29 degC of apparent noise, the same order as a real temperature sensor's true
+noise, so `sigma_r` for temperature may be up to about twice its true value.
+
+**Consequence, and it is a required P3 action rather than an optional one:** P3 must re-derive
+`sigma_r` from real model residuals and **regenerate the suites**, not merely re-point a constant.
+Until then, a fault labelled "mild" is a larger excursion than `k = 3` against true residuals would
+give, and P2's severity bands are correspondingly easier than their names suggest.
+
+### 2. §9.1's headline MULTIVARIATE example is unreachable in this schema
+
+§9.1 offers two examples of a multivariate injection: "hold T, force RH so derived `Td > T`", or
+"shift T so derived `e` jumps 3x".
+
+The first cannot be done here. `Td` in this system is always *derived* from `(T, RH)` —
+`ObservedValues` never carries an ingested dew point (§6.5), which `qc_layer0.evaluate_psychrometric`
+states in its own docstring — so `Td > T` requires `RH > 100`. That is a plain §10.1 range
+violation which Layer 0 catches with no multivariate reasoning at all. An injection catchable by a
+range check cannot exercise the coherence channel it exists to test, which is the whole point of
+the fault type §10.4 calls the differentiator.
+
+**Decision:** implement the second example. Humidity moves alone so derived vapour pressure `e`
+jumps by a factor (1.5 subtle, 3.0 obvious), while temperature and pressure hold. `e` is an
+air-mass property that does not triple in an hour with the temperature unmoved, yet every
+individual value stays comfortably in range and no single-variable check can see it. Direction is
+chosen deterministically — upward preferred, downward when upward would push RH past 100 — so the
+injection never manufactures the range violation it is designed to avoid.
+
+Worth noting for §14.4 and the deck: this makes MULTIVARIATE a *vapour-pressure discontinuity*
+rather than a psychrometric impossibility. Both are genuine multivariate faults; they are not the
+same fault, and the narrative should say which one is being detected.
+
+### 3. Base rate and severity stratification pull against each other
+
+§9.2 requires both a 0.5-5 per cent base rate and mandatory severity stratification. One pass of
+every declared (fault type, band, variable) triple is **92 injections**. On a four-year hourly
+series that lands near 3.5-4.4 per cent — inside the range. On a three-month series it would be 17
+per cent. The two rules are only jointly satisfiable on a long enough record.
+
+**Decision:** a suite is exactly one full coverage pass, and the base rate is a **ceiling** that
+pass must fit under, not a target to converge on. When one stratified pass cannot fit, the builder
+raises rather than dropping a band — §9.2 says the realism rules "matter more than the injectors",
+and of the two rules in tension, stratification is the one whose violation is undetectable in the
+output. A too-short series is a fixable input; a suite silently missing its mild band is not.
+
+The achieved rate is measured and reported per station, never assumed, and the gate re-checks it
+against the manifest's own `faulted_rows / rows`.
+
+### 4. A permanent fault is placed in the tail
+
+`CALIBRATION_OFFSET` is permanent by definition (§9.1) — it faults every observation from its start
+to the end of the record. Placed centrally in a four-year series it alone would fault half the
+data, putting the suite far outside §9.2's range.
+
+**Decision:** place it late enough that its tail fits the remaining budget. This is not a fudge but
+the honest reading of "0.5-5 per cent **of observations**": a permanent offset beginning midway
+through a record really does fault half of it, and such a record is not the regime §9.2 describes.
+
+### 5. Where §9.1 gives three parameters for four bands
+
+§9.1's ladders are uneven. SPIKE/DROP/DRIFT give four values (`k in {3, 6, 12, 25}`) and FROZEN
+gives four durations, but NOISE gives three (`m in {2, 5, 10}`), MISSING three (`D in {1, 3, 12}`),
+COMMUNICATION three (`D in {1, 6, 24}`), CALIBRATION_OFFSET three (`c in {1, 3, 8}`), and
+MULTIVARIATE is graded "subtle / obvious" — two.
+
+**Decision:** map the four bands onto the values §9.1 actually gives, duplicating a value rather
+than inventing a fourth constant the roadmap does not supply. The tables are in `injectors.py`,
+each annotated with the §9.1 row it comes from, and the unit tests assert them — so the mapping is
+visible and falsifiable instead of buried in a branch.
+
+### 6. Sealing detects modification; it cannot prevent reading
+
+§9.3 requires `test/`'s SHA-256 to be committed and verified at P9. A hash cannot stop anyone
+opening the files. What it does is make *changing* them detectable, so a threshold quietly re-tuned
+after seeing the test set cannot be presented as one chosen in advance. `test/SEAL.json` is
+committed; `make faultlab-verify` fails on any mismatch; and rebuilding an already-sealed suite
+with a different digest is refused outright rather than silently re-sealed.
+
+The suite Parquet itself is gitignored, like `data/raw/`. It is byte-reproducible from its seeds,
+so committing hundreds of megabytes to prove what a hash already proves would be waste. The
+manifests, the holdout record and the seal — the things that make a suite auditable — are committed.
+
+### 7. §9.3 and §1.1 name the scenario directory differently
+
+§9.3's code block puts the suites under `benchmarks/scenarios/`; §1.1's forbidden-actions list
+spells the same directory `faultlab/scenarios/test/`. The §9.3 code block is the more specific of
+the two and is what the build uses. Recorded so a future reader does not treat the §1.1 spelling as
+a second, missing directory.
+
+### 8. A defect this work found in its own first draft
+
+The injectors originally reported the *requested window* as the affected rows rather than the rows
+they actually touched. For SPIKE and DROP — single-sample faults by definition — a six-hour window
+therefore labelled five clean observations as faulted. Every one of those would have scored as a
+miss, quietly depressing recall for a detector that was entirely correct.
+
+It was caught by a label test asserting that a label's window comes from the injection rather than
+from the request, which is exactly the asymmetry §9.2 makes label completeness a gate for: the
+error is invisible in the metric it corrupts. Each injector now reports its own scope — one sample
+for SPIKE and DROP, the window for the interval faults, and everything from the start onward for
+the permanent one — and both directions are regression-tested.
+
+**Consequences.** `make faultlab` builds the three suites; `make faultlab-verify` is the P2 gate and
+checks all six of §9.4's assertions against the built artefacts rather than against the builder.
+27 station-suites were built over the nine vendored stations, one full stratified pass each.
+Achieved base rates, faulted-row counts and holdout-window counts are recorded per station in the
+committed `benchmarks/scenarios/*/MANIFEST.json` and `HOLDOUT.json`, and re-checked against §9.2's
+range by the gate. They are not restated here: `DECISIONS.md` is exempt from the §14.6 provenance
+check because its numbers are meant to be quoted external facts and configured choices, and a
+measured result transcribed into an append-only document is exactly what that exemption is not for.
+`test/` is sealed. P4's evaluation harness inherits ground truth whose known
+weaknesses are written down here rather than discovered at benchmark time.

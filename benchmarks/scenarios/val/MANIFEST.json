@@ -1,0 +1,120 @@
+{
+  "suite": "val",
+  "sealed": false,
+  "seed_range": [
+    2000,
+    2099
+  ],
+  "built_at": "2026-09-02T21:38:09.995270+00:00",
+  "max_base_rate": 0.05,
+  "stations": [
+    {
+      "station_id": "AWS-001",
+      "observations": "AWS-001.parquet",
+      "observations_sha256": "5a64a76df69b7edf139dfcfa64b0cd25e49985a3606ed1f95ff8f4e6013e3c36",
+      "labels": "AWS-001.labels.parquet",
+      "labels_sha256": "105ec3f28fe1161551b47ad6541fe9b9c2f4fccb50aef4c8a424f3d41fddce4b",
+      "rows": 35064,
+      "faulted_rows": 1394,
+      "base_rate": 0.03975587497148072,
+      "labels_emitted": 92,
+      "holdout_windows": 22
+    },
+    {
+      "station_id": "AWS-002",
+      "observations": "AWS-002.parquet",
+      "observations_sha256": "172854c124c64d2a94333aa2945219948c030d0fbc545bc7decc223cedcd6295",
+      "labels": "AWS-002.labels.parquet",
+      "labels_sha256": "1dcf7d1e5f19c1041d301466ebb43d12c667f17e84fe71a6b41a09d4a1f63e5d",
+      "rows": 35064,
+      "faulted_rows": 1184,
+      "base_rate": 0.03376682637462925,
+      "labels_emitted": 92,
+      "holdout_windows": 17
+    },
+    {
+      "station_id": "AWS-003",
+      "observations": "AWS-003.parquet",
+      "observations_sha256": "3eb14b8d7e014f3ea2e219a98b6d570cfa41337f3c17a511db41c18caa628bf1",
+      "labels": "AWS-003.labels.parquet",
+      "labels_sha256": "0915110730a8951144c8bc6fb1e5ce52deb4f86600e4013e428fa8f8ed1fde28",
+      "rows": 35064,
+      "faulted_rows": 1185,
+      "base_rate": 0.03379534565366187,
+      "labels_emitted": 92,
+      "holdout_windows": 17
+    },
+    {
+      "station_id": "AWS-004",
+      "observations": "AWS-004.parquet",
+      "observations_sha256": "b53aca6cc2b39b960b544feecc538979a824be1c204d6c33dcd49c3df4c583bb",
+      "labels": "AWS-004.labels.parquet",
+      "labels_sha256": "1e3866b080f3d7b7a3bd0de693a169eb800fc8c0683972963900b4ac86d793c6",
+      "rows": 35064,
+      "faulted_rows": 1184,
+      "base_rate": 0.03376682637462925,
+      "labels_emitted": 92,
+      "holdout_windows": 16
+    },
+    {
+      "station_id": "AWS-005",
+      "observations": "AWS-005.parquet",
+      "observations_sha256": "ad8237fbb3c6c93f6b6459ee7c3782efdd895a53650a6fa0851db7fd60727779",
+      "labels": "AWS-005.labels.parquet",
+      "labels_sha256": "f965b46065ef8d50c978efd328c2b72ad08cef126285d57a5a2eb66217994a54",
+      "rows": 35064,
+      "faulted_rows": 1394,
+      "base_rate": 0.03975587497148072,
+      "labels_emitted": 92,
+      "holdout_windows": 19
+    },
+    {
+      "station_id": "AWS-006",
+      "observations": "AWS-006.parquet",
+      "observations_sha256": "67b0fc0fe9a415e78daefc8086a2239833464995917e70abee41c87a8e4fa049",
+      "labels": "AWS-006.labels.parquet",
+      "labels_sha256": "0e5904d648af900f541f8d60433a08cd42fd0514ef3b01b16d8175651c71bbe1",
+      "rows": 35064,
+      "faulted_rows": 1370,
+      "base_rate": 0.039071412274697695,
+      "labels_emitted": 92,
+      "holdout_windows": 17
+    },
+    {
+      "station_id": "AWS-007",
+      "observations": "AWS-007.parquet",
+      "observations_sha256": "461040b1d95bad05871d35907f99cfee88fdf86966de296714de52b10ad53090",
+      "labels": "AWS-007.labels.parquet",
+      "labels_sha256": "12a93dacfd6ade67d59749b552eb27f60f5335bec210a7e41d04a45c09862598",
+      "rows": 35064,
+      "faulted_rows": 1225,
+      "base_rate": 0.03493611681496692,
+      "labels_emitted": 92,
+      "holdout_windows": 20
+    },
+    {
+      "station_id": "AWS-008",
+      "observations": "AWS-008.parquet",
+      "observations_sha256": "56e5ca75955386aac2b033d256bfd034061476bf0de9796f79375d037f6e7a49",
+      "labels": "AWS-008.labels.parquet",
+      "labels_sha256": "946c6919ecbb288b78c9185c3d1f356169734e08b7b572f7b6fe96ebf577b7c9",
+      "rows": 35028,
+      "faulted_rows": 1184,
+      "base_rate": 0.033801530204407904,
+      "labels_emitted": 92,
+      "holdout_windows": 20
+    },
+    {
+      "station_id": "AWS-009",
+      "observations": "AWS-009.parquet",
+      "observations_sha256": "d346af78e47f23abc43884b526fad54b5e4e3479f0bac263c4583017c0f665fa",
+      "labels": "AWS-009.labels.parquet",
+      "labels_sha256": "73dda6ab91d89d84a3802502dca953fdd1399a0337d43e1565f688a716ef38cb",
+      "rows": 35064,
+      "faulted_rows": 1225,
+      "base_rate": 0.03493611681496692,
+      "labels_emitted": 92,
+      "holdout_windows": 26
+    }
+  ]
+}

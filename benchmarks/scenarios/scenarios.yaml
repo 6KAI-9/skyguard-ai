@@ -1,0 +1,111 @@
+# FaultLab scenario definitions — ROADMAP §9.1's taxonomy, one entry per fault
+# type. Loaded through `app.schemas.faultlab.FaultScenario`, the Day-2 frozen
+# contract, so a scenario file that disagrees with the wire format fails at
+# build time rather than at the demo.
+#
+# `severity_bands` lists every band a scenario is exercised at. §9.2 makes
+# stratification mandatory: a suite missing the mild band reports a flattering
+# F1 because the hard cases are absent, not because the detector is good. All
+# four bands appear on every scenario for that reason.
+#
+# `variables` names which of the three measured variables the fault acts on.
+# COMMUNICATION lists none — it removes every variable at once (§9.1), and the
+# contract's own validator refuses an injection that names one.
+#
+# `sealed` is a property of the *suite* (§9.3: dev, val, test), not of a
+# scenario definition, so every entry here is false. The test suite's seal is
+# enforced by `SUITES` and by the committed hash the gate checks.
+
+scenarios:
+  - id: spike
+    name: Single-sample spike
+    description: >-
+      One observation jumps by k*sigma_r and the next returns to baseline. The
+      easiest fault to detect and the one most likely to be confused with a
+      genuine gust or a real convective onset, which is why the extreme-event
+      guard is scored against the same suite.
+    fault_type: SPIKE
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [temperature, pressure, humidity]
+
+  - id: drop
+    name: Single-sample drop
+    description: >-
+      The mirror of a spike: one observation falls by k*sigma_r. Kept separate
+      rather than folded into SPIKE with a sign, because a detector that only
+      catches one direction is a real and common failure.
+    fault_type: DROP
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [temperature, pressure, humidity]
+
+  - id: frozen
+    name: Frozen sensor
+    description: >-
+      The sensor repeats its last valid reading for D hours. Individually every
+      value is plausible; only the absence of variation gives it away, so a
+      range check cannot see it at all.
+    fault_type: FROZEN
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [temperature, pressure, humidity]
+
+  - id: drift
+    name: Gradual drift
+    description: >-
+      A linear ramp reaching k*sigma_r over D hours. The slow cases are
+      genuinely hard — each step is within noise, and only the accumulated
+      departure from a baseline reveals it.
+    fault_type: DRIFT
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [temperature, pressure, humidity]
+
+  - id: noise
+    name: Excess noise
+    description: >-
+      Variance inflation with no change in level, the signature of a degrading
+      sensor or a failing connection. Mean-based checks are blind to it.
+    fault_type: NOISE
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [temperature, pressure, humidity]
+
+  - id: missing
+    name: Missing block
+    description: >-
+      One variable absent for D hours while the others keep reporting. Distinct
+      from COMMUNICATION, and the distinction is what TM-09's "one alert, not
+      three" depends on.
+    fault_type: MISSING
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [temperature, pressure, humidity]
+
+  - id: communication
+    name: Communication loss
+    description: >-
+      Every variable absent, no heartbeat, for D hours. Must raise a single
+      station-level alert rather than one alert per silent variable.
+    fault_type: COMMUNICATION
+    severity_bands: [mild, moderate, severe, gross]
+    variables: []
+
+  - id: multivariate
+    name: Multivariate inconsistency
+    description: >-
+      Humidity moves alone so derived vapour pressure jumps by a set factor
+      while temperature and pressure hold. Every individual value stays well
+      inside its physical range, so no single-variable check can see it — this
+      is the scenario the coherence channel exists for, and the one §10.4 calls
+      the differentiator.
+    fault_type: MULTIVARIATE
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [humidity]
+
+  - id: calibration-offset
+    name: Calibration step offset
+    description: >-
+      A permanent step of c*sigma_r. §9.1 calls this the most common real AWS
+      failure and the hardest to catch, because it looks entirely normal
+      locally and only reveals itself against a baseline or a neighbour. It
+      must be distinguished from DRIFT (TM-07), which the two scenarios guard
+      each other on.
+    fault_type: CALIBRATION_OFFSET
+    severity_bands: [mild, moderate, severe, gross]
+    variables: [temperature, pressure, humidity]

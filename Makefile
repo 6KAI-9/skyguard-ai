@@ -19,7 +19,7 @@ UV := uv
 .DEFAULT_GOAL := help
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
         provenance contract contract-verify ci ci-python frontend-lint frontend-build \
-        docker-build data data-verify data-profile faultlab-verify bench-baselines \
+        docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-report hooks clean
 
 ## ---------------------------------------------------------------------------
@@ -178,8 +178,11 @@ data-profile:  ## Regenerate both data profiles (§6.3; GENERATED, never hand-ed
 	$(UV) run python scripts/profile_data.py --data-dir data/raw --manifest data/MANIFEST.json --out docs/DATA_PROFILE.md
 	$(UV) run python scripts/profile_data.py --data-dir data/isd --manifest data/ISD_MANIFEST.json --out docs/ISD_PROFILE.md
 
-faultlab-verify:  ## P2 gate — injectors, scenarios, sealed suites
-	@echo "make faultlab-verify: not implemented until P2 (ROADMAP section 9.4)." >&2; exit 1
+faultlab:  ## P2 — build the dev/val/test scenario suites and seal test/ (section 9.3)
+	$(UV) run python scripts/build_faultlab.py --data-dir data/raw --out-dir benchmarks/scenarios
+
+faultlab-verify:  ## P2 gate — determinism, labels, base rate, coverage, holdout, seal (section 9.4)
+	$(UV) run python scripts/verify_faultlab.py --out-dir benchmarks/scenarios --data-dir data/raw
 
 bench-baselines:  ## P3 gate — the baseline ladder
 	@echo "make bench-baselines: not implemented until P3 (ROADMAP section 14.3)." >&2; exit 1

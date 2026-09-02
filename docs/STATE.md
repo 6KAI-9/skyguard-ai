@@ -4,11 +4,11 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P1 · Data** (ROADMAP.md §17.2, Days 2–3) is **feature-complete**: physics, units, Layer-0 QC, the
-synthetic generator, Meteostat acquisition and NOAA ISD acquisition are all green, and both data
-profiles are generated. The phase gate (`make data-verify` · `pytest backend/tests/property -q` ·
-profile committed) was run as one sequence on the committed tree, all three exit 0, and the phase
-is **tagged `phase-1-green`** (`git show phase-1-green` for the gate evidence). **P0 ·
+**P2 · FaultLab** (ROADMAP.md §9, §17.2 Days 3–5) is **done and tagged `phase-2-green`**. Nine
+injectors, the §9.2 realism rules, the three §9.3 suites, label emission, and the six-part §9.4
+gate. `make faultlab-verify` exits 0, and was verified to *fail* on a modified seal, an
+out-of-range base rate, and a holdout violation. **P1 · Data** is done and tagged
+`phase-1-green`. **P0 ·
 Foundation** is feature-complete but **still untagged**: every P0 item is written and green except
 `make docker-build`, which waits on WSL. **This is now a deliberate deferral, not an open
 blocker being worked around** — the human has explicitly said Docker/WSL gets installed at the P9
@@ -21,7 +21,7 @@ acquisition parsers need `units.py`'s conventions, so both sit downstream of §1
 
 ## Today
 
-2026-09-02 — **Day 3** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
+2026-09-03 — **Day 4** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
 official SIH26073 submission deadline — see `docs/PROBLEM_STATEMENT.md`). Hard feature freeze:
 Day 18 (≈2026-09-17).
 
@@ -58,9 +58,12 @@ Day 18 (≈2026-09-17).
 
 ## Latest gate evidence — partial, and stated as such
 
-As of the NOAA ISD work (ADR-0014): **`make ci-python` — exit 0**: ruff, `ruff format --check`
-(79 files), `mypy` (no issues), `pytest -q` (**358 passed**), provenance (10 files clean),
-`contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make cov-physics` — exit 0** at
+As of the FaultLab work (ADR-0015): **`make ci-python` — exit 0**: ruff, `ruff format --check`
+(89 files), `mypy` (no issues), `pytest -q` (**465 passed**), provenance (10 files clean),
+`contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make faultlab` — exit 0**
+(3 suites × 9 stations, 92 labelled faults each); **`make faultlab-verify` — exit 0** on all six
+§9.4 assertions. `backend/app/faultlab/` sits comfortably above the "elsewhere" coverage floor;
+it is not covered by `cov-engine`, which measures `backend/app/engine/` only. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] --> **`make cov-physics` — exit 0** at
 its full-coverage floor. **`make cov-engine` — exit 0**, comfortably clear of its floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
 **`make cov` — exit 0**, comfortably clear of its floor too. <!-- threshold: same as above -->
 `make data` / `make data-isd` / `make data-verify` / `make data-profile` all exit 0 against the
@@ -72,6 +75,15 @@ working:
 
 - **`make contract-verify`** — drifting `contracts/openapi.json` on purpose made it exit non-zero
   with a diff naming the moved route; it passed again once restored.
+- **`make faultlab-verify`, on three of its six assertions independently.** Appending one byte to
+  a sealed `test/` Parquet made it exit 1 with `SEALED SUITE MODIFIED` and both digests; editing a
+  manifest's base rate to a deliberately out-of-range value <!-- threshold: a chosen break-test input, not a measurement -->
+  made it exit 1 naming §9.2's range; declaring a holdout window over existing injections made it
+  exit 1 counting the overlapping labels. All three restored to exit 0.
+- **The §9.1 severity ladders, the SPIKE scope, and the permanence of CALIBRATION_OFFSET** —
+  mutation-tested. Dropping the report-type filter, letting the last duplicate win, making NOISE
+  ignore its seed, widening SPIKE to the whole window, and ending the calibration offset with its
+  window each failed exactly the named test written to catch it, then were restored.
 - **`make data-verify` on the ISD manifest** — appending one byte to `data/isd/AWS-003.parquet`
   made it exit 2, naming the file and printing both checksums; restoring the file returned it to
   exit 0.
@@ -274,6 +286,61 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
    `backend/tests/integration/test_alembic_logging.py`, which runs a real migration and proves a
    logger created beforehand survives it.
 
+## Task checkboxes — §9 / P2 FaultLab
+
+Gate for the phase: `make faultlab-verify` (§9.4's six assertions). **Tagged `phase-2-green`.**
+
+- [x] **`sigma_r` estimator** (`residual_scale.py`). §9.1 defines it from *temporal-model*
+      residuals, which are P3, so injection takes it as an argument and never computes it, and a
+      model-free second-difference estimator supplies it for now. Rejecting first differences is
+      quantified, not asserted: on a noiseless daily cycle they report 6.6× more "noise". **The
+      estimator over-estimates, which is the flattering direction** — ADR-0015 §1 carries this as a
+      required P3 action: re-derive from model residuals and *regenerate* the suites.
+- [x] **Nine injectors** (`injectors.py`), §9.1's taxonomy with its severity ladders transcribed
+      and unit-asserted. Windows are half-open `[start, end)`. Two cross-cutting invariants are
+      asserted for all nine rather than a chosen few: the input frame is never mutated, and the
+      same seed gives byte-identical output.
+- [x] **Label emission** (`labels.py`), §9.2's nine required fields, validated at construction and
+      re-validated by the gate — labels can reach a Parquet by routes that never build a
+      `FaultLabel`, and the gate must catch a bad row however it was produced.
+- [x] **Scenario layer** (`scenarios.py`) — §9.2's realism rules, `benchmarks/scenarios/scenarios.yaml`
+      parsed through the frozen `FaultScenario` contract so a scenario file that disagrees with the
+      Day-2 freeze fails at build time rather than at the demo. Extreme-event holdout derived from
+      each station's own distribution by a stated rule, every window carrying its reason.
+- [x] **Three suites built and `test/` sealed** (§9.3). `make faultlab` over the nine vendored
+      stations: 27 station-suites, one full stratified pass of every declared (fault type, band,
+      variable) triple each. Achieved base rates, faulted-row counts and holdout-window counts are
+      recorded per station in the committed `benchmarks/scenarios/*/MANIFEST.json` and
+      `HOLDOUT.json` — measured numbers reach a document only through a generated file (§14.6), so
+      they are deliberately not restated here. Every one is re-checked against §9.2's range by
+      `make faultlab-verify`. `test/SEAL.json` committed; rebuilding a sealed suite to a different
+      digest is refused rather than silently re-sealed.
+- [x] **`make faultlab-verify`** — §9.4's six assertions, checked against the built artefacts
+      rather than the builder. Unit tests prove `build_suite` behaves; the gate proves the files a
+      benchmark will read are the ones it behaved into producing.
+- [x] **PROP-05** now covers FaultLab as well as the generator, at the level §9.2 states it —
+      whole-suite byte-identity, not per-injector. Ninety-two injections share one placement
+      generator, so determinism of each part does not imply determinism of the whole.
+
+### P2 progress — the decisions §9 did not make, and one defect
+
+All six are reasoned through in **ADR-0015**. In brief: `sigma_r` cannot exist before P3 (§1);
+§9.1's headline MULTIVARIATE example — "force RH so derived `Td > T`" — is **unreachable** in this
+schema, because `Td` is always derived from `(T, RH)`, so it needs `RH > 100`, a plain range
+violation Layer 0 catches without any multivariate reasoning, and §9.1's *other* example was
+implemented instead (§2); §9.2's base rate and its mandatory stratification are only jointly
+satisfiable on a long record, so a suite is one coverage pass and the rate is a ceiling (§3); a
+permanent fault goes in the tail (§4); §9.1 gives three parameters for four bands in five of the
+nine ladders (§5); sealing detects modification but cannot prevent reading (§6); §9.3 and §1.1
+spell the scenario directory differently (§7).
+
+**The defect (ADR-0015 §8).** The injectors first reported the *requested window* as the affected
+rows rather than the rows actually touched, so a six-hour window around a one-sample SPIKE labelled
+five clean observations as faulted — each of which would have scored as a miss, depressing recall
+for a detector that was entirely correct. Caught by a label test asserting the label's window comes
+from the injection rather than the request, which is precisely the asymmetry §9.2 makes label
+completeness a gate for. Both directions are now regression-tested.
+
 ### P1 progress — defects found in the NOAA ISD work
 
 7. **An acceptance test claimed provenance it did not have.** The ISD test file left uncommitted by
@@ -302,39 +369,38 @@ Gate for the phase: `make data-verify` · `pytest backend/tests/property -q` · 
 
 ## Next action
 
-**P1 is done and tagged `phase-1-green`.** The gate ran as one sequence on the committed tree:
-`make data-verify` exit 0 against both manifests, `pytest backend/tests/property -q` exit 0
-(12 passed), both profiles generated and committed, and `make ci-python` exit 0 (358 passed). P1's
-tag does not depend on the Docker blocker — that gates the P0 tag only, because `make ci` is P0's
-exit gate, not P1's.
+**P2 is done and tagged `phase-2-green`.** The next task is **P3 · Features + Baselines**
+(ROADMAP §10.3, §13, §14; §17.2 Days 4–7), whose exit gate is `make bench-baselines` producing a
+populated results JSON. §17.2 is emphatic about the ordering inside P3: **the baseline ladder and
+the evaluation harness come before any model.** "You cannot tell if a model helps without it."
 
-**The next task is P2 · FaultLab** (ROADMAP §9, `make faultlab-verify`, which currently exits 1 by design). Its
-first dependency is now satisfied: §9.1 parameterises fault magnitudes from each station's own
-residual distribution, and there are now two vendored datasets to derive those from.
+Two things P3 inherits and must act on rather than assume:
 
-**What P4/§14.4 inherits, and what it must not overstate.** The real-label validation set is real
-and it is smaller and softer than the roadmap's framing implies. Read ADR-0014 §7 before writing any
-evaluation against it. In short: seven of nine stations are usable (Srinagar has effectively no ISD
-coverage; Bangalore reports no pressure), and **every flag in this network is "suspect", not one is
-"erroneous"** — so §14.4 measures agreement against a conservative operational judgement, not
-against confirmed-bad ground truth. §14.4 already asks for a hand-audit of the disagreements, and
-that audit is now the load-bearing part of the claim rather than a nicety.
+1. **Re-derive `sigma_r` from real model residuals and regenerate the suites** (ADR-0015 §1). This
+   is not optional tidying. The P2 estimator over-estimates `sigma_r` on strongly diurnal
+   variables, possibly by a factor of two for temperature, and over-estimating makes injected
+   faults *larger* and therefore easier — it flatters every metric, exactly as §9.2 says an
+   inflated base rate does. Regenerating `test/` means re-sealing it, which the build refuses by
+   design; do it deliberately, before any number is measured against the current seal, and record
+   it. After the first benchmark run, it is too late.
+2. **The leakage test comes with the feature library, not after it** (§16.2's "every feature at
+   time `t` computable from data `<= t`"). It is listed in `docs/TEST_PLAN.md` as
+   `property/test_no_leakage.py` and does not exist yet.
 
-**Pressure's MSL/station reference is settled and does not need re-litigating.** Confirmed two
-independent ways in ADR-0013 §4 for Meteostat, and NOAA's format document states outright that ISD's
-sea-level pressure field is "the air pressure relative to Mean Sea Level" — so both sources agree
-and both are wired as `app.schemas.common.PressureReference.MSL`.
+**The ISD validation set is ready and its limits are known** (ADR-0014 §7). Seven of nine stations
+usable, and every NOAA flag in this network is "suspect" rather than "erroneous" — §14.4 measures
+agreement against a conservative operational judgement, not confirmed-bad ground truth. Read
+ADR-0014 §7 before writing any evaluation against it.
 
 **Unblock the container gate, then tag P0.** Unchanged, still needs a human, still the only thing
-between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` must exit 0. §1.1
-forbids tagging a phase green without the gate's exit code 0 in the transcript, so P0 stays untagged
-however much P1 progresses. Full entry in `docs/BLOCKERS.md`. Per the standing note, this is a
-deliberate deferral to the P9 boundary and should not be re-raised as urgent before then.
+between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` must exit 0. Per the
+standing note this is a deliberate deferral to the P9 boundary and should not be re-raised as
+urgent before then.
 
-**GateGuard.** `ECC_GATEGUARD` was turned off for Day 0/1 scaffolding. P1 is now complete and the
-next engine work (P2 FaultLab, then P3–P4 channels and fusion) is exactly the code it was meant to
-guard. Turning it back on is the human's action, not an agent's: set
-`{"env": {"ECC_GATEGUARD": "on"}}` in `C:\SIH\.claude\settings.local.json` and restart.
+**GateGuard.** Still off from Day 0/1 scaffolding, and P2 has now built engine-adjacent code
+without it. P3–P5 (features, channels, fusion, extreme guard) are the core it was meant to guard.
+Turning it back on is the human's action: set `{"env": {"ECC_GATEGUARD": "on"}}` in
+`C:\SIH\.claude\settings.local.json` and restart.
 
 Two notes for whoever picks up the API next:
 

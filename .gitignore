@@ -6,6 +6,11 @@ data/processed/
 # bytes are reproducible from data/ISD_MANIFEST.json, which is committed.
 data/isd/
 
+# FaultLab suites (section 9.3). Byte-reproducible from their seeds, so the
+# parquet is ignored while MANIFEST.json, HOLDOUT.json and test/SEAL.json --
+# the things that make a suite auditable -- are committed.
+benchmarks/scenarios/*/*.parquet
+
 # Python
 __pycache__/
 *.pyc
