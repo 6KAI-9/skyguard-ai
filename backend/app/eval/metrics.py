@@ -56,6 +56,8 @@ __all__ = [
     "false_alarm_rate_per_station_day",
     "faulted_row_mask",
     "pointwise_metrics",
+    "pool_event_metrics",
+    "pool_extreme_preservation",
 ]
 
 #: Rows per station-day at the hourly sampling the vendored network uses (§6.2).
@@ -303,8 +305,10 @@ def _detection_delay(
     return float(flagged_positions[0] - window_positions[0])
 
 
-def event_metrics(times: pl.Series, flagged: pl.Series, labels: pl.DataFrame) -> EventMetrics:
-    """Detection rate and delay per event, stratified by band and fault type."""
+def _event_delays(
+    times: pl.Series, flagged: pl.Series, labels: pl.DataFrame
+) -> tuple[list[float | None], list[str], list[str]]:
+    """One station's per-event delays, with the strata each event belongs to."""
     _require_same_length(times, flagged, ("times", "flagged"))
     calls = _as_bool(flagged, "flagged")
 
@@ -315,6 +319,12 @@ def event_metrics(times: pl.Series, flagged: pl.Series, labels: pl.DataFrame) ->
         delays.append(_detection_delay(times, calls, row["t_start"], row["t_end"]))
         bands.append(row["severity_band"])
         fault_types.append(row["fault_type"])
+    return delays, bands, fault_types
+
+
+def event_metrics(times: pl.Series, flagged: pl.Series, labels: pl.DataFrame) -> EventMetrics:
+    """Detection rate and delay per event, stratified by band and fault type."""
+    delays, bands, fault_types = _event_delays(times, flagged, labels)
 
     overall = _summarise(delays)
     return EventMetrics(
@@ -420,4 +430,85 @@ def extreme_preservation(
         preserved=preserved,
         preservation_rate=_ratio(preserved, len(windows)),
         observation_flag_rate=_ratio(int((union & calls).sum()), int(union.sum())),
+    )
+
+
+def pool_event_metrics(
+    parts: Sequence[tuple[pl.Series, pl.Series, pl.DataFrame]],
+) -> EventMetrics:
+    """Event metrics over many stations, pooled from the events themselves.
+
+    Nine stations cannot be scored by concatenating their frames: they share a
+    time range, so a label window from one station would match rows in another
+    and report detections that never happened.
+
+    Nor can a pooled median delay be recovered from per-station medians. The
+    median of medians is a different statistic, and it weighs a station with one
+    event as heavily as a station with forty. So every event's delay is
+    collected first and summarised once, which is the same arithmetic
+    `event_metrics` performs for a single station.
+
+    Args:
+        parts: One `(times, flagged, labels)` triple per station.
+    """
+    delays: list[float | None] = []
+    bands: list[str] = []
+    fault_types: list[str] = []
+    for times, flagged, labels in parts:
+        part_delays, part_bands, part_types = _event_delays(times, flagged, labels)
+        delays.extend(part_delays)
+        bands.extend(part_bands)
+        fault_types.extend(part_types)
+
+    overall = _summarise(delays)
+    return EventMetrics(
+        events=overall.events,
+        detected=overall.detected,
+        detection_rate=overall.detection_rate,
+        median_detection_delay_samples=overall.median_detection_delay_samples,
+        by_severity_band=_stratify(delays, bands),
+        by_fault_type=_stratify(delays, fault_types),
+    )
+
+
+def pool_extreme_preservation(
+    parts: Sequence[tuple[pl.Series, pl.Series, Sequence[tuple[dt.datetime, dt.datetime]]]],
+) -> ExtremePreservation:
+    """EEPR over many stations, pooled from the windows themselves.
+
+    The strict rate pools by counting: an event preserved at one station and an
+    event lost at another are two events, one preserved.
+
+    The graded companion pools by **row**, not by averaging station rates. A
+    station with eight window-rows and a station with four are not equal
+    evidence, and a mean of their rates would silently say they were.
+    """
+    events = 0
+    preserved = 0
+    flagged_rows = 0
+    window_rows = 0
+
+    for times, flagged, windows in parts:
+        _require_same_length(times, flagged, ("times", "flagged"))
+        calls = _as_bool(flagged, "flagged")
+        union = pl.Series("in_window", [False] * times.len(), dtype=pl.Boolean)
+        for start, end in windows:
+            inside = _half_open_window(times, start, end)
+            if not bool(inside.any()):
+                raise ValueError(
+                    f"extreme window {start.isoformat()}..{end.isoformat()} covers no "
+                    "observation; an empty window would count as preserved and inflate EEPR"
+                )
+            if not bool((inside & calls).any()):
+                preserved += 1
+            union = union | inside
+            events += 1
+        flagged_rows += int((union & calls).sum())
+        window_rows += int(union.sum())
+
+    return ExtremePreservation(
+        events=events,
+        preserved=preserved,
+        preservation_rate=_ratio(preserved, events),
+        observation_flag_rate=_ratio(flagged_rows, window_rows),
     )

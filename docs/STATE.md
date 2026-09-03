@@ -404,13 +404,34 @@ and the evaluation harness come before any model.** "You cannot tell if a model 
       variables at all nine stations; plain persistence and seasonal-naive both measured *looser*,
       which is the flattering direction, and were rejected on that evidence. `test/` was re-sealed
       once, before any benchmark existed, and the new seal records the digest it superseded.
-- [ ] **The baseline ladder** (§14.3): fixed threshold, z-score, IQR fence, rolling MAD, Isolation
-      Forest. Five detectors, all scored through `app/eval/metrics.py`. **This is the next task**,
-      and it is now unblocked: the suites it will be measured against are frozen and will not move
-      again before the temporal model is measured against the identical faults.
-- [ ] **`make bench-baselines`** — the phase gate, writing `benchmarks/results/<timestamp>.json`
-      with the git SHA, seed, config hash, dataset manifest hash, scenario suite hash and hardware
-      string §14.6 requires.
+- [x] **The baseline ladder** (§14.3) — fixed threshold, z-score, IQR fence, rolling MAD,
+      Isolation Forest, in `app/eval/baselines.py`, all five scored through `app/eval/metrics.py`
+      so no rung is advantaged by how it was measured. Each rung's operating point is chosen on
+      `val` and applied unchanged to `test`, enforced by the runner rather than remembered
+      (**ADR-0018 §1**). Metrics pool across the nine stations by event and by row, never by
+      averaging station rates (**ADR-0018 §3**).
+- [x] **`make bench-baselines`** — the phase gate, **exit 0**. Writes
+      `benchmarks/results/<timestamp>-baselines.json` carrying the git SHA, seed, config hash,
+      dataset manifest hash, sealed suite digest and hardware string §14.6 requires, plus every
+      §14.2 metric stratified by severity band and fault type. The measured values live there and
+      are deliberately not restated in any document.
+
+### P3 progress — what the ladder actually showed
+
+Two structural findings, stated without numbers because §14.6 requires the numbers to come from
+`benchmarks/results/` and `docs/BENCHMARKS.md` is generated from it at P9.
+
+**Every rung orders its event detection rate gross above severe above moderate above mild.** Five
+independent detectors agreeing on that ordering is strong evidence that the suites, the labels and
+the metrics are consistent with one another — it is the closest thing to an end-to-end check the
+pipeline has before the model exists.
+
+**The rungs split into "quiet but half-blind" and "sensitive but destroys the real extremes", and
+none is both.** The plausible-range check never false-alarms and never touches a real extreme, but
+sees only a minority of faults; the rolling-MAD rung sees far more and flags essentially every real
+extreme event as a fault. That gap is exactly what §11's extreme-event guard exists to close, and
+P4 now has it measured rather than asserted. It is also the argument for the whole project, so it
+should be the shape of the results slide.
 
 ### P3 progress — one defect, in a test rather than in code
 
@@ -428,18 +449,23 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Next action
 
-**P3 is four tasks in and two from its gate, and the suites are frozen.** The next task is **the
-baseline ladder** (§14.3) — fixed threshold, z-score, IQR fence, rolling MAD, Isolation Forest —
-every one scored through `app/eval/metrics.py`, which exists precisely so they cannot each be
-measured slightly differently. After the ladder, `make bench-baselines` writes the results JSON
-§14.6 requires and the phase can be tagged.
+**P3's exit gate is green: `make bench-baselines` exits 0 and has written its first results
+JSON.** Every P3 checkbox above is ticked. What remains before `git tag -a phase-3-green` is a
+judgement call the ledger should not make silently: §17.2 lists the LightGBM temporal model inside
+P3 as well, and §2 makes it "the primary temporal model". The ladder was required to come first and
+now has. **Tag P3 at the ladder, or hold the tag until the temporal model lands?** Tagging now
+records a real, gated milestone and keeps phases small; holding matches §17.2's own scope for the
+phase. This wants a human decision — it is the difference between a tag that means "the harness is
+proven" and one that means "the model is proven".
 
-**The `sigma_r` ordering problem is resolved and must not be reopened.** `test/` was re-sealed once
-(ADR-0017), before any benchmark existed, and that was the only safe window. From here the seal is
-final: the ladder and the eventual temporal model are measured against byte-identical faults, which
-is the whole point. If the P3 temporal model later suggests a different `sigma_r`, that is a finding
-to report, **not** a reason to re-seal — re-sealing after a number has been measured is what §9.3
-exists to prevent, and `--reseal` must not be passed again.
+**The `sigma_r` ordering problem is resolved and the window has now closed.** `test/` was
+re-sealed once (ADR-0017), before any benchmark existed, and that was the only safe moment. **A
+benchmark has now been measured against that seal**, so the seal is final in the strongest sense: if
+the P3 temporal model later suggests a different `sigma_r`, that is a finding to report, **not** a
+reason to re-seal. `--reseal` must not be passed again. Re-sealing after a number has been measured
+is precisely what §9.3 exists to prevent, and the results JSON records the digest it was measured
+against, so a later re-seal would be detectable but the old numbers would already be loose in the
+deck.
 
 **Two defects the re-derivation surfaced, both in tests, both recorded in ADR-0017 §4.** The
 shared scenario fixture built pressure and humidity from exactly-24-periodic sinusoids, which the

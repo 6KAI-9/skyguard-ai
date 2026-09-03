@@ -32,6 +32,8 @@ from app.eval.metrics import (
     false_alarm_rate_per_station_day,
     faulted_row_mask,
     pointwise_metrics,
+    pool_event_metrics,
+    pool_extreme_preservation,
 )
 
 UTC = dt.UTC
@@ -446,3 +448,94 @@ class TestExtremePreservation:
 
         with pytest.raises(ValueError, match="no observation"):
             extreme_preservation(_times(10), _flags(".........."), windows)
+
+
+class TestPoolEventMetrics:
+    """Event metrics across many stations, pooled from the events themselves.
+
+    Nine stations cannot be scored by concatenating their frames: they share a
+    time range, so a label window from one station would match rows in another.
+    Nor can a pooled median delay be recovered from nine per-station medians --
+    the median of medians is a different statistic, and a station with one event
+    would weigh as heavily as one with forty.
+    """
+
+    def test_events_and_detections_add_up_across_stations(self) -> None:
+        first = (_times(6), _flags("..X..."), _labels([_label(start_hour=2, end_hour=3)]))
+        second = (_times(6), _flags("......"), _labels([_label(start_hour=1, end_hour=2)]))
+
+        got = pool_event_metrics([first, second])
+
+        assert got.events == 2
+        assert got.detected == 1
+        assert got.detection_rate == pytest.approx(0.5)
+
+    def test_the_median_delay_is_taken_over_every_detected_event(self) -> None:
+        """Delays 0 and 2 pooled give 1.0. Each station alone would report its
+        own delay as the median, and averaging those would give the same answer
+        here only by coincidence -- the third station makes them differ.
+        """
+        first = (_times(8), _flags("X......."), _labels([_label(start_hour=0, end_hour=4)]))
+        second = (_times(8), _flags("..X....."), _labels([_label(start_hour=0, end_hour=4)]))
+        third = (_times(8), _flags("....X..."), _labels([_label(start_hour=0, end_hour=4)]))
+
+        got = pool_event_metrics([first, second, third])
+
+        assert got.detected == 3
+        assert got.median_detection_delay_samples == pytest.approx(2.0)
+
+    def test_stratification_pools_across_stations_too(self) -> None:
+        first = (
+            _times(8),
+            _flags("X......."),
+            _labels([_label(start_hour=0, end_hour=2, band="gross")]),
+        )
+        second = (
+            _times(8),
+            _flags("........"),
+            _labels([_label(start_hour=0, end_hour=2, band="mild")]),
+        )
+
+        got = pool_event_metrics([first, second])
+
+        assert got.by_severity_band["gross"].detection_rate == pytest.approx(1.0)
+        assert got.by_severity_band["mild"].detection_rate == pytest.approx(0.0)
+
+    def test_no_stations_is_undefined_rather_than_zero(self) -> None:
+        got = pool_event_metrics([])
+
+        assert got.events == 0
+        assert got.detection_rate is None
+
+
+class TestPoolExtremePreservation:
+    def test_preserved_and_events_add_up_across_stations(self) -> None:
+        window = (START, START + dt.timedelta(hours=4))
+        clean = (_times(8), _flags("....X..."), [window])
+        grazed = (_times(8), _flags("X......."), [window])
+
+        got = pool_extreme_preservation([clean, grazed])
+
+        assert got.events == 2
+        assert got.preserved == 1
+        assert got.preservation_rate == pytest.approx(0.5)
+
+    def test_the_flag_rate_is_row_weighted_not_a_mean_of_station_rates(self) -> None:
+        """Eight window rows in the first station and four in the second, with
+        one flag each. Row-weighted that is 2/12; a mean of the two station
+        rates would be (1/8 + 1/4)/2 = 3/16, which is a different number and a
+        wrong one.
+        """
+        long_station = (_times(10), _flags("X........."), [(START, START + dt.timedelta(hours=8))])
+        short_station = (_times(10), _flags("X........."), [(START, START + dt.timedelta(hours=4))])
+
+        got = pool_extreme_preservation([long_station, short_station])
+
+        assert got.observation_flag_rate == pytest.approx(2 / 12)
+
+    def test_no_stations_is_undefined_rather_than_zero(self) -> None:
+        got = pool_extreme_preservation([])
+
+        assert got.events == 0
+        assert got.preservation_rate is None
+        assert got.observation_flag_rate is None

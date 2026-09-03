@@ -1204,3 +1204,74 @@ Gates at the time of writing: `make ci-python` — exit 0 (ruff, format, mypy ov
 tests, provenance clean, contract-verify green); `make faultlab-verify` — exit 0 on all six §9.4
 assertions against the regenerated, re-sealed artefacts. `make ci` remains unreachable while WSL is
 absent, unchanged and still the deferred P0 blocker.
+
+---
+
+## ADR-0018 — The baseline ladder: where the threshold is chosen, and why the always-alarm point is refused
+
+**Date:** 2026-09-03 (P3, ROADMAP §14.3)
+
+**Context.** §14.3 makes the ladder mandatory and says why: prove the hybrid adds value before
+claiming novelty. That argument only works if the baselines are implemented *well*. A strawman
+ladder produces a results slide where the hybrid wins by a mile, which is the slide a judge who
+knows the field will distrust — and the one that cannot survive "what did you compare against?".
+
+Three decisions §14.3 does not make, each of which changes the table.
+
+### 1. The operating point is chosen on `val` and applied to `test`
+
+§9.3 seals `test/` so a threshold cannot be tuned against it. That rule is now executed by
+`scripts/bench_baselines.py` rather than remembered: each rung is scored on `val`, its threshold is
+the F1-maximising cut *there*, and that number is then applied unchanged to `test`. A rule enforced
+by code survives a deadline; a rule written in a document does not.
+
+### 2. The always-alarm detector is not an operating point
+
+Found by running the ladder rather than by reasoning about it. The IQR-fence rung's F1-maximising
+threshold came out at the bottom of its score range — a cut that flags *every* observation. At
+§9.2's base rate of a few per cent, that is often genuinely F1-optimal: recall goes to one while
+precision only falls to the base rate. The resulting detector alarms on every clean observation,
+which is disqualifying under the metric §14.2 calls the single most operationally important number,
+and it says nothing whatever about the IQR fence.
+
+**Decision:** `select_threshold` excludes any cut equal to the minimum score, and returns infinity —
+never fires — when nothing else is available. Stated positively: a detector that alarms on
+everything has not been given an operating point, it has been given up on. Both the degenerate case
+and the no-discrimination case are tested.
+
+This is worth recording because it cuts the other way to the usual worry. The rule *lowers* the
+baselines' recall, and a ladder tuned to flatter the hybrid would have left it in.
+
+### 3. Pooling across nine stations is done by event and by row, never by averaging station rates
+
+Nine stations cannot be scored by concatenating their frames: they share a time range, so a label
+window from one station would match rows in another and report detections that never happened. Nor
+can a pooled median detection delay be recovered from nine per-station medians — the median of
+medians is a different statistic, and it weighs a station with one event as heavily as one with
+forty.
+
+**Decision:** `pool_event_metrics` collects every event's delay first and summarises once;
+`pool_extreme_preservation` counts events for the strict EEPR and weights the graded companion by
+*row*, so a station with eight window-rows and one with four are not treated as equal evidence.
+Point-wise metrics, PR-AUC and the false-alarm rate pool by concatenation, which is exact for them.
+
+**Consequences.** `make bench-baselines` is implemented and exits 0, writing
+`benchmarks/results/<timestamp>-baselines.json` with the git SHA, seed, config hash, dataset
+manifest hash, sealed suite digest, hardware string and every §14.2 metric, stratified by severity
+band and fault type as §14.3 requires. **No number from that run is transcribed here or into any
+other document**: §14.6 requires them to originate in the generated file, and `docs/BENCHMARKS.md`
+is generated from it at P9.
+
+Two properties of the run are worth flagging as structural rather than numeric, because they are
+what the next phase is built on. Every rung's event detection rate is ordered gross above severe
+above moderate above mild — five independent detectors agreeing on that ordering is strong evidence
+that the suites and the metrics are consistent with each other. And the rungs separate cleanly into
+"quiet but half-blind" and "sensitive but destroys the real extremes", with none doing both: that
+gap is precisely what §11's extreme-event guard exists to close, and the ladder now measures it
+rather than asserting it.
+
+One consequence for the baselines' fairness is recorded rather than hidden: a partly-null
+observation is scored on the channels that remain, so a MISSING fault is close to invisible to every
+purely numeric rung — the numbers still present are all fine. That is a real limitation of the
+baselines and a real advantage of a pipeline with Layer 0 in front of it, and it must be described
+that way rather than presented as detection skill.
