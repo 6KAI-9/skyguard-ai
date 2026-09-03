@@ -4,6 +4,11 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
+**P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **in progress and not
+tagged**. The Polars feature library and its leakage property test are in, and so is the evaluation
+harness's metric module. What remains before the phase gate `make bench-baselines` can exist is the
+baseline ladder itself and the `sigma_r` re-derivation P2 handed forward. Checkboxes below.
+
 **P2 · FaultLab** (ROADMAP.md §9, §17.2 Days 3–5) is **done and tagged `phase-2-green`**. Nine
 injectors, the §9.2 realism rules, the three §9.3 suites, label emission, and the six-part §9.4
 gate. `make faultlab-verify` exits 0, and was verified to *fail* on a modified seal, an
@@ -58,8 +63,9 @@ Day 18 (≈2026-09-17).
 
 ## Latest gate evidence — partial, and stated as such
 
-As of the FaultLab work (ADR-0015): **`make ci-python` — exit 0**: ruff, `ruff format --check`
-(89 files), `mypy` (no issues), `pytest -q` (**465 passed**), provenance (10 files clean),
+As of the evaluation-metrics work (ADR-0016): **`make ci-python` — exit 0**: ruff,
+`ruff format --check` (103 files), `mypy` (no issues), `pytest -q` (**579 passed**),
+provenance (10 files clean),
 `contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make faultlab` — exit 0**
 (3 suites × 9 stations, 92 labelled faults each); **`make faultlab-verify` — exit 0** on all six
 §9.4 assertions. `backend/app/faultlab/` sits comfortably above the "elsewhere" coverage floor;
@@ -367,25 +373,74 @@ completeness a gate for. Both directions are now regression-tested.
    use scaling factor 10. Per `CLAUDE.md`, ROADMAP.md wins over this file but the *official source
    documentation* wins over an inaccurate roadmap gloss, and the divergence is recorded in ADR-0014.
 
+## Task checkboxes — §10.3, §14 / P3 Features + Baselines
+
+Gate for the phase: `make bench-baselines` producing a populated results JSON (§14.6). **Not
+tagged.** §17.2 fixes the ordering inside the phase and it is not negotiable: **the baseline ladder
+and the evaluation harness come before any model.** "You cannot tell if a model helps without it."
+
+- [x] **Feature library** (`engine/features/`), §10.3's six families split across five modules by
+      responsibility rather than kept as one file: `derive` (physics as Polars expressions),
+      `temporal` (lags, first differences, the WMO pressure tendency), `rolling` (six statistics
+      over four windows), `cyclic` (daily and annual), `context` (climatology z-score, run-length
+      state, cross-variable sign product). `build_features` composes them in the only order that
+      works, and each module raises rather than silently skipping a column whose input is absent,
+      so a wrong order fails instead of producing a quietly smaller matrix.
+- [x] **PROP-02, the leakage property test** (`property/test_no_leakage.py`). §16.2's "every
+      feature at time `t` computable from data `<= t`", asserted end-to-end over the whole library
+      rather than argued per module. It came *with* the library, as the previous ledger entry
+      required, not after it.
+- [x] **Evaluation metrics** (`app/eval/metrics.py`). §14.2's point-wise trio and PR-AUC, event
+      level detection rate and median delay, false alarms per clean station-day, and EEPR with the
+      graded companion the strict rate collapses — stratified by severity band and fault type as
+      §14.3 requires. Six conventions §14.2 leaves open are settled in **ADR-0016** and asserted by
+      tests whose expected values are hand-computed, not observed. The module holds no detector and
+      no model, so every row of §14.3's table is scored by identical code.
+- [ ] **Re-derive `sigma_r` from real model residuals and regenerate the suites** (ADR-0015 §1).
+      See the next action below — this has to happen before any number is measured.
+- [ ] **The baseline ladder** (§14.3): fixed threshold, z-score, IQR fence, rolling MAD, Isolation
+      Forest. Five detectors, all scored through `app/eval/metrics.py`.
+- [ ] **`make bench-baselines`** — the phase gate, writing `benchmarks/results/<timestamp>.json`
+      with the git SHA, seed, config hash, dataset manifest hash, scenario suite hash and hardware
+      string §14.6 requires.
+
+### P3 progress — one defect, in a test rather than in code
+
+**An acceptance test asserted a behaviour it was structurally incapable of observing.** The
+average-precision test for "a row with no score is excluded rather than ranked last" placed its
+unscored row on a *clean* row. Hand-computing it showed the asserted value was wrong, and — worse —
+that the fixture could not have distinguished the two policies at all, because a clean row ranked
+last sits below every positive and so never touches the precision at any positive rank. Moving the
+null onto a *faulted* row makes the two policies disagree, which is the only condition under which
+the assertion means anything. Reasoned through in ADR-0016 §3.
+
+The test was written by the previous session, left uncommitted, and never run. That is the second
+time an unrun handover test has carried a false claim (compare P1 defect 7), and both were caught
+the same way: by hand-computing the expected value instead of accepting it.
+
 ## Next action
 
-**P2 is done and tagged `phase-2-green`.** The next task is **P3 · Features + Baselines**
-(ROADMAP §10.3, §13, §14; §17.2 Days 4–7), whose exit gate is `make bench-baselines` producing a
-populated results JSON. §17.2 is emphatic about the ordering inside P3: **the baseline ladder and
-the evaluation harness come before any model.** "You cannot tell if a model helps without it."
+**P2 is done and tagged `phase-2-green`; P3 is three tasks in and three from its gate.** The next
+task is **the baseline ladder** (§14.3) — fixed threshold, z-score, IQR fence, rolling MAD,
+Isolation Forest — every one scored through `app/eval/metrics.py`, which now exists precisely so
+they cannot each be measured slightly differently. After the ladder, `make bench-baselines` writes
+the results JSON §14.6 requires and the phase can be tagged.
 
-Two things P3 inherits and must act on rather than assume:
+**One decision has to be made before the ladder runs rather than after it: the `sigma_r`
+re-derivation** (ADR-0015 §1). The P2 estimator over-estimates `sigma_r` on strongly diurnal
+variables, possibly by a factor of two for temperature. Over-estimating makes injected faults
+*larger* and therefore easier, which flatters every metric — exactly as §9.2 says an inflated base
+rate does. Re-deriving from real model residuals means regenerating the suites, and regenerating
+`test/` means re-sealing it, which the build refuses by design, so it has to be done deliberately
+and recorded.
 
-1. **Re-derive `sigma_r` from real model residuals and regenerate the suites** (ADR-0015 §1). This
-   is not optional tidying. The P2 estimator over-estimates `sigma_r` on strongly diurnal
-   variables, possibly by a factor of two for temperature, and over-estimating makes injected
-   faults *larger* and therefore easier — it flatters every metric, exactly as §9.2 says an
-   inflated base rate does. Regenerating `test/` means re-sealing it, which the build refuses by
-   design; do it deliberately, before any number is measured against the current seal, and record
-   it. After the first benchmark run, it is too late.
-2. **The leakage test comes with the feature library, not after it** (§16.2's "every feature at
-   time `t` computable from data `<= t`"). It is listed in `docs/TEST_PLAN.md` as
-   `property/test_no_leakage.py` and does not exist yet.
+The ordering problem is that "real model residuals" implies a temporal model, which is P3's *last*
+task, and the ladder is its next one. Two ways out, and this wants a decision rather than a default:
+run the ladder on the current suites and accept that its numbers move when the suites are
+regenerated, or derive residuals from a cheap stand-in that exists today — seasonal-naive, or
+one-step persistence — and re-seal once, before any benchmark. The second keeps §14.6's provenance
+chain intact; the first spends it. **Whichever is chosen, it must happen before the first
+`benchmarks/results/*.json` is written. After that it is too late.**
 
 **The ISD validation set is ready and its limits are known** (ADR-0014 §7). Seven of nine stations
 usable, and every NOAA flag in this network is "suspect" rather than "erroneous" — §14.4 measures
@@ -397,10 +452,13 @@ between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` m
 standing note this is a deliberate deferral to the P9 boundary and should not be re-raised as
 urgent before then.
 
-**GateGuard.** Still off from Day 0/1 scaffolding, and P2 has now built engine-adjacent code
-without it. P3–P5 (features, channels, fusion, extreme guard) are the core it was meant to guard.
-Turning it back on is the human's action: set `{"env": {"ECC_GATEGUARD": "on"}}` in
-`C:\SIH\.claude\settings.local.json` and restart.
+**GateGuard is on again, and this ledger previously said otherwise.** Both fact-forcing gates fired
+during the evaluation-metrics work — `pre:bash:gateguard-fact-force` on the session's first Bash
+command, `pre:edit-write:gateguard-fact-force` on each new file and on this document — so the
+earlier "still off from Day 0/1 scaffolding" is stale, and is corrected here rather than left to
+mislead the next session. This is the right side of the boundary for it to be on: P3–P5 (features,
+channels, fusion, extreme guard) are the core it was meant to guard, and the feature library and
+the evaluation harness were built with it active.
 
 Two notes for whoever picks up the API next:
 
@@ -454,6 +512,13 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
    gate: moving it out of the document (or into a `<!-- threshold: -->`-style ignored line) would
    let `make data-profile` be checked the way `make contract-verify` is. Small, and worth doing
    before P5 starts putting measured numbers in front of judges.
+
+9. **`backend/app/eval/` is not type-checked by `make ci`** (ADR-0016). `[tool.mypy] files` names
+   `backend/app/engine` only, on §7's "strict typing on the ML core, pragmatic elsewhere". The eval
+   package is not the ML core, but it is where every number in the deck comes from, and it passes
+   `mypy --strict` today at no cost. Adding it widens the gate's surface, so it is a deliberate
+   change rather than a silent one — do it when the baseline ladder lands, so the ladder is covered
+   from its first commit rather than retrofitted.
 
 7. **The five-station floor in the network-consistency panel is a judgement, not a measurement**
    (ADR-0010). It is exposed as the `minimum_stations` query parameter rather than buried, so P8 can

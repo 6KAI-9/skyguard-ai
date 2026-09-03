@@ -967,3 +967,131 @@ check because its numbers are meant to be quoted external facts and configured c
 measured result transcribed into an append-only document is exactly what that exemption is not for.
 `test/` is sealed. P4's evaluation harness inherits ground truth whose known
 weaknesses are written down here rather than discovered at benchmark time.
+
+---
+
+## ADR-0016 — The evaluation metrics: six conventions §14.2 leaves open, and a defect in the test that named them
+
+**Date:** 2026-09-03 (P3, ROADMAP §14.2)
+
+**Context.** §14.2 is a table of nine metric families with a one-line definition each. The
+definitions are right, and they are not implementations. Six questions decide what each number
+actually *means*, and §14.2 answers none of them — not by omission, but because they only appear
+once you write the arithmetic down. Every one of them can move a cell of §14.3's table without
+moving anything a reader would notice, so each is settled here rather than in a call site.
+
+The stake is specific. §14.3 has fourteen rows scored on one sealed test set, and its whole purpose
+is that the rows are comparable. A metric reimplemented per model is not a comparison; a metric
+implemented once but under-specified is a comparison whose meaning nobody can state.
+
+### 1. An undefined metric is `None`, never `0.0`
+
+Precision with nothing flagged, recall with nothing to find, EEPR on a station with no extreme
+event: each has an empty denominator. Returning `0.0` is the common shortcut and it is wrong in the
+direction that matters — on a slide, `0.00` reads as "measured, and terrible", which is a much
+stronger claim than "not measurable".
+
+**Decision:** every rate is `float | None`, and `None` propagates. F1 is `None` when either half is
+`None`. F1 is `0.0` only when both halves are defined and both are zero — a detector that flagged
+and flagged nothing right has been measured, and its zero is real.
+
+This is why the counts (`true_positives`, `false_positives`, `false_negatives`, `events`,
+`detected`) are returned beside the rates rather than instead of them. A rate from four events and a
+rate from four thousand read identically otherwise.
+
+### 2. Two window conventions in one module, deliberately
+
+Fault windows are inclusive of `t_end`; extreme-event windows are half-open. The asymmetry looks
+like a bug and is not: the two come from different producers.
+
+FaultLab labels record the rows an injection actually touched (ADR-0015 §8), so `t_end` is the last
+faulted row. `HOLDOUT.json` windows are written on day boundaries — `2021-04-15T00:00:00+00:00` to
+`2021-04-18T00:00:00+00:00` — so an inclusive end would pull in the first observation of the
+following day and make consecutive windows overlap by one row.
+
+**Decision:** `_closed_window` and `_half_open_window` are separate named helpers, each used by
+exactly the metrics whose producer it matches, and both conventions are asserted by their own test.
+One shared helper with a flag would be smaller, and would put the choice at the call site, which is
+where it would eventually be got wrong.
+
+### 3. A row with no score is excluded from the ranking, not ranked last
+
+Average precision needs an ordering, and the feature library legitimately produces nulls: a rolling
+statistic inside its warm-up window is null by design (`rolling.py`), so early rows have no score.
+
+**Decision:** null-scored rows leave the ranking entirely, and the positives among the *scored* rows
+are the denominator. A detector never shown a row should be neither rewarded nor penalised for it.
+Ties break by original row order, so the number is reproducible.
+
+**The defect this uncovered, and it was in the test rather than the code.** The test asserting this
+policy placed its unscored row on a *clean* row, and hand-computing it showed two separate problems.
+The asserted value was wrong — excluding a clean row from that fixture gives 1.0, not the
+`(1 + 2/3) / 2` asserted. Worse, the fixture could not have distinguished the two policies at all: a
+clean row ranked last sits below every positive and therefore never touches the precision at any
+positive rank, so "excluded" and "ranked last" agree on it. The test named a behaviour it was
+structurally incapable of observing.
+
+Moving the null onto a *faulted* row fixes both. Excluding it gives `(1 + 2/3) / 2`; ranking it last
+puts a third positive at rank 4 and gives `(1 + 2/3 + 3/4) / 3`. The two policies now disagree, which
+is the only condition under which the assertion means anything. The test was written but never run
+in the session that produced it, which is exactly the gap §1's "watch it fail" step exists to close.
+
+### 4. The median detection delay is taken over detected events only
+
+An undetected event has no delay. The alternatives are to score it as some large sentinel or to
+exclude it.
+
+**Decision:** exclude it, and report `detected` beside the median. A sentinel blends "slow" and
+"missed" into a single number that means neither, and the misses are already fully reported by the
+detection rate. The pairing is what keeps this honest: a detector that finds one event quickly
+cannot look better than one that finds forty slightly slower, because the counts sit next to the
+median.
+
+Delay is counted in **samples**, not wall-clock time, as §14.2 defines it. A gap in the record would
+otherwise be reported as delay the detector never had the opportunity to spend.
+
+### 5. A window covering no observation is an error, not an empty result
+
+A label or holdout window matching no row means the windows and the observations do not correspond.
+Both directions of that mistake are silent, and they point opposite ways:
+
+* an unmatched **fault** window can never be detected, so it depresses the detection rate of a
+  detector that was never given the rows;
+* an unmatched **extreme** window contains no flag, so it counts as preserved and *inflates* EEPR —
+  the one metric §14.2 calls a signature nobody else reports, moved in the flattering direction, by
+  a window that describes nothing.
+
+**Decision:** both raise `ValueError` naming the window. This is the reasoning `labels.py` already
+applies to label completeness: the error is invisible in the metric it corrupts, so it has to be
+caught where it is still visible as an error.
+
+Null flag values are rejected on the same grounds. A null flag is neither a detection nor a
+rejection, and coercing it to `False` would silently credit a detector with a correct rejection on
+every row it was unable to score.
+
+### 6. The false-alarm denominator is clean station-days, and the sampling interval is a parameter
+
+§14.2 defines FAR as "flags on the clean holdout ÷ station-days" and calls it the single most
+operationally important number.
+
+**Decision:** the denominator counts **clean** rows only. Charging false alarms against days that
+were mostly faulted would let a noisy detector look quieter merely by being evaluated on a heavily
+injected suite — the same class of error as an inflated base rate (§9.2).
+
+The rows-per-day conversion is a keyword argument defaulting to the module constant, not a literal
+`24` inside the function. Twenty-four rows is one station-day at the hourly sampling the vendored
+network uses (§6.2) and four hours at the ten-minute sampling a real AWS may deliver, and a rate
+that assumed the wrong one would be out by a factor of six in whichever direction flattered it.
+Non-positive values raise rather than divide by zero.
+
+**Consequences.** `backend/app/eval/metrics.py` is the single scorer for every row of §14.3, and it
+holds no detector and no model — deliberately, so the baseline ladder and the full hybrid cannot
+diverge in how they are measured. Its unit tests hand-compute every expected value from a fixture
+small enough to check by eye, including both guard clauses, each of which was verified to fail the
+suite when disabled.
+
+The package sits at `backend/app/eval/`, outside `backend/app/engine/`, because it evaluates the
+engine rather than being part of it. One consequence needs acting on: `[tool.mypy] files` covers
+`backend/app/engine` only, so this package is not type-checked by `make ci` even though it passes
+`mypy --strict` today. Extending that list changes the gate's surface, so it is carried as a
+follow-up in `docs/STATE.md` rather than made silently here.
