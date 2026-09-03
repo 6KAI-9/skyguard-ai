@@ -24,8 +24,10 @@ import functools
 import polars as pl
 import pytest
 
+from app.faultlab.residual_scale import seasonal_persistence_scale
 from app.faultlab.scenarios import (
     BASE_RATE_RANGE,
+    SUITES,
     HoldoutWindow,
     SuiteSpec,
     build_suite,
@@ -41,19 +43,43 @@ START = dt.datetime(2023, 1, 1, tzinfo=dt.UTC)
 def _station_frame(station_id: str = "AWS-001", hours: int = 24 * 365 * 4) -> pl.DataFrame:
     """A long, gently varying series — long enough that a 0.5-5 per cent base
     rate is expressible at all, and varying enough that `sigma_r` is non-zero.
+
+    **Every variable carries a seeded aperiodic component, and that is load
+    bearing rather than decoration.** `sigma_r` now comes from seasonally
+    adjusted persistence (ADR-0017), which annihilates a linear trend and *any*
+    24-periodic shape exactly. An earlier version of this fixture built
+    pressure from a pure 12-hour sinusoid and humidity from a pure 24-hour one,
+    both of which are 24-periodic, so both estimated `sigma_r` at about 1e-13:
+    every pressure and humidity fault built from it changed the data by
+    nothing at all while still being labelled as faulted. Nothing failed,
+    because these tests assert labels and base rates rather than magnitudes.
+
+    Real instruments do not produce pure sinusoids. The noise is seeded, so the
+    fixture stays deterministic (PROP-05).
     """
     import math
+    import random
 
+    rng = random.Random(20260903)
     return pl.DataFrame(
         {
             "station_id": [station_id] * hours,
             "time": [START + dt.timedelta(hours=h) for h in range(hours)],
             "temperature": [
-                25.0 + 6.0 * math.sin(2 * math.pi * h / 24.0) + 0.4 * math.sin(h * 1.7)
+                25.0
+                + 6.0 * math.sin(2 * math.pi * h / 24.0)
+                + 0.4 * math.sin(h * 1.7)
+                + rng.gauss(0.0, 0.3)
                 for h in range(hours)
             ],
-            "pressure": [1010.0 + 2.0 * math.sin(2 * math.pi * h / 12.0) for h in range(hours)],
-            "humidity": [60.0 + 8.0 * math.sin(2 * math.pi * h / 24.0 + 3.1) for h in range(hours)],
+            "pressure": [
+                1010.0 + 2.0 * math.sin(2 * math.pi * h / 12.0) + rng.gauss(0.0, 0.3)
+                for h in range(hours)
+            ],
+            "humidity": [
+                60.0 + 8.0 * math.sin(2 * math.pi * h / 24.0 + 3.1) + rng.gauss(0.0, 1.5)
+                for h in range(hours)
+            ],
         }
     )
 
@@ -319,3 +345,76 @@ class TestSelectExtremeHoldout:
         frame = _station_frame()
         for window in select_extreme_holdout(frame, station_id="AWS-001"):
             assert window.reason
+
+
+class TestSuiteReportsItsSigma:
+    """The `sigma_r` a suite was built with is part of the suite's provenance.
+
+    §14.6 requires every number in a document to originate in a generated file.
+    `sigma_r` is not a metric, but it is the parameter every injected magnitude
+    is `k * sigma_r` of, so a suite whose sigma is recorded only in an ADR's
+    prose cannot be audited against the artefact it produced. ADR-0017 changed
+    the estimator; this is what stops the next change being invisible.
+    """
+
+    def test_the_result_carries_the_sigma_r_each_variable_was_scaled_by(self) -> None:
+        frame = _station_frame()
+
+        result = build_suite(
+            frame,
+            suite=SUITES["dev"],
+            scenarios=load_scenarios(),
+            holdout=(),
+        )
+
+        assert set(result.sigma_r) == {"temperature", "pressure", "humidity"}
+        assert all(value > 0.0 for value in result.sigma_r.values())
+
+    def test_the_reported_sigma_is_the_one_the_estimator_gives(self) -> None:
+        """Reported, not recomputed differently. If these could drift apart the
+        manifest would describe a suite that was never built.
+        """
+        frame = _station_frame()
+
+        result = build_suite(
+            frame,
+            suite=SUITES["dev"],
+            scenarios=load_scenarios(),
+            holdout=(),
+        )
+
+        assert result.sigma_r["temperature"] == pytest.approx(
+            seasonal_persistence_scale(frame["temperature"].to_list(), allow_degenerate=False)
+        )
+
+    def test_the_faults_a_suite_injects_actually_change_the_data(self) -> None:
+        """The assertion whose absence let a degenerate `sigma_r` hide.
+
+        Every magnitude is `k * sigma_r`, so a `sigma_r` of roughly zero yields
+        a suite of faults that are fully labelled, pass every base-rate and
+        coverage check, and change no value by anything a detector could see.
+        The suite would then score perfect recall against a detector that does
+        nothing. Assert on the data, not only on the labels.
+        """
+        frame = _station_frame()
+
+        result = build_suite(
+            frame,
+            suite=SUITES["dev"],
+            scenarios=load_scenarios(),
+            holdout=(),
+        )
+
+        for variable in ("temperature", "pressure", "humidity"):
+            before = frame[variable].to_list()
+            after = result.frame[variable].to_list()
+            changed = [
+                abs(a - b)
+                for a, b in zip(before, after, strict=True)
+                if a is not None and b is not None and a != b
+            ]
+            assert changed, f"no {variable} value was changed by any injection"
+            assert max(changed) > 1e-6, (
+                f"{variable} injections moved values by at most {max(changed):.2e}, "
+                "which no detector could see"
+            )

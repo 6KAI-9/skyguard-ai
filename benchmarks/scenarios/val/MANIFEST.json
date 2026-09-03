@@ -5,116 +5,161 @@
     2000,
     2099
   ],
-  "built_at": "2026-09-02T21:38:09.995270+00:00",
+  "built_at": "2026-09-03T15:29:37.072715+00:00",
   "max_base_rate": 0.05,
   "stations": [
     {
       "station_id": "AWS-001",
       "observations": "AWS-001.parquet",
-      "observations_sha256": "5a64a76df69b7edf139dfcfa64b0cd25e49985a3606ed1f95ff8f4e6013e3c36",
+      "observations_sha256": "b8a8079ae4c06b63a70e0a2f649c4979ec419b59ff0284f23171cd220dd1764f",
       "labels": "AWS-001.labels.parquet",
-      "labels_sha256": "105ec3f28fe1161551b47ad6541fe9b9c2f4fccb50aef4c8a424f3d41fddce4b",
+      "labels_sha256": "673e58afe72eb9a88516c9703ed615e43ad725e90fdbcae40723ef18589ee852",
       "rows": 35064,
       "faulted_rows": 1394,
       "base_rate": 0.03975587497148072,
       "labels_emitted": 92,
-      "holdout_windows": 22
+      "holdout_windows": 22,
+      "sigma_r": {
+        "temperature": 0.5930408874022387,
+        "pressure": 0.29652044370118785,
+        "humidity": 2.965204437011204
+      }
     },
     {
       "station_id": "AWS-002",
       "observations": "AWS-002.parquet",
-      "observations_sha256": "172854c124c64d2a94333aa2945219948c030d0fbc545bc7decc223cedcd6295",
+      "observations_sha256": "dd306d639dd95b1e483d882b09a56c0999c520d878533e3c4399ef3605c23db5",
       "labels": "AWS-002.labels.parquet",
-      "labels_sha256": "1dcf7d1e5f19c1041d301466ebb43d12c667f17e84fe71a6b41a09d4a1f63e5d",
+      "labels_sha256": "566de51bcdcaef9f0a0ecf6cbd17efd7e185d65bef08f7196339c31f08255d75",
       "rows": 35064,
       "faulted_rows": 1184,
       "base_rate": 0.03376682637462925,
       "labels_emitted": 92,
-      "holdout_windows": 17
+      "holdout_windows": 17,
+      "sigma_r": {
+        "temperature": 0.4447806655516843,
+        "pressure": 0.22239033277589088,
+        "humidity": 2.965204437011204
+      }
     },
     {
       "station_id": "AWS-003",
       "observations": "AWS-003.parquet",
-      "observations_sha256": "3eb14b8d7e014f3ea2e219a98b6d570cfa41337f3c17a511db41c18caa628bf1",
+      "observations_sha256": "f5de2d525faa3951a75e1e80b9c20d3ce3752d68e01b1b53b1cd04e41ea2f3b8",
       "labels": "AWS-003.labels.parquet",
-      "labels_sha256": "0915110730a8951144c8bc6fb1e5ce52deb4f86600e4013e428fa8f8ed1fde28",
+      "labels_sha256": "5a82e6e86720da8a1f87b2c3e67e72ac2d0b1e494b7f205c062bcee6743c5177",
       "rows": 35064,
       "faulted_rows": 1185,
       "base_rate": 0.03379534565366187,
       "labels_emitted": 92,
-      "holdout_windows": 17
+      "holdout_windows": 17,
+      "sigma_r": {
+        "temperature": 0.44478066555168166,
+        "pressure": 0.29652044370110353,
+        "humidity": 2.965204437011204
+      }
     },
     {
       "station_id": "AWS-004",
       "observations": "AWS-004.parquet",
-      "observations_sha256": "b53aca6cc2b39b960b544feecc538979a824be1c204d6c33dcd49c3df4c583bb",
+      "observations_sha256": "9d5171249f4dccb456bdda776c302f771b8bcce23a8cf5d308ef2c758126c2f2",
       "labels": "AWS-004.labels.parquet",
-      "labels_sha256": "1e3866b080f3d7b7a3bd0de693a169eb800fc8c0683972963900b4ac86d793c6",
+      "labels_sha256": "365b888b27c1a54bb073da9f62d5dbe8a73a79f1c78d42c274074b0e301a31aa",
       "rows": 35064,
       "faulted_rows": 1184,
       "base_rate": 0.03376682637462925,
       "labels_emitted": 92,
-      "holdout_windows": 16
+      "holdout_windows": 16,
+      "sigma_r": {
+        "temperature": 0.44478066555168166,
+        "pressure": 0.29652044370118785,
+        "humidity": 2.965204437011204
+      }
     },
     {
       "station_id": "AWS-005",
       "observations": "AWS-005.parquet",
-      "observations_sha256": "ad8237fbb3c6c93f6b6459ee7c3782efdd895a53650a6fa0851db7fd60727779",
+      "observations_sha256": "56c43c7a288229473adbd1d191dcca037e37607fe73502b72c90131ed5712dd0",
       "labels": "AWS-005.labels.parquet",
-      "labels_sha256": "f965b46065ef8d50c978efd328c2b72ad08cef126285d57a5a2eb66217994a54",
+      "labels_sha256": "227202a521efc667c8c37aa02ef9eca752a2cd241f13d381a37601b948f5ed4c",
       "rows": 35064,
       "faulted_rows": 1394,
       "base_rate": 0.03975587497148072,
       "labels_emitted": 92,
-      "holdout_windows": 19
+      "holdout_windows": 19,
+      "sigma_r": {
+        "temperature": 0.44478066555168694,
+        "pressure": 0.07413011092529696,
+        "humidity": 2.223903327758403
+      }
     },
     {
       "station_id": "AWS-006",
       "observations": "AWS-006.parquet",
-      "observations_sha256": "67b0fc0fe9a415e78daefc8086a2239833464995917e70abee41c87a8e4fa049",
+      "observations_sha256": "a647477ee37ae72b3ae1eb92ae5cda81eefda3d4c416dfe53b53b73d563719ec",
       "labels": "AWS-006.labels.parquet",
-      "labels_sha256": "0e5904d648af900f541f8d60433a08cd42fd0514ef3b01b16d8175651c71bbe1",
+      "labels_sha256": "7bd22af4dbc1f9a412df0ecb7d5651c854b0ed72961d9cb8f10e9170581edf37",
       "rows": 35064,
       "faulted_rows": 1370,
       "base_rate": 0.039071412274697695,
       "labels_emitted": 92,
-      "holdout_windows": 17
+      "holdout_windows": 17,
+      "sigma_r": {
+        "temperature": 0.5930408874022439,
+        "pressure": 0.29652044370118785,
+        "humidity": 2.965204437011204
+      }
     },
     {
       "station_id": "AWS-007",
       "observations": "AWS-007.parquet",
-      "observations_sha256": "461040b1d95bad05871d35907f99cfee88fdf86966de296714de52b10ad53090",
+      "observations_sha256": "28c3bfc0d59e495d4ef2470acd2986e118790c1a4d92fbf2131eec3cc3953058",
       "labels": "AWS-007.labels.parquet",
-      "labels_sha256": "12a93dacfd6ade67d59749b552eb27f60f5335bec210a7e41d04a45c09862598",
+      "labels_sha256": "ff73ff50f87b6298560c4110329a9f4fac6c410fc3843eaa7b1c0b7b27ec6d25",
       "rows": 35064,
       "faulted_rows": 1225,
       "base_rate": 0.03493611681496692,
       "labels_emitted": 92,
-      "holdout_windows": 20
+      "holdout_windows": 20,
+      "sigma_r": {
+        "temperature": 0.2223903327758382,
+        "pressure": 0.14826022185050963,
+        "humidity": 1.482602218505602
+      }
     },
     {
       "station_id": "AWS-008",
       "observations": "AWS-008.parquet",
-      "observations_sha256": "56e5ca75955386aac2b033d256bfd034061476bf0de9796f79375d037f6e7a49",
+      "observations_sha256": "5b721b8ae910f33f0c597fc02409f5117608a9002734a423c84af10e0cd11276",
       "labels": "AWS-008.labels.parquet",
-      "labels_sha256": "946c6919ecbb288b78c9185c3d1f356169734e08b7b572f7b6fe96ebf577b7c9",
+      "labels_sha256": "cc986d5c504ec6770951a1b80d63beace198b3180037158249941d5b79dac6a6",
       "rows": 35028,
       "faulted_rows": 1184,
       "base_rate": 0.033801530204407904,
       "labels_emitted": 92,
-      "holdout_windows": 20
+      "holdout_windows": 20,
+      "sigma_r": {
+        "temperature": 0.1482602218505623,
+        "pressure": 0.22239033277563805,
+        "humidity": 0.741301109252801
+      }
     },
     {
       "station_id": "AWS-009",
       "observations": "AWS-009.parquet",
-      "observations_sha256": "d346af78e47f23abc43884b526fad54b5e4e3479f0bac263c4583017c0f665fa",
+      "observations_sha256": "0172a0f6902c770546fb74f1fbfee93cd2cac085391b51b85e459149d846af87",
       "labels": "AWS-009.labels.parquet",
-      "labels_sha256": "73dda6ab91d89d84a3802502dca953fdd1399a0337d43e1565f688a716ef38cb",
+      "labels_sha256": "43494019d74df406b66915949ccefa9ea5dddd1092ec5c0fa86509ec38427fe6",
       "rows": 35064,
       "faulted_rows": 1225,
       "base_rate": 0.03493611681496692,
       "labels_emitted": 92,
-      "holdout_windows": 26
+      "holdout_windows": 26,
+      "sigma_r": {
+        "temperature": 0.5930408874022387,
+        "pressure": 0.29652044370110353,
+        "humidity": 2.965204437011204
+      }
     }
   ]
 }

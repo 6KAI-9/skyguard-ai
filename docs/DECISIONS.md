@@ -1095,3 +1095,112 @@ engine rather than being part of it. One consequence needs acting on: `[tool.myp
 `backend/app/engine` only, so this package is not type-checked by `make ci` even though it passes
 `mypy --strict` today. Extending that list changes the gate's surface, so it is carried as a
 follow-up in `docs/STATE.md` rather than made silently here.
+
+---
+
+## ADR-0017 — `sigma_r` from seasonally-adjusted persistence, and the one deliberate re-seal
+
+**Date:** 2026-09-03 (P3, ROADMAP §9.1, §14.6)
+
+**Context.** ADR-0015 §1 left P3 a required action, not an optional one: re-derive `sigma_r` from
+real model residuals and *regenerate* the suites, because the P2 second-difference estimator
+over-states `sigma_r` on strongly diurnal variables and over-stating makes every injected fault
+larger, easier, and every metric more flattering.
+
+It also left a circular dependency. "Real model residuals" implies the temporal model, which is
+P3's **last** task; the baseline ladder is its **next** one. Re-deriving after the ladder has run
+means re-sealing after numbers have been measured against the old seal, which is exactly what §9.3
+seals `test/` to prevent. So the re-derivation has to happen now, against a stand-in.
+
+### 1. The estimator: a one-step naive forecast that removes the daily cycle
+
+**Decision:** `sigma_r` is the robust scale of the residuals of
+
+    x_hat(t) = x(t-1) + x(t-24) - x(t-25)
+
+read aloud as "carry the last hour forward, plus whatever yesterday did over this same hour". It is
+a genuine one-step-ahead forecast using only data strictly before `t`, so its residuals cannot
+contain the future.
+
+**Why it is the right shape.** For `x(t) = a + b*t + s(t)` with `s` of period `p`, the forecast is
+*exact*: the trend terms collapse because `-1 - p + (p+1) = 0`, and the two `s(t-1)` cancel
+outright. It annihilates a linear trend and any 24-periodic shape whatsoever — not merely a
+sinusoid — which is precisely the class of structure a per-station temporal model with lag and
+cyclic features will predict. What it leaves is much closer to what such a model could not have
+predicted. For iid `e`, the residual `e(t) - e(t-1) - e(t-p) + e(t-p-1)` has variance `4*sigma**2`,
+hence the divisor 2.
+
+### 2. What was rejected, and it was measured rather than argued
+
+The session directive proposed plain one-step persistence, `x_hat(t) = x(t-1)`. That is exactly the
+first difference this project already rejected in ADR-0015 with a quantified argument, and measuring
+it on the nine vendored stations confirmed the rejection rather than softening it. Median ratio of
+each candidate's `sigma_r` to the second-difference estimator it would replace:
+
+| candidate | temperature | pressure | humidity |
+|---|---|---|---|
+| plain persistence `x(t-1)` | 1.73x | 1.15x | 1.24x |
+| seasonal-naive `x(t-24)` | 1.73x | 1.92x | 1.44x |
+| harmonic regression + AR(1) | worse than second differences on all three | | |
+| **seasonally-adjusted persistence** | **0.73x** | **0.54x** | **0.82x** |
+
+Every alternative moves `sigma_r` **up**, which is the flattering direction; only the chosen one
+moves it down. Adopting plain persistence would have regressed the very concern the re-derivation
+exists to fix, while appearing to discharge it — the worst of both.
+
+These ratios are an estimator comparison made once to choose a parameter, not a benchmark metric,
+and they are reproducible from the committed data through `residual_scale` and
+`seasonal_persistence_scale`. The **per-station `sigma_r` values themselves are deliberately not
+restated here**: they are now recorded per station in each suite's generated `MANIFEST.json`, which
+is what §14.6 means by a number originating in a generated file.
+
+### 3. The re-seal, done once and made auditable
+
+`test/` was re-sealed: digest `8d13666adc7c` (2026-09-02) superseded by `09c5ba9e6334`
+(2026-09-03). No benchmark had been run against the old seal, so nothing measured was invalidated —
+which is the only window in which this was ever going to be safe, and is why it was done before the
+ladder rather than after it.
+
+The builder previously refused any re-seal outright and exited 1. Deleting `SEAL.json` by hand
+would have worked and would have left no trace, which is the failure mode worth engineering
+against: a re-seal that happens silently is indistinguishable from one that happened because the
+numbers came out badly. `build_faultlab.py` now takes an explicit `--reseal`, logs a warning when
+given it, and writes `supersedes` and `superseded_at` into the new seal, so the replacement is
+visible in the committed file rather than only in a commit message. Without the flag the refusal is
+unchanged, and the refusal message now names what a deliberate re-seal would take.
+
+A rebuild *without* `--reseal` afterwards reproduced digest `09c5ba9e6334` exactly, which
+re-confirms PROP-05 determinism and confirms the manifest sits outside the seal.
+
+### 4. Two defects the change surfaced, both in tests
+
+**The shared scenario fixture was degenerate under the new estimator, and silently so.** It built
+pressure from a pure 12-hour sinusoid and humidity from a pure 24-hour one. Both are 24-periodic,
+so the new estimator annihilates them exactly and returned `sigma_r` of about `1.7e-13` and
+`2.4e-13`. Every pressure and humidity fault built from that fixture changed the data by nothing at
+all while still being fully labelled as faulted — a suite that would score perfect recall against a
+detector that does nothing. Nothing failed, because the scenario tests assert labels, base rates and
+coverage, never magnitudes. Fixed by giving every variable a seeded aperiodic component, which is
+what real instruments produce.
+
+**Nothing asserted that an injection changes the data.** That absence is what let the above hide, so
+it is now a test: for each variable, a built suite's frame must differ from the clean frame by more
+than a threshold no detector could see. Assert on the data, not only on the labels.
+
+The `allow_degenerate=False` guard did not catch either, and the reason is worth recording: it tests
+for an exact zero, and a float sinusoid leaves residuals at the `1e-16` level rather than at zero.
+Detecting *near*-degeneracy would need a scale threshold relative to the instrument's resolution,
+which the estimator does not know. The bound is stated rather than papered over — degeneracy is
+detected exactly, and a real station record is never a perfect trend-plus-cycle to fifteen
+significant figures.
+
+**Consequences.** `[tool.mypy] files` now covers `backend/app/eval` as well as
+`backend/app/engine`, so the evaluation harness is type-checked by `make ci` rather than only by
+hand. `SuiteResult` carries `sigma_r` and each suite MANIFEST records it per station. The
+second-difference `residual_scale` is retained as the documented predecessor and as the control in
+the test that measures the improvement, not as dead code.
+
+Gates at the time of writing: `make ci-python` — exit 0 (ruff, format, mypy over 15 files, 599
+tests, provenance clean, contract-verify green); `make faultlab-verify` — exit 0 on all six §9.4
+assertions against the regenerated, re-sealed artefacts. `make ci` remains unreachable while WSL is
+absent, unchanged and still the deferred P0 blocker.

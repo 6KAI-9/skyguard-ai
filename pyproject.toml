@@ -88,8 +88,13 @@ ignore = [
 known-first-party = ["app", "main"]
 
 # ---------------------------------------------------------------------------
-# mypy — strict, but only on the ML core. ROADMAP §7: "strict typing on the ML
-# core where correctness matters; pragmatic elsewhere."
+# mypy — strict, on the ML core and on what measures it. ROADMAP §7: "strict
+# typing on the ML core where correctness matters; pragmatic elsewhere."
+#
+# `backend/app/eval` is checked too (ADR-0016). It is not the ML core, but it
+# is where every number in §14.3's table and every claim in the deck comes
+# from, and an unchecked evaluator is a blind spot exactly where a wrong number
+# is least likely to look wrong. Widening the gate's surface is deliberate.
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.12"
@@ -97,7 +102,7 @@ strict = true
 warn_unreachable = true
 warn_unused_configs = true
 show_error_codes = true
-files = ["backend/app/engine"]
+files = ["backend/app/engine", "backend/app/eval"]
 mypy_path = "backend"
 
 [[tool.mypy.overrides]]

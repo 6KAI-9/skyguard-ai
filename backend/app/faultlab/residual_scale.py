@@ -52,10 +52,19 @@ from collections.abc import Sequence
 __all__ = [
     "MAD_TO_SIGMA",
     "MINIMUM_SAMPLES",
+    "SEASONAL_PERIOD_HOURS",
     "mad",
     "residual_scale",
     "robust_sigma",
+    "seasonal_persistence_residuals",
+    "seasonal_persistence_scale",
 ]
+
+#: Samples per seasonal cycle. Twenty-four for the hourly vendored network
+#: (§6.2); a parameter rather than a literal because ten-minute data makes the
+#: daily cycle 144 samples, and a forecaster that assumed 24 would subtract
+#: four hours ago from now and call the difference noise.
+SEASONAL_PERIOD_HOURS = 24
 
 #: `1 / Phi^-1(0.75)`, the constant making MAD a consistent estimator of the
 #: standard deviation for normally distributed data. Published, not tuned. The
@@ -71,6 +80,11 @@ MINIMUM_SAMPLES = 36
 #: `sqrt(Var(d2x) / Var(e))` for iid `e`: differencing twice sums four
 #: independent terms with coefficients `1, -2, 1`, giving `1 + 4 + 1 = 6`.
 _SECOND_DIFFERENCE_INFLATION = 6.0**0.5
+
+#: `sqrt(Var(r) / Var(e))` for the seasonally-adjusted persistence residual
+#: `e(t) - e(t-1) - e(t-p) + e(t-p-1)`: four independent terms with unit
+#: coefficients, giving `1 + 1 + 1 + 1 = 4`.
+_SEASONAL_PERSISTENCE_INFLATION = 2.0
 
 
 def mad(values: Sequence[float]) -> float:
@@ -147,5 +161,93 @@ def residual_scale(
             "sigma_r is degenerate (zero): this series has no variation, so every "
             "magnitude scaled by it would be zero and the injected faults would "
             "change nothing"
+        )
+    return scale
+
+
+def seasonal_persistence_residuals(
+    values: Sequence[float | None],
+    *,
+    period: int = SEASONAL_PERIOD_HOURS,
+) -> list[float]:
+    """Residuals of the one-step naive forecaster
+    `x_hat(t) = x(t-1) + x(t-p) - x(t-p-1)`.
+
+    Read aloud: carry the last hour forward, plus whatever yesterday did over
+    this same hour. It is a genuine one-step-ahead forecast using only data
+    strictly before `t`, so the residuals it leaves cannot contain the future.
+
+    **Why this and not plain persistence.** For `x(t) = a + b*t + s(t)` with `s`
+    of period `p`, the forecast is exact: the trend terms collapse because
+    `-1 - p + (p+1) = 0`, and the two `s(t-1)` cancel outright. It therefore
+    annihilates a linear trend *and* any periodic shape whatsoever, not merely
+    a sinusoid. Plain persistence leaves `s(t) - s(t-1)` — the entire
+    hour-to-hour swing of the diurnal cycle, which is real, predictable signal
+    that §9.1 forbids counting as unpredictability.
+
+    Nulls are skipped, never filled. A residual needs all four of `t`, `t-1`,
+    `t-p` and `t-p-1`, so one gap costs the four windows that span it and
+    nothing else.
+    """
+    if period < 1:
+        raise ValueError(f"period must be at least 1 sample, got {period}")
+
+    residuals: list[float] = []
+    for index in range(period + 1, len(values)):
+        current = values[index]
+        previous = values[index - 1]
+        seasonal = values[index - period]
+        seasonal_previous = values[index - period - 1]
+        if current is None or previous is None or seasonal is None or seasonal_previous is None:
+            continue
+        residuals.append(current - (previous + seasonal - seasonal_previous))
+    return residuals
+
+
+def seasonal_persistence_scale(
+    values: Sequence[float | None],
+    *,
+    period: int = SEASONAL_PERIOD_HOURS,
+    allow_degenerate: bool = True,
+) -> float:
+    """Estimate `sigma_r` from seasonally-adjusted persistence residuals.
+
+    This is the estimator the sealed suites are parameterised by (ADR-0017). It
+    supersedes `residual_scale`, which is retained as the documented predecessor
+    and as the control in the test that measures the improvement.
+
+    Args:
+        values: One variable's observations for one station, in time order.
+        period: Samples per seasonal cycle — 24 for hourly data.
+        allow_degenerate: When ``False``, a series whose residuals carry no
+            variation raises instead of answering zero. Scenario building
+            passes ``False``: a `sigma_r` of zero makes every injected
+            magnitude `k * sigma_r` zero too, which is a suite of faults that
+            change nothing and scores perfect recall against a detector that
+            does nothing.
+
+    Returns:
+        The robust scale of the residuals, with the differencing inflation
+        removed.
+
+    Raises:
+        ValueError: If too few usable residuals remain, or if the scale is
+            degenerate and `allow_degenerate` is ``False``.
+    """
+    residuals = seasonal_persistence_residuals(values, period=period)
+
+    if len(residuals) < MINIMUM_SAMPLES:
+        raise ValueError(
+            f"need at least {MINIMUM_SAMPLES} usable seasonal-persistence residuals to "
+            f"estimate sigma_r; this series yields {len(residuals)}"
+        )
+
+    scale = robust_sigma(residuals) / _SEASONAL_PERSISTENCE_INFLATION
+
+    if not allow_degenerate and scale <= 0.0:
+        raise ValueError(
+            "sigma_r is degenerate (zero): this series is exactly a trend plus a "
+            "repeating daily cycle, so every magnitude scaled by it would be zero "
+            "and the injected faults would change nothing"
         )
     return scale

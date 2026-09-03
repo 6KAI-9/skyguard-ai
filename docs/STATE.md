@@ -63,9 +63,9 @@ Day 18 (≈2026-09-17).
 
 ## Latest gate evidence — partial, and stated as such
 
-As of the evaluation-metrics work (ADR-0016): **`make ci-python` — exit 0**: ruff,
-`ruff format --check` (103 files), `mypy` (no issues), `pytest -q` (**579 passed**),
-provenance (10 files clean),
+As of the `sigma_r` re-derivation (ADR-0017): **`make ci-python` — exit 0**: ruff,
+`ruff format --check`, `mypy` (no issues over **15** source files — `backend/app/eval` is now in
+scope), `pytest -q` (**599 passed**), provenance (10 files clean),
 `contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make faultlab` — exit 0**
 (3 suites × 9 stations, 92 labelled faults each); **`make faultlab-verify` — exit 0** on all six
 §9.4 assertions. `backend/app/faultlab/` sits comfortably above the "elsewhere" coverage floor;
@@ -396,10 +396,18 @@ and the evaluation harness come before any model.** "You cannot tell if a model 
       §14.3 requires. Six conventions §14.2 leaves open are settled in **ADR-0016** and asserted by
       tests whose expected values are hand-computed, not observed. The module holds no detector and
       no model, so every row of §14.3's table is scored by identical code.
-- [ ] **Re-derive `sigma_r` from real model residuals and regenerate the suites** (ADR-0015 §1).
-      See the next action below — this has to happen before any number is measured.
+- [x] **`sigma_r` re-derived and the suites regenerated and re-sealed** (ADR-0015 §1, carried
+      out in **ADR-0017**). The estimator is now seasonally-adjusted persistence,
+      `x(t-1) + x(t-24) - x(t-25)` — a one-step naive forecast that annihilates a linear trend and
+      any 24-periodic shape exactly, so what it leaves is far closer to what a temporal model could
+      not have predicted. It measured tighter than the second-difference estimator on all three
+      variables at all nine stations; plain persistence and seasonal-naive both measured *looser*,
+      which is the flattering direction, and were rejected on that evidence. `test/` was re-sealed
+      once, before any benchmark existed, and the new seal records the digest it superseded.
 - [ ] **The baseline ladder** (§14.3): fixed threshold, z-score, IQR fence, rolling MAD, Isolation
-      Forest. Five detectors, all scored through `app/eval/metrics.py`.
+      Forest. Five detectors, all scored through `app/eval/metrics.py`. **This is the next task**,
+      and it is now unblocked: the suites it will be measured against are frozen and will not move
+      again before the temporal model is measured against the identical faults.
 - [ ] **`make bench-baselines`** — the phase gate, writing `benchmarks/results/<timestamp>.json`
       with the git SHA, seed, config hash, dataset manifest hash, scenario suite hash and hardware
       string §14.6 requires.
@@ -420,27 +428,25 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Next action
 
-**P2 is done and tagged `phase-2-green`; P3 is three tasks in and three from its gate.** The next
-task is **the baseline ladder** (§14.3) — fixed threshold, z-score, IQR fence, rolling MAD,
-Isolation Forest — every one scored through `app/eval/metrics.py`, which now exists precisely so
-they cannot each be measured slightly differently. After the ladder, `make bench-baselines` writes
-the results JSON §14.6 requires and the phase can be tagged.
+**P3 is four tasks in and two from its gate, and the suites are frozen.** The next task is **the
+baseline ladder** (§14.3) — fixed threshold, z-score, IQR fence, rolling MAD, Isolation Forest —
+every one scored through `app/eval/metrics.py`, which exists precisely so they cannot each be
+measured slightly differently. After the ladder, `make bench-baselines` writes the results JSON
+§14.6 requires and the phase can be tagged.
 
-**One decision has to be made before the ladder runs rather than after it: the `sigma_r`
-re-derivation** (ADR-0015 §1). The P2 estimator over-estimates `sigma_r` on strongly diurnal
-variables, possibly by a factor of two for temperature. Over-estimating makes injected faults
-*larger* and therefore easier, which flatters every metric — exactly as §9.2 says an inflated base
-rate does. Re-deriving from real model residuals means regenerating the suites, and regenerating
-`test/` means re-sealing it, which the build refuses by design, so it has to be done deliberately
-and recorded.
+**The `sigma_r` ordering problem is resolved and must not be reopened.** `test/` was re-sealed once
+(ADR-0017), before any benchmark existed, and that was the only safe window. From here the seal is
+final: the ladder and the eventual temporal model are measured against byte-identical faults, which
+is the whole point. If the P3 temporal model later suggests a different `sigma_r`, that is a finding
+to report, **not** a reason to re-seal — re-sealing after a number has been measured is what §9.3
+exists to prevent, and `--reseal` must not be passed again.
 
-The ordering problem is that "real model residuals" implies a temporal model, which is P3's *last*
-task, and the ladder is its next one. Two ways out, and this wants a decision rather than a default:
-run the ladder on the current suites and accept that its numbers move when the suites are
-regenerated, or derive residuals from a cheap stand-in that exists today — seasonal-naive, or
-one-step persistence — and re-seal once, before any benchmark. The second keeps §14.6's provenance
-chain intact; the first spends it. **Whichever is chosen, it must happen before the first
-`benchmarks/results/*.json` is written. After that it is too late.**
+**Two defects the re-derivation surfaced, both in tests, both recorded in ADR-0017 §4.** The
+shared scenario fixture built pressure and humidity from exactly-24-periodic sinusoids, which the
+new estimator annihilates, so their `sigma_r` came out at about `1e-13`: every pressure and humidity
+fault changed the data by nothing while still being labelled faulted, and nothing failed because
+those tests assert labels and base rates rather than magnitudes. The fixture now carries seeded
+aperiodic noise, and a new test asserts that a built suite's injections actually move the data.
 
 **The ISD validation set is ready and its limits are known** (ADR-0014 §7). Seven of nine stations
 usable, and every NOAA flag in this network is "suspect" rather than "erroneous" — §14.4 measures
@@ -513,12 +519,10 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
    let `make data-profile` be checked the way `make contract-verify` is. Small, and worth doing
    before P5 starts putting measured numbers in front of judges.
 
-9. **`backend/app/eval/` is not type-checked by `make ci`** (ADR-0016). `[tool.mypy] files` names
-   `backend/app/engine` only, on §7's "strict typing on the ML core, pragmatic elsewhere". The eval
-   package is not the ML core, but it is where every number in the deck comes from, and it passes
-   `mypy --strict` today at no cost. Adding it widens the gate's surface, so it is a deliberate
-   change rather than a silent one — do it when the baseline ladder lands, so the ladder is covered
-   from its first commit rather than retrofitted.
+9. ~~**`backend/app/eval/` is not type-checked by `make ci`** (ADR-0016).~~ **DONE** (ADR-0017).
+   `[tool.mypy] files` now names `backend/app/engine` and `backend/app/eval`; mypy covers 15 source
+   files and the gate is green. The baseline ladder is therefore type-checked from its first commit
+   rather than retrofitted.
 
 7. **The five-station floor in the network-consistency panel is a judgement, not a measurement**
    (ADR-0010). It is exposed as the `minimum_stations` query parameter rather than buried, so P8 can

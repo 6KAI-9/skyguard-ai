@@ -73,10 +73,99 @@ def seal_digest(suite_dir: Path) -> str:
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
 
+class SealConflictError(RuntimeError):
+    """A rebuild would change a sealed suite, and permission was not given."""
+
+
+_SEAL_NOTE = (
+    "ROADMAP §9.3: opened exactly once, at P9. This digest is committed so a "
+    "later edit is detectable."
+)
+
+#: Why the one legitimate re-seal happened, written into the file itself rather
+#: than left to a commit message somebody has to go looking for.
+_RESEAL_REASON = (
+    "sigma_r re-derived from seasonally-adjusted persistence residuals and the "
+    "suites regenerated — ADR-0015 §1 required this before any benchmark ran, "
+    "and ADR-0017 carried it out. The superseded digest is recorded here so the "
+    "replacement stays auditable."
+)
+
+
+def _write_json(path: Path, payload: dict[str, object]) -> None:
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def write_seal(suite_dir: Path, *, built_at: str, reseal: bool = False) -> str:
+    """Write, verify, or deliberately replace a suite's `SEAL.json`.
+
+    Three outcomes, and the middle one is the point of the mechanism:
+
+    * **Unsealed** — the digest is written and the suite is sealed.
+    * **Sealed, bytes unchanged** — a no-op. Determinism means an ordinary
+      rebuild reproduces the suite exactly, and rewriting `sealed_at` every
+      time would make the file's own history meaningless.
+    * **Sealed, bytes changed** — refused, unless `reseal` is given. §1.1
+      forbids modifying a sealed suite; rebuilding it invalidates every number
+      measured against the old one.
+
+    A permitted re-seal records `supersedes` and `superseded_at`, because a
+    re-seal that leaves no trace is indistinguishable from one that happened
+    because the numbers came out badly.
+
+    Returns:
+        The digest now recorded for the suite.
+
+    Raises:
+        SealConflictError: The suite changed and `reseal` was not given.
+    """
+    digest = seal_digest(suite_dir)
+    seal_path = suite_dir / SEAL_FILENAME
+
+    if not seal_path.exists():
+        _write_json(seal_path, {"digest": digest, "sealed_at": built_at, "note": _SEAL_NOTE})
+        return digest
+
+    existing = json.loads(seal_path.read_text(encoding="utf-8"))
+    if existing["digest"] == digest:
+        return digest
+
+    if not reseal:
+        raise SealConflictError(
+            f"{suite_dir.name} is already sealed with a different digest. §1.1 forbids "
+            f"modifying a sealed suite; rebuilding it would invalidate every number "
+            f"measured against the old one. Committed {existing['digest'][:12]}, "
+            f"rebuilt {digest[:12]}. If this replacement is deliberate, re-run with "
+            f"--reseal, which records what it superseded."
+        )
+
+    _write_json(
+        seal_path,
+        {
+            "digest": digest,
+            "sealed_at": built_at,
+            "supersedes": existing["digest"],
+            "superseded_at": existing.get("sealed_at"),
+            "reason": _RESEAL_REASON,
+            "note": _SEAL_NOTE,
+        },
+    )
+    return digest
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build FaultLab suites (ROADMAP §9.3).")
     parser.add_argument("--data-dir", default="data/raw")
     parser.add_argument("--out-dir", default="benchmarks/scenarios")
+    parser.add_argument(
+        "--reseal",
+        action="store_true",
+        help=(
+            "Permit a sealed suite to be replaced, recording the digest it "
+            "supersedes. Deliberate and rare: §9.3 seals test/ so that changing "
+            "it is detectable. Never pass this to make a red gate green."
+        ),
+    )
     parser.add_argument(
         "--max-base-rate",
         type=float,
@@ -91,6 +180,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
     data_dir = Path(args.data_dir)
     out_root = Path(args.out_dir)
+
+    if args.reseal:
+        logger.warning(
+            "--reseal given: a rebuilt sealed suite will REPLACE its committed seal, "
+            "recording what it superseded. Legitimate exactly once, and only before any "
+            "benchmark has been measured against the old one."
+        )
 
     stations = sorted(data_dir.glob("AWS-*.parquet"))
     if not stations:
@@ -150,6 +246,10 @@ def main(argv: list[str] | None = None) -> int:
                     "base_rate": result.base_rate,
                     "labels_emitted": len(result.labels),
                     "holdout_windows": len(holdout),
+                    # §9.1: every magnitude is `k * sigma_r`. Recorded per
+                    # station so the suite's parameters live in a generated
+                    # file (§14.6) rather than only in an ADR's prose.
+                    "sigma_r": result.sigma_r,
                 }
             )
             logger.info(
@@ -183,39 +283,12 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         if suite.sealed:
-            digest = seal_digest(suite_dir)
-            seal_path = suite_dir / SEAL_FILENAME
-            if seal_path.exists():
-                existing = json.loads(seal_path.read_text(encoding="utf-8"))
-                if existing["digest"] != digest:
-                    logger.error(
-                        "%s is already sealed with a different digest. §1.1 forbids "
-                        "modifying a sealed suite; rebuilding it would invalidate "
-                        "every number measured against the old one. Committed %s, "
-                        "rebuilt %s.",
-                        suite_name,
-                        existing["digest"][:12],
-                        digest[:12],
-                    )
-                    return 1
-                logger.info("%s: seal unchanged (%s...)", suite_name, digest[:12])
-            else:
-                seal_path.write_text(
-                    json.dumps(
-                        {
-                            "digest": digest,
-                            "sealed_at": built_at,
-                            "note": (
-                                "ROADMAP §9.3: opened exactly once, at P9. This digest "
-                                "is committed so a later edit is detectable."
-                            ),
-                        },
-                        indent=2,
-                    )
-                    + "\n",
-                    encoding="utf-8",
-                )
-                logger.info("%s: SEALED at %s...", suite_name, digest[:12])
+            try:
+                digest = write_seal(suite_dir, built_at=built_at, reseal=args.reseal)
+            except SealConflictError as error:
+                logger.error("%s", error)
+                return 1
+            logger.info("%s: sealed at %s...", suite_name, digest[:12])
 
     logger.info("faultlab build complete: %d suites over %d stations", len(SUITES), len(stations))
     return 0

@@ -47,7 +47,7 @@ import yaml
 
 from app.faultlab.injectors import FaultWindow, duration_for, inject
 from app.faultlab.labels import FaultLabel, label_from_injection
-from app.faultlab.residual_scale import residual_scale
+from app.faultlab.residual_scale import seasonal_persistence_scale
 from app.schemas.common import FaultType, SeverityBand, Variable
 from app.schemas.faultlab import FaultScenario
 
@@ -114,11 +114,22 @@ class HoldoutWindow:
 
 @dataclass(frozen=True, slots=True)
 class SuiteResult:
+    """One built suite, and the parameters it was built with.
+
+    `sigma_r` is reported rather than left implicit because every injected
+    magnitude is `k * sigma_r` of it (§9.1), so a suite whose sigma is recorded
+    nowhere cannot be audited against the artefact it produced. It is written
+    into the suite MANIFEST, which is what §14.6 means by a number originating
+    in a generated file rather than in prose. ADR-0017 changed the estimator;
+    recording it is what stops the next change being invisible.
+    """
+
     frame: pl.DataFrame
     labels: tuple[FaultLabel, ...]
     base_rate: float
     faulted_rows: int
     total_rows: int
+    sigma_r: dict[str, float]
 
 
 def load_scenarios(path: Path | None = None) -> tuple[FaultScenario, ...]:
@@ -238,8 +249,20 @@ def _combinations(
 
 
 def _sigma_by_variable(frame: pl.DataFrame) -> dict[Variable, float]:
+    """`sigma_r` per variable, from seasonally-adjusted persistence residuals.
+
+    ADR-0017: the estimator is `x(t-1) + x(t-24) - x(t-25)`, a one-step naive
+    forecast that annihilates a linear trend and any 24-hour periodic shape, so
+    what it leaves is much closer to what a temporal model could not have
+    predicted. It measured 27-46 per cent tighter than the second-difference
+    estimator it replaces, across all nine vendored stations — and tighter is
+    the honest direction, because a larger `sigma_r` makes every injected fault
+    larger and therefore easier to catch.
+    """
     return {
-        variable: residual_scale(frame[variable.value].to_list(), allow_degenerate=False)
+        variable: seasonal_persistence_scale(
+            frame[variable.value].to_list(), allow_degenerate=False
+        )
         for variable in Variable
     }
 
@@ -361,6 +384,7 @@ def build_suite(
         base_rate=base_rate,
         faulted_rows=len(faulted_times),
         total_rows=total_rows,
+        sigma_r={variable.value: value for variable, value in sigma.items()},
     )
 
 

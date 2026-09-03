@@ -1,5 +1,8 @@
 {
-  "digest": "8d13666adc7c0e5c469afc5c615da5b2941251c32777396c9f40ebcdbd464486",
-  "sealed_at": "2026-09-02T21:38:09.995270+00:00",
+  "digest": "09c5ba9e6334daf8966923395bf97cff38718ec71da903e6ecea6cdbfd106ddc",
+  "sealed_at": "2026-09-03T15:19:02.686882+00:00",
+  "supersedes": "8d13666adc7c0e5c469afc5c615da5b2941251c32777396c9f40ebcdbd464486",
+  "superseded_at": "2026-09-02T21:38:09.995270+00:00",
+  "reason": "sigma_r re-derived from seasonally-adjusted persistence residuals and the suites regenerated \u2014 ADR-0015 \u00a71 required this before any benchmark ran, and ADR-0017 carried it out. The superseded digest is recorded here so the replacement stays auditable.",
   "note": "ROADMAP \u00a79.3: opened exactly once, at P9. This digest is committed so a later edit is detectable."
 }
