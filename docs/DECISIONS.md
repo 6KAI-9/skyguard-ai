@@ -1275,3 +1275,63 @@ observation is scored on the channels that remain, so a MISSING fault is close t
 purely numeric rung — the numbers still present are all fine. That is a real limitation of the
 baselines and a real advantage of a pipeline with Layer 0 in front of it, and it must be described
 that way rather than presented as detection skill.
+
+---
+
+## ADR-0019 — P3's scope ends at the baseline ladder: "P3" on the temporal model is a priority tier, not a phase
+
+**Date:** 2026-09-08
+
+**Status:** Accepted. Closes the open question the ledger raised at the end of the ladder session.
+
+**Context.** The previous session finished the baseline ladder, observed `make bench-baselines`
+exit 0, and then declined to tag the phase, escalating a question to a human: *"§17.2 lists the
+LightGBM temporal model inside P3 as well, and §2 makes it 'the primary temporal model'. Tag P3 at
+the ladder, or hold the tag until the temporal model lands?"* That framing is wrong, and the tag was
+held for a reason that does not exist.
+
+**Decision.** **P3 is tagged at the baseline ladder.** Its scope is exactly what §17.2's P3 row
+states — Polars feature library, leakage test, baseline ladder, evaluation harness — all four of
+which are green. The LightGBM temporal model is **Channel C, and Channel C is P4**.
+
+**The evidence, because this was asserted once already and got it backwards.**
+
+1. **§17.2's P3 row does not mention a model.** Its work column reads: "Polars feature library,
+   leakage test. Then the baseline ladder first (threshold, z-score, IQR, rolling MAD) and the
+   evaluation harness. Build the harness before the fancy models — you cannot tell if a model helps
+   without it." Its exit gate is "`make bench-baselines` produces a populated results JSON". The
+   phrase "before the fancy models" places the models *outside* this phase, not inside it.
+2. **LightGBM is named as Channel C.** §10.5: "*C — Temporal residual: per station, per variable, a
+   LightGBM regressor predicting `x(t)` from lags + rolling + cyclic features … **This is also the
+   primary corrector (§13).***" §17.2's **P4** row is "Channels A, B, C, D, E."
+3. **The "P3" attached to the deep model is a priority tier.** §1's rejection table demotes the LSTM
+   autoencoder "to **P3**, gated", and two rows above demotes spatial IDW/kriging "to **P3
+   stretch**". Spatial IDW is *cut entirely* per §2 and `CLAUDE.md`. A phase cannot contain an item
+   that has been cut, and "stretch" is not a phase word — so in that table P1/P2/P3 are
+   must/should/could tiers. §7's stack table uses it the same way: "A GRU/LSTM is P3 and must beat
+   this to ship", and "Deep model (**P3 only**) — PyTorch GRU autoencoder". A model that must beat
+   LightGBM cannot sit in a phase that precedes LightGBM's own.
+
+So two different meanings of the token "P3" collide in this document, and the ledger read the
+priority-tier one as the phase one. **§2's "GRU/LSTM is P3" means priority-3/gated, not phase-3.**
+
+**Consequence for `CLAUDE.md` and `docs/STATE.md`.** Neither is edited to redefine the token, because
+ROADMAP.md is the contract and the ambiguity is genuinely in it. It is recorded here instead, so the
+next session that meets "P3" on a model reads this ADR rather than re-deriving it. The one place it
+must not be misread again is the phase checklist, and that now points at this ADR.
+
+**Consequence for P4.** P4's scope is unchanged and now unambiguous: Channels A, B, C, D, E, with
+Channel C carrying the LightGBM regressor and its `sigma_r` normalisation, and Channel D — the
+thermodynamic coherence channel of §10.4 — getting the most care, since it is the differentiator.
+The gated GRU/LSTM comparison is a priority-3 stretch item that ships only if it beats Channel C on
+the sealed test set, and it is not a P3 or P4 obligation.
+
+**A second observation, recorded because it is evidence and it was free.** `make bench-baselines`
+was re-run at `21f01ae`, five days after the committed run at `d022791`. **The `results` block is
+byte-identical** — every rung, every severity band, every fault type, every operating point. Only
+`generated_at` and `git_sha` differ. The seed, config hash, dataset manifest hash and sealed suite
+digest all match. §14.6 asks for the provenance fields that would *let* a run be reproduced; this is
+the first time reproduction has actually been observed, and it covers the selection-on-val /
+score-on-test path end to end. The second results file is committed alongside the first rather than
+replacing it: it is independent evidence, and its `git_sha` names the commit whose code actually
+produced it, which the earlier file — generated at `d022791` and committed in `21f01ae` — does not.

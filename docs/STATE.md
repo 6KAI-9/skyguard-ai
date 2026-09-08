@@ -4,10 +4,19 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **in progress and not
-tagged**. The Polars feature library and its leakage property test are in, and so is the evaluation
-harness's metric module. What remains before the phase gate `make bench-baselines` can exist is the
-baseline ladder itself and the `sigma_r` re-derivation P2 handed forward. Checkboxes below.
+**P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2 Days 6–9) is **next and not started**.
+`backend/app/engine/channels/` holds only its `__init__.py`. Five channels — A statistical, B
+Isolation Forest, C temporal residual (the LightGBM regressor), D thermodynamic coherence, E
+persistence/context — each emitting `s_X ∈ [0,1]`. Phase gate: `pytest tests/unit/channels -q`
+plus each channel benchmarked individually.
+
+**P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **done and tagged
+`phase-3-green`**. The Polars feature library, PROP-02's leakage test, the evaluation harness's
+metric module, the `sigma_r` re-derivation P2 handed forward, and the five-rung baseline ladder.
+`make bench-baselines` exits 0 and has written two results files whose metrics are byte-identical.
+**The tag was held by the previous session on a misreading, now resolved in ADR-0019**: §17.2's P3
+row does not contain the temporal model, and the "P3" attached to the deep model in §1 and §7 is a
+priority tier, not a phase. LightGBM is Channel C, and Channel C is P4.
 
 **P2 · FaultLab** (ROADMAP.md §9, §17.2 Days 3–5) is **done and tagged `phase-2-green`**. Nine
 injectors, the §9.2 realism rules, the three §9.3 suites, label emission, and the six-part §9.4
@@ -26,9 +35,17 @@ acquisition parsers need `units.py`'s conventions, so both sit downstream of §1
 
 ## Today
 
-2026-09-03 — **Day 4** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
+2026-09-08 — **Day 9** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
 official SIH26073 submission deadline — see `docs/PROBLEM_STATEMENT.md`). Hard feature freeze:
 Day 18 (≈2026-09-17).
+
+**The schedule has slipped and the ledger should say so.** The previous working session was
+2026-09-03, Day 4; the four days since carry no commits. §17.2 puts P4 at Days 6–9 and P5 at Days
+9–11, so starting P4 on Day 9 begins it roughly three days late with nine days to feature freeze.
+Nothing is cut on that basis yet — §17.2's own instruction is to reassess **on Day 12**, and its cut
+order when behind is: correction ensemble, then root-cause Stage 2, then the health page, then the
+reanalysis channel. The extreme-event guard, the ablation table and the FAR measurement are never
+cut.
 
 ## Task checkboxes — §0 Bootstrap
 
@@ -63,10 +80,18 @@ Day 18 (≈2026-09-17).
 
 ## Latest gate evidence — partial, and stated as such
 
-As of the `sigma_r` re-derivation (ADR-0017): **`make ci-python` — exit 0**: ruff,
-`ruff format --check`, `mypy` (no issues over **15** source files — `backend/app/eval` is now in
-scope), `pytest -q` (**599 passed**), provenance (10 files clean),
-`contract-verify` (`openapi.json` matches the live app, 1.0.0). **`make faultlab` — exit 0**
+Re-measured at `21f01ae` on 2026-09-08, not carried over from the previous session:
+**`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **16** source
+files — `backend/app/engine` and `backend/app/eval` both in scope), `pytest -q`
+(**626 passed** in 59s), provenance (10 files clean), `contract-verify` (`openapi.json` matches the
+live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate.
+
+**The baseline ladder reproduces exactly.** Re-running the gate five days after the committed run
+produced a `results` block byte-identical to it — every rung, severity band, fault type and selected
+operating point — differing only in `generated_at` and `git_sha`, with seed, config hash, dataset
+manifest hash and sealed suite digest all matching. Both files are kept in `benchmarks/results/`.
+This is the first observed *reproduction* rather than a claim that the provenance fields would allow
+one (ADR-0019). **`make faultlab` — exit 0**
 (3 suites × 9 stations, 92 labelled faults each); **`make faultlab-verify` — exit 0** on all six
 §9.4 assertions. `backend/app/faultlab/` sits comfortably above the "elsewhere" coverage floor;
 it is not covered by `cov-engine`, which measures `backend/app/engine/` only. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] --> **`make cov-physics` — exit 0** at
@@ -375,9 +400,12 @@ completeness a gate for. Both directions are now regression-tested.
 
 ## Task checkboxes — §10.3, §14 / P3 Features + Baselines
 
-Gate for the phase: `make bench-baselines` producing a populated results JSON (§14.6). **Not
-tagged.** §17.2 fixes the ordering inside the phase and it is not negotiable: **the baseline ladder
-and the evaluation harness come before any model.** "You cannot tell if a model helps without it."
+Gate for the phase: `make bench-baselines` producing a populated results JSON (§14.6). **Green,
+and tagged `phase-3-green`.** §17.2 fixes the ordering inside the phase and it is not negotiable:
+**the baseline ladder and the evaluation harness come before any model.** "You cannot tell if a
+model helps without it." **The phase's boundary is settled in ADR-0019** — the temporal model is
+Channel C and belongs to P4; the "P3" attached to the deep model in §1 and §7 is a priority tier,
+not a phase. Do not re-open that as a scope question.
 
 - [x] **Feature library** (`engine/features/`), §10.3's six families split across five modules by
       responsibility rather than kept as one file: `derive` (physics as Polars expressions),
@@ -449,30 +477,63 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Next action
 
-**P3's exit gate is green: `make bench-baselines` exits 0 and has written its first results
-JSON.** Every P3 checkbox above is ticked. What remains before `git tag -a phase-3-green` is a
-judgement call the ledger should not make silently: §17.2 lists the LightGBM temporal model inside
-P3 as well, and §2 makes it "the primary temporal model". The ladder was required to come first and
-now has. **Tag P3 at the ladder, or hold the tag until the temporal model lands?** Tagging now
-records a real, gated milestone and keeps phases small; holding matches §17.2's own scope for the
-phase. This wants a human decision — it is the difference between a tag that means "the harness is
-proven" and one that means "the model is proven".
+**Start P4 · Channels (ROADMAP.md §10.4, §10.5).** P3 is tagged, its gate is green and reproducible,
+and the scope question that held the tag is closed by ADR-0019 rather than by a judgement call. P4
+is greenfield: `backend/app/engine/channels/` holds only `__init__.py` and
+`backend/tests/unit/channels/` is empty.
 
-**The `sigma_r` ordering problem is resolved and the window has now closed.** `test/` was
-re-sealed once (ADR-0017), before any benchmark existed, and that was the only safe moment. **A
-benchmark has now been measured against that seal**, so the seal is final in the strongest sense: if
-the P3 temporal model later suggests a different `sigma_r`, that is a finding to report, **not** a
-reason to re-seal. `--reseal` must not be passed again. Re-sealing after a number has been measured
-is precisely what §9.3 exists to prevent, and the results JSON records the digest it was measured
-against, so a later re-seal would be detectable but the old numbers would already be loose in the
-deck.
+**The first task is the channel contract, not a channel.** All five channels feed a fusion that
+ADR-0006 already fixed as *linear in five bounded scores* — that linearity is what makes the XAI
+decomposition exact and free, and it is the project's strongest explainability claim. So the shared
+protocol has to be pinned before five modules each invent their own shape: every channel takes a
+feature frame and returns `s_X` in `[0,1]` per row, plus the evidence terms its narrative needs, and
+**boundedness is a property test (PROP-03 territory), not a convention**. A channel that can emit
+1.0000001 breaks the guard's multiplicative gate and the exact decomposition at once.
 
-**Two defects the re-derivation surfaced, both in tests, both recorded in ADR-0017 §4.** The
-shared scenario fixture built pressure and humidity from exactly-24-periodic sinusoids, which the
-new estimator annihilates, so their `sigma_r` came out at about `1e-13`: every pressure and humidity
+**Then the channels, in this order and for these reasons:**
+
+1. **A — statistical** (§10.5). Robust modified z-score, IQR fence, climatological percentile. It is
+   the simplest, it depends only on the feature library, and it is the first real consumer of the
+   contract — so it is where the contract gets tested rather than admired. Note it overlaps the
+   ladder's z-score and IQR rungs by design; the rungs are the comparator, and A must be scored
+   through `app/eval/metrics.py` exactly as they were.
+2. **D — thermodynamic coherence** (§10.4). The differentiator, and §17.2 says it gets the most
+   care. Four parts: the hard `Td > T` violation at score 1.0; `|Δe|` normalised against the
+   station's clean 99.9th percentile; robust Mahalanobis on `[ΔT, ΔP, ΔRH, Δe]` with `MinCovDet`
+   fitted per station on clean data; then the combination into `s_D`. `physics.py` and the feature
+   library already supply every input. Taken second, not last, because the fault-attribution table
+   in §10.4 is simultaneously the guard, the XAI narrative and the results slide — if anything in it
+   does not survive contact with the data, that must be known early, not on Day 15.
+3. **E — persistence/context** (§10.5). Run-lengths, variance collapse (`FROZEN`), missing-run
+   length, CUSUM for step changes. Cheap, and it carries §10.5's deliberate ambiguity: persistence
+   *raises* suspicion for drift and *lowers* it for genuine extremes. **Channel E must not resolve
+   that tension** — it emits the raw persistence evidence and the guard (§11.2, P5) decides what it
+   means. Resolving it inside E would quietly pre-empt the guard.
+4. **B — Isolation Forest** (§10.5). Fitted on the clean-training feature matrix, `contamination`
+   set from the *measured* clean-data outlier rate rather than left at `'auto'`, and
+   `score_samples` converted to `[0,1]` by rank against the training-score distribution — raw IF
+   scores are not comparable across fits, which is the problem the ladder's IF rung already had to
+   handle. ECOD stays optional and only earns a place via the ablation table.
+5. **C — temporal residual** (§10.5). The per-station, per-variable LightGBM regressor;
+   `residual = |x − x̂|` normalised by `sigma_r`. Last because it is the heaviest and because it is
+   *also* the primary corrector (§13), so its interface has two consumers and benefits from the
+   other four being settled first. **`sigma_r` is final** — see the sealed-suite note below.
+
+**`sigma_r` is frozen and `--reseal` must not be passed again.** `test/` was re-sealed once
+(ADR-0017), before any benchmark existed, and that was the only safe moment. A benchmark has now
+been measured against that seal — twice, identically. If Channel C's LightGBM later suggests a
+different `sigma_r`, **that is a finding to report, not a reason to re-seal.** The results JSON
+records the digest it was measured against, so a re-seal would be detectable, but the old numbers
+would already be loose in the deck.
+
+**Two defects the re-derivation surfaced, both in tests, both recorded in ADR-0017 §4.** The shared
+scenario fixture built pressure and humidity from exactly-24-periodic sinusoids, which the new
+estimator annihilates, so their `sigma_r` came out at about `1e-13`: every pressure and humidity
 fault changed the data by nothing while still being labelled faulted, and nothing failed because
 those tests assert labels and base rates rather than magnitudes. The fixture now carries seeded
 aperiodic noise, and a new test asserts that a built suite's injections actually move the data.
+**Channel work must not regress that** — a channel scored against a fixture whose faults move
+nothing will look perfect for the wrong reason.
 
 **The ISD validation set is ready and its limits are known** (ADR-0014 §7). Seven of nine stations
 usable, and every NOAA flag in this network is "suspect" rather than "erroneous" — §14.4 measures
@@ -484,13 +545,10 @@ between here and a P0 tag: `wsl --install` elevated, a restart, then `make ci` m
 standing note this is a deliberate deferral to the P9 boundary and should not be re-raised as
 urgent before then.
 
-**GateGuard is on again, and this ledger previously said otherwise.** Both fact-forcing gates fired
-during the evaluation-metrics work — `pre:bash:gateguard-fact-force` on the session's first Bash
-command, `pre:edit-write:gateguard-fact-force` on each new file and on this document — so the
-earlier "still off from Day 0/1 scaffolding" is stale, and is corrected here rather than left to
-mislead the next session. This is the right side of the boundary for it to be on: P3–P5 (features,
-channels, fusion, extreme guard) are the core it was meant to guard, and the feature library and
-the evaluation harness were built with it active.
+**GateGuard is on**, and both fact-forcing gates fire — `pre:bash:gateguard-fact-force` on a
+session's first Bash command, `pre:edit-write:gateguard-fact-force` on new files and first edits.
+This is the right side of the boundary for it: P4's channels are exactly the core it was meant to
+guard. Budget a short facts preamble per new file.
 
 Two notes for whoever picks up the API next:
 
