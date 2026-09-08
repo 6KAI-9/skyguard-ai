@@ -85,9 +85,11 @@ cut.
 Measured on 2026-09-08 with the channel contract in place, not carried over from the previous
 session: **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **17**
 source files — `backend/app/engine` and `backend/app/eval` both in scope), `pytest -q`
-(**654 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the
-live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate. At `21f01ae`, before the
-contract landed, the same gate read 626 passed over 16 files.
+(**672 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the
+live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate. **`make cov-engine` —
+exit 0**, comfortably clear of its floor; the new `channels/` package sits well above it, its only
+uncovered lines being defensive `isinstance` fallbacks. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+At `21f01ae`, before P4 began, the same gates read 626 passed over 16 source files.
 
 **The baseline ladder reproduces exactly.** Re-running the gate five days after the committed run
 produced a `results` block byte-identical to it — every rung, severity band, fault type and selected
@@ -490,12 +492,36 @@ short version is that the contract comes first, then A, D, E, B, C.
       fitted-then-applied, because every normalisation reference is per-station and must come from
       clean data. Two shared normalisers, `saturate` and `rank_against`, written once and proven
       once. Decisions and the rejected clipping alternative in **ADR-0020**.
-- [ ] **Channel A — statistical** (§10.5). Modified z-score, IQR fence, climatological percentile.
-      The contract's first real consumer.
+- [x] **Channel A — statistical** (`engine/channels/statistical.py`, §10.5). The modified z-score
+      on 24 h and 168 h windows, Tukey's fence fitted on **clean** data, and the station
+      climatology z — three views combined by maximum, as the three variables already are. It
+      composes `features/rolling.py` and `features/context.py` rather than recomputing either, and
+      raises on a missing column instead of quietly scoring on two views. Normalising scales are
+      the clean 99.9th percentile floored at a published cutoff. **ADR-0021.**
 - [ ] **Channel D — thermodynamic coherence** (§10.4). The differentiator.
 - [ ] **Channel E — persistence/context** (§10.5). Raw evidence only; the guard decides meaning.
 - [ ] **Channel B — Isolation Forest** (§10.5). Ranked against its own training-score distribution.
 - [ ] **Channel C — temporal residual** (§10.5). The LightGBM regressor; also the §13 corrector.
+
+### P4 progress — two defects in Channel A, one in code and one in a test
+
+**An all-null column crashed the channel.** A sensor dead for a whole frame gives polars' `Null`
+dtype, on which `abs` is undefined, so Channel A **raised** on exactly the input it most needs to
+survive. Real feature frames arrive Float64 and would never have shown it; the all-null fixture did.
+Fixed by casting before arithmetic rather than special-casing the shape. ADR-0021.
+
+**A test claimed to isolate one view and did not.** The composition test scored "a row whose only
+evidence is the fence excess", but the fixture's default rolling median of 0.0 also gave that row a
+robust z of about 135, which won the maximum — so the assertion compared the score against the wrong
+term. This is the third test in the project to assert something its own fixture could not
+demonstrate (ADR-0016 §3, ADR-0020), and the mildest: it failed loudly rather than passing
+vacuously. The fixture now pins the median to the scored value, and the test asserts the robust view
+is silent *before* asserting what the score equals.
+
+**The contract survived its first consumer unchanged**, which is the question the previous task
+deliberately left open: `fit`/`score` split cleanly, `saturate` and `combine_max` were used
+unmodified, and `ChannelOutput`'s range check never fired in anger — the scores were in range
+because the normaliser guarantees it.
 
 ### P4 progress — one defect, again in a test, and one duplication removed
 
@@ -513,23 +539,29 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Write Channel A — statistical (§10.5).** P4 is under way: the channel contract landed with
-ADR-0020 and `make ci-python` is green over it. Channel A is the contract's **first real consumer**,
-which is the point — a contract with no implementation has not been tested, only admired. If the
-shape is wrong, A is where it shows, and it is cheap to change against one channel rather than five.
+**Build the per-channel benchmark runner (`make bench-channels`), before Channel D.** This is an
+ordering call and it follows P3's own precedent: §17.2's P4 gate is "`pytest tests/unit/channels -q`
+· **each channel benchmarked individually**", so the runner is in scope for this phase either way,
+and building it now means every channel that follows is measured as it lands instead of five
+unmeasured channels arriving together. P3 already paid for the alternative lesson — "build the
+harness before the fancy models, you cannot tell if a model helps without it."
 
-Channel A is the modified z-score `M_i = 0.6745(x_i − x̃)/MAD` on rolling windows, Tukey's IQR
-fence, and the station's climatological percentile position, combined per observation with
-`combine_max`. Two things to get right, both already settled elsewhere and neither to be
-re-litigated inside the channel: the rolling statistics come from `features/rolling.py`, which
-implements the **exact** two-pass MAD rather than the cheaper substitute (`baselines.py` explains
-why at length), and the climatology z-score comes from `features/context.py`. Channel A composes;
-it does not reimplement.
+It is also the honest thing to do about a claim already on the record. ADR-0021 argues Channel A
+should beat the ladder's z-score, IQR and rolling-MAD rungs, for two structural reasons: its fence
+is fitted on clean data rather than on the frame it scores, and its scales are station-relative.
+**That is an argument, not a result**, and it stays an argument until A is scored through
+`app/eval/metrics.py` against the same suites the rungs used. If it turns out A does *not* beat
+them, that is a finding to report — not a reason to tune it, and certainly not against `test`.
 
-**A overlaps the ladder's z-score and IQR rungs on purpose.** The rungs are the comparator, so
-Channel A must be scored through `app/eval/metrics.py` exactly as they were, and it is expected to
-beat them mainly by being robust and station-relative rather than global. If it does not beat them,
-that is a finding to report, not a reason to tune it against `test`.
+The runner should reuse rather than re-invent: `app/eval/metrics.py` scores it, `select_threshold`
+picks the operating point **on `val` only** (ADR-0018 §1 makes the runner enforce that rather than
+the author remember it), and the results JSON carries the same §14.6 provenance block
+`bench_baselines.py` already writes. Channels need fitting on clean data first, which the ladder's
+rungs did not — so the runner has one genuinely new job: split each station's scenario into the
+clean portion that fits the channel and the portion that scores it, without letting a fault reach
+the fit.
+
+**Then D, E, B, C**, unchanged and for the reasons below.
 
 **The contract, for reference, since all five channels sit on it.** ADR-0006 fixed the fusion as
 *linear in five bounded scores*, which is what makes the XAI decomposition exact and free and is the

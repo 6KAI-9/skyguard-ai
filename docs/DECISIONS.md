@@ -1414,3 +1414,91 @@ the numbers rather than argued to be one.
 **Consequence.** The contract has no consumer yet, which is the one weakness of taking it first.
 Channel A (statistical) lands next and is where it gets tested rather than admired; if the shape is
 wrong, A is where that shows, and it is cheap to change with one implementation rather than five.
+
+---
+
+## ADR-0021 — Channel A: three views, a clean-fitted fence, and scales floored at published cutoffs
+
+**Date:** 2026-09-08
+
+**Status:** Accepted. Second task of P4, and the channel contract's first consumer.
+
+**Context.** §10.5 specifies Channel A as "robust modified z-score `M_i = 0.6745(x_i − x̃)/MAD` on
+rolling windows, IQR fence, plus station-climatological percentile position → `s_A`". That sentence
+leaves four things open, and each is a decision the numbers will later depend on.
+
+**Decision 1 — the rolling windows are 24 h and 168 h, not §10.3's full set.** The feature library
+also emits 3- and 6-hour windows and they are actively wrong here: over three hours the diurnal
+cycle *is* the signal, so a sunrise deviates strongly from its own 3-hour median while being
+entirely normal. A window has to be long enough to contain the cycle it is meant to look past. A day
+does; a week adds robustness against a fault that lasts a whole day. The windows combine by
+maximum — a fault visible at one timescale and not another is still a fault.
+
+**Decision 2 — the three views combine by maximum, as the three variables already do.** An
+observation is as anomalous as the loudest thing that can be said about it. Averaging would let two
+quiet views talk a third out of a finding, which is the same failure mode the ladder's convention 1
+rejected for variables. The three views exist precisely because each is blind to something the
+others catch: the z-score misses a value that is locally unremarkable and absurd for the season, the
+fence misses anything inside the range, and the climatology catches a mild May night reading 4 °C
+that neither of the others would question.
+
+**Decision 3 — the fence is fitted on clean data, and this is one of two reasons Channel A should
+beat the rung it overlaps.** The ladder's IQR rung takes its quartiles from the very frame it is
+scoring, so a contaminated frame widens its own fence and hides the contamination. That was the
+right choice *there* — a baseline should be the method as usually practised — and it is the wrong
+choice here. The other reason is that everything is station-relative, which §10.3 demands in as many
+words: "against that station's own climatology … not a global threshold". **Neither reason is a
+tuned advantage**, which matters: if Channel A beats the rung, the answer to "how?" is structural
+and survives a judge's follow-up question.
+
+**Decision 4 — the normalising scale is `max(clean 99.9th percentile, a published floor)`.** The
+percentile makes the scale station-relative. The floor exists because of a failure the fixtures
+surfaced immediately: **if the clean data produces no evidence at all, every fitted percentile is
+zero, every scale is degenerate, and the channel is silently blind.** A clean frame with no evidence
+in it is not exotic — it is what a well-behaved station looks like under the robust statistics that
+were chosen precisely to be unmoved by ordinary variation. Flooring also protects the other
+direction: a very quiet station would otherwise fit a scale so small that ordinary variation
+saturates the channel and every hour becomes an alarm.
+
+The floors are published cutoffs, not chosen numbers, which is why they are allowed to exist at all
+under §1.1's ban on invented thresholds:
+
+* `ROBUST_FLOOR = 3.5` — Iglewicz and Hoaglin's modified z-score cutoff;
+* `FENCE_FLOOR = 1.5` — Tukey's outer fence sits exactly 1.5 IQR beyond the inner fence, so one unit
+  of excess is the step from "outlier" to "far out";
+* `CLIMATOLOGY_FLOOR = 3.0` — the conventional three sigma.
+
+Taking the *larger* of percentile and floor means a genuinely noisy station widens its own scale,
+while no station narrows it below the point at which the statistic is conventionally interesting.
+
+**Decision 5 — Channel A composes the feature library rather than recomputing it.** The rolling
+median and MAD come from `features/rolling.py`, whose two-pass MAD is exact and whose docstring
+already anticipated this channel; the climatology comes from `features/context.py`, whose reference
+is built causally. A second implementation here would be two things that must agree forever, and the
+copy would sit outside PROP-02's reach. A missing column therefore raises and names itself rather
+than being skipped, because a channel silently scoring on two views instead of three says nothing
+about being wrong.
+
+**A defect in the code, found by a test that was written to catch a different thing.** A column that
+is null all the way down — a sensor dead for the whole frame — carries polars' `Null` dtype, on
+which `abs` is undefined, so the channel **raised** on exactly the input it most needs to survive.
+Real feature frames arrive Float64 and would never have shown this; the all-null fixture did. Fixed
+by casting before arithmetic rather than by special-casing the shape.
+
+**A defect in a test, and the third of its kind.** `test_the_score_is_the_evidence_put_through_the_
+shared_normaliser` claimed to score "a row whose only evidence is the fence excess" and its fixture
+did not make that true: the default rolling median of 0.0 gave a temperature of 200 a robust z of
+about 135, that view won the maximum, and the assertion compared the score against the wrong term.
+The fixture now pins the median to the value being scored, and the test asserts the robust view is
+silent *before* asserting what the score equals. Compare ADR-0016 §3 and ADR-0020 — three times now
+a test has asserted something its own fixture could not demonstrate, and all three were caught by
+computing what the fixture actually produces rather than assuming it. This one is the mildest: it
+failed loudly rather than passing vacuously, because the two policies happened to disagree.
+
+**Consequence.** The channel contract survived its first consumer without changing shape, which is
+the question the previous task deliberately left open. `fit`/`score` split cleanly, `saturate` and
+`combine_max` were used unmodified, and `ChannelOutput`'s range check never fired in anger — the
+scores were in range because the normaliser guarantees it, which is the design working rather than
+luck. **Channel A is not yet benchmarked.** §17.2's phase gate requires each channel to be scored
+individually through `app/eval/metrics.py` against the same suites the ladder used; that runner is
+the next task, and until it exists the claim that A beats its rungs is an argument, not a result.
