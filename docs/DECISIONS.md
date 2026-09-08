@@ -1502,3 +1502,99 @@ scores were in range because the normaliser guarantees it, which is the design w
 luck. **Channel A is not yet benchmarked.** §17.2's phase gate requires each channel to be scored
 individually through `app/eval/metrics.py` against the same suites the ladder used; that runner is
 the next task, and until it exists the claim that A beats its rungs is an argument, not a result.
+
+---
+
+## ADR-0022 — The channel benchmark runner: where the fit comes from, a gapped grid, and Channel A's first measured result
+
+**Date:** 2026-09-08
+
+**Status:** Accepted. Third task of P4, and the half of §17.2's P4 gate that is not `pytest`.
+
+**Context.** §17.2's P4 exit gate is "`pytest tests/unit/channels -q` · **each channel benchmarked
+individually**". `make bench-channels` is that second half. It is built now, with one channel
+implemented rather than five, for the reason P3 already paid for in full: build the harness before
+the models, because you cannot tell whether a channel helps without it. Every channel that follows
+is measured as it lands rather than five unmeasured channels arriving together.
+
+**Decision 1 — three suites, three jobs, and a fourth source for the fit.** The ladder needed only
+two roles: choose the operating point on `val`, apply it to `test`. That rule is unchanged (§9.3,
+ADR-0018 §1). Channels add a step the rungs never had — they must be *fitted* before they can score,
+because a bounded score needs a normalising scale and §10.4/§10.5 say that scale comes from clean
+data, per station.
+
+The fit reads **`data/raw/`, the un-injected record FaultLab builds the suites from**, and not the
+clean rows of a scenario suite. The distinction is not fussiness. Dropping faulted rows from an
+injected suite leaves rows that are individually clean but whose **rolling windows still span the
+injected neighbours**, so the fitted median, MAD and percentile are all quietly shifted by the very
+faults they exist to reveal. The raw record has no injection anywhere, so its windows are clean too.
+
+**The optimism this leaves, stated rather than buried.** `data/raw/` covers the same period as the
+scenarios, so the fit sees the true clean distribution of the stretch being scored. In deployment a
+channel would be fitted on history that itself contained undetected faults, so this reference is
+cleaner than reality supplies. It is what §10.5 asks for, and it is recorded in every results file
+as `fit_source` so a reader does not have to infer it.
+
+**Decision 2 — the runner plumbing is shared, not copied.** `git_sha`, the provenance block, the
+holdout loader, "an unscored row is not a flag", and the pooled metric calls now live in
+`app/eval/harness.py`, used by both runners and by P5's ablation runner when it arrives. They must
+agree on everything that is not the thing being measured, or §14.3's comparison between hybrid and
+baselines stops meaning anything. It sits under `app/eval/` rather than in `scripts/` so mypy and
+the coverage floors reach it. **The extraction was verified, not asserted**: `make bench-baselines`
+re-run afterwards produced a `results` block byte-identical to the committed pre-extraction run,
+with an identical key set.
+
+**A defect the gate found on its first real run — one of the nine vendored stations is not on a
+regular hourly grid.** It is short of a complete four-year record by a few dozen hours, and the
+FaultLab suites inherit the gap. `build_features` **refused** it, correctly: every lag, rolling
+window and pressure tendency is defined by position, so a silently missing hour would make `lag_1h`
+mean two hours for every row after it and nothing anywhere would fail.
+
+The reason this surfaced only now is worth recording, because it says something about test coverage
+rather than about the station. **The baseline ladder never went through `build_features` at all** —
+its rolling-MAD rung calls `add_rolling` directly and the other four read raw columns — so four
+years of a gapped station passed through the entire P3 benchmark without complaint. The first code
+to require the grid found the gap immediately, on its first run.
+
+Fixed with `on_regular_hourly_grid`, which reindexes onto the complete grid and makes an unreported
+hour an explicit row of nulls — the truthful encoding, and the one the rolling module's own
+`MINIMUM_WINDOW_COVERAGE` rule was already written to handle. Rows are only ever added; a frame
+already complete is returned untouched. Regularising is left to the **caller** rather than folded
+into `build_features`, because the library's refusal to paper over a gap is a feature and should
+stay one.
+
+**One consequence, small but stated.** That station is now scored on slightly more rows by the
+channel runner than the ladder scored it on. The added rows are entirely unobserved, so channels
+return `None` for them, `average_precision` drops them and precision, recall and F1 are untouched;
+only counts that include clean rows shift, by a few dozen out of several hundred thousand. Aligning
+the ladder would change numbers already committed, so it is deliberately **not** done here and is
+carried as a follow-up for the single P9 benchmark run.
+
+**Decision 3 — Channel A's result is reported as measured, including the part that contradicts
+ADR-0021.** Per §14.6 no number appears here; the run is in `benchmarks/results/`. The shape:
+
+- **Every severity ordering holds.** Channel A's event detection rate is ordered gross above severe
+  above moderate above mild, exactly as all five ladder rungs were. A sixth independent detector
+  agreeing is further evidence that the suites, labels and metrics are consistent with each other.
+- **ADR-0021 predicted Channel A would beat the ladder's z-score and IQR rungs, and that prediction
+  is not borne out.** It detects substantially more events than either, but at a materially worse
+  false-alarm rate, and its average precision is *not* better than the z-score rung's. The two
+  structural advantages argued in ADR-0021 — a fence fitted on clean data, and station-relative
+  scales — did not deliver a clear win on their own. **This is recorded as a negative result. It is
+  not a reason to tune the channel, and certainly not against `test`.**
+- **Channel A preserves almost none of the real extreme weather in the holdout.** It lands squarely
+  in the "sensitive but destroys the real extremes" family the ladder's rolling-MAD rung occupies,
+  rather than in the quiet-but-half-blind family.
+
+That last point is the most useful thing this run produced, and it is not a disappointment — it is
+§4 and §10.4's central claim arriving as a measurement instead of an assertion. **Genuine extreme
+weather is genuinely statistically extreme**, so a purely statistical channel cannot separate it
+from a sensor fault, however well fitted. Nothing in Channel A's three views looks at whether T, P
+and RH remain thermodynamically coherent, which is the only evidence that distinguishes the two.
+Channel D and §11.2's guard exist precisely to close that gap, and P4 now has the size of the gap
+measured before the thing that closes it is written.
+
+**Consequence.** `make bench-channels` is green and will re-run as each of B, C, D and E lands; each
+addition changes `config_hash`, which is the point. The single-channel table is not a phase gate on
+its own — §17.2's P4 gate needs all five channels — and the interesting comparison is not Channel A
+against the rungs but Channel D against Channel A on the extreme-preservation row.

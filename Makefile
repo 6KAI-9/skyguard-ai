@@ -187,6 +187,9 @@ faultlab-verify:  ## P2 gate — determinism, labels, base rate, coverage, holdo
 bench-baselines:  ## P3 gate — the baseline ladder (section 14.3)
 	$(UV) run python scripts/bench_baselines.py 		--scenarios benchmarks/scenarios --out benchmarks/results 		--data-manifest data/MANIFEST.json
 
+bench-channels:  ## P4 gate - each section 10.5 channel benchmarked individually
+	$(UV) run python scripts/bench_channels.py 		--scenarios benchmarks/scenarios --raw data/raw 		--out benchmarks/results --data-manifest data/MANIFEST.json
+
 bench-ablation:  ## P5 gate — the ablation table
 	@echo "make bench-ablation: not implemented until P5 (ROADMAP section 14.3)." >&2; exit 1
 

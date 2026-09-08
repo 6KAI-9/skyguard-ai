@@ -498,10 +498,50 @@ short version is that the contract comes first, then A, D, E, B, C.
       composes `features/rolling.py` and `features/context.py` rather than recomputing either, and
       raises on a missing column instead of quietly scoring on two views. Normalising scales are
       the clean 99.9th percentile floored at a published cutoff. **ADR-0021.**
+- [x] **The per-channel benchmark runner** (`scripts/bench_channels.py`, `make bench-channels`,
+      **exit 0**). The half of §17.2's P4 gate that is not `pytest`. Fits on `data/raw` (the
+      un-injected record), selects each operating point on `val`, scores `test` — three suites,
+      three jobs. Shared runner plumbing moved to `app/eval/harness.py` so both runners measure
+      everything-that-is-not-the-detector identically; the move was verified byte-identical.
+      **ADR-0022.**
 - [ ] **Channel D — thermodynamic coherence** (§10.4). The differentiator.
 - [ ] **Channel E — persistence/context** (§10.5). Raw evidence only; the guard decides meaning.
 - [ ] **Channel B — Isolation Forest** (§10.5). Ranked against its own training-score distribution.
 - [ ] **Channel C — temporal residual** (§10.5). The LightGBM regressor; also the §13 corrector.
+
+### P4 progress — the first measured channel result, and it contradicts its own ADR
+
+**Channel A does not beat the rungs it overlaps, and that is recorded rather than tuned away.**
+ADR-0021 argued that a clean-fitted fence and station-relative scales would give Channel A a
+structural edge over the ladder's z-score and IQR rungs. Measured, it detects substantially more
+events than either but at a materially worse false-alarm rate, and its average precision is not
+better than the z-score rung's. Numbers live in `benchmarks/results/` (§14.6), not here.
+
+**Channel A preserves almost none of the real extreme weather in the holdout**, landing in the same
+"sensitive but destroys the real extremes" family as the rolling-MAD rung. This is the most useful
+thing the run produced and it is not a disappointment: it is §4 and §10.4's central claim arriving
+as a measurement rather than an assertion. Genuine extreme weather *is* statistically extreme, so no
+purely statistical channel can separate it from a sensor fault however well fitted — nothing in
+Channel A's three views asks whether T, P and RH stay thermodynamically coherent. Channel D and
+§11.2's guard exist to close exactly that gap, and its size is now measured before the thing that
+closes it is written.
+
+**Every severity ordering still holds** — Channel A's event detection rate is ordered gross above
+severe above moderate above mild, as all five ladder rungs were. A sixth independent detector
+agreeing is further evidence the suites, labels and metrics are consistent with one another.
+
+### P4 progress — a gapped station the whole of P3 never noticed
+
+**One of the nine vendored stations is not on a regular hourly grid**; it is short of a complete
+four-year record by a few dozen hours, and the FaultLab suites inherit the gap. `build_features`
+refused it on the runner's first real run, which is the check working exactly as designed.
+
+Why it surfaced only now says more about coverage than about the station: **the baseline ladder
+never called `build_features` at all** — its rolling-MAD rung uses `add_rolling` directly and the
+other four read raw columns — so a gapped station passed through the entire P3 benchmark without
+complaint. Fixed by `on_regular_hourly_grid` in the harness, which makes an unreported hour an
+explicit null row. The consequence for comparability is small, real, and recorded in ADR-0022 and in
+the carried follow-ups below.
 
 ### P4 progress — two defects in Channel A, one in code and one in a test
 
@@ -688,6 +728,14 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
    (ADR-0010). It is exposed as the `minimum_stations` query parameter rather than buried, so P8 can
    revise it against the vendored network (§6.2) — with an ADR, since it is part of the frozen
    surface.
+
+10. **The ladder and the channel runner disagree by a few dozen rows on one station.** The channel
+   runner regularises the hourly grid (ADR-0022); the ladder does not, because aligning it would
+   change numbers already committed. The added rows are unobserved, so precision, recall, F1 and
+   average precision are untouched and only clean-row counts shift very slightly — but the two
+   tables are not scored over literally identical row sets, and §14.3 compares them. **Align both at
+   the single P9 benchmark run**, when everything is re-measured once anyway, and say so in
+   `docs/BENCHMARKS.md`.
 
 ## Open decisions — need a human, not an agent
 
