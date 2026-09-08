@@ -1335,3 +1335,82 @@ the first time reproduction has actually been observed, and it covers the select
 score-on-test path end to end. The second results file is committed alongside the first rather than
 replacing it: it is independent evidence, and its `git_sha` names the commit whose code actually
 produced it, which the earlier file — generated at `d022791` and committed in `21f01ae` — does not.
+
+---
+
+## ADR-0020 — The channel contract: bounded by construction, saturating rather than clipping
+
+**Date:** 2026-09-08
+
+**Status:** Accepted. First task of P4.
+
+**Context.** Five channels feed one fusion. ADR-0006 fixed that fusion as **linear in five bounded
+scores**, and that is not a stylistic choice — it is what makes the XAI decomposition exact and
+free, which is why §11.3 can reject KernelSHAP as buying nothing. The linearity has a precondition
+that is one line to state and easy to violate in five separate modules: every channel emits
+`s_X ∈ [0,1]`. A channel returning `1.0000001` breaks §11.2's promise that the guard only ever
+*reduces* a score, and breaks the decomposition's normalisation, and does both far from the channel
+that caused it.
+
+**Decision 1 — boundedness is structural, not conventional.** `ChannelOutput` validates on
+construction and refuses an out-of-range score, a NaN score, or evidence whose length does not match
+the score's. NaN is rejected by name because it satisfies neither `>= 0` nor `<= 1` — both
+comparisons are false — so a naive range check passes it straight through into the fusion.
+
+**Decision 2 — the two normalisers live in one place.** §10.4 scales `|Δe|` against a clean-data
+percentile; §10.5 ranks Isolation Forest scores against the training-score distribution. Both are
+"unbounded evidence becomes a bounded score", so both are written once — `saturate` and
+`rank_against` — and proven once rather than re-derived per channel.
+
+**Decision 3 — `saturate` is `x / (x + scale)`, not `min(x / scale, 1)`.** This is the real decision
+in this ADR, and §10.4's wording ("normalised against … the 99.9th percentile as the scale") invites
+the clipping form. Clipping was rejected on two grounds. It ties every sufficiently extreme fault at
+exactly 1.0, and those ties land at the top of the ranking, which is precisely where precision is
+measured — flattening the head of the PR curve costs real average precision. Worse, it makes a
+40-sigma spike and a 4-sigma spike indistinguishable in the fused score, so §14.3's severity
+stratification would be reported against a score structurally incapable of expressing severity. The
+saturating form is strictly increasing everywhere, bounded by construction, and keeps the percentile
+interpretable: it reads exactly 0.5 at the scale, so "0.5" means "at the edge of what this station
+looked like while healthy".
+
+Degenerate inputs follow the baseline ladder's existing rulings rather than inventing new ones, for
+the reason the ladder already gave — a channel with no spread carries no evidence, and an infinity
+would swamp every combination it entered. A non-positive scale scores every scored row `0.0`;
+negative evidence clamps to `0.0`, since evidence is a magnitude and a negative one is a caller bug;
+`+inf` maps to `1.0` **explicitly**, because IEEE `inf / (inf + scale)` is NaN and would escape the
+range check; `None` and NaN stay `None`, because neither is zero evidence — both are silence.
+
+**Decision 4 — `rank_against` uses `P(ref <= x)`.** Ties count as "at or below", so a value equal to
+every reference point ranks 1.0 rather than 0.5. Fixed here so the channels using it cannot each
+pick the other convention. An empty reference **raises** rather than scoring around the gap: a
+channel scoring against nothing has not been fitted, and the feature library already takes exactly
+this line for an absent input column.
+
+**Decision 5 — channels are fitted, then applied.** Every normalisation reference is per-station and
+must come from clean data — a reference contaminated by the faults it is meant to reveal is a
+reference that hides them. So `fit` and `score` are separate protocol methods and an unfitted
+channel is an error, not a silently unnormalised number.
+
+**A defect found in a test, by watching it fail.** `test_saturate_never_reaches_one_for_finite_
+evidence` asserted `x/(x+scale) < 1` at `x = 1e300` and failed. The code is right and the test was
+wrong: the property holds in the reals but not in IEEE double, where `x + scale == x` once `scale`
+drops below the ULP of `x` — above roughly `9e15 · scale` the sum is a no-op and the quotient is
+exactly 1.0. That is the correct limit and stays inside `[0,1]`, so the test now asserts the
+property at magnitudes evidence can actually reach and a second test pins the ceiling as deliberate
+behaviour, so a later reader does not "fix" it into something that returns 1.0000000001. This is the
+third time hand-checking a claim rather than accepting it has caught something (compare P1 defect 7
+and ADR-0016 §3) — the difference this time is that the test was run before it was believed.
+
+**A duplication removed, and the removal proved rather than asserted.** `baselines.py` carried a
+private `_combine` — max across variables, nulls skipped, all-null restored to `None` — which is
+exactly what the channels need and exactly the kind of second copy ADR-0011 recorded as a defect.
+It now lives in the contract as `combine_max`, with the ladder importing it, and with two guards the
+private version lacked: an empty input and unequal lengths both raise rather than silently
+misaligning every row after the short column. **`make bench-baselines` was re-run after the change
+and its `results` block is byte-identical to the committed pre-refactor run** — every rung, severity
+band, fault type and selected operating point. The refactor is therefore verified as a no-op against
+the numbers rather than argued to be one.
+
+**Consequence.** The contract has no consumer yet, which is the one weakness of taking it first.
+Channel A (statistical) lands next and is where it gets tested rather than admired; if the shape is
+wrong, A is where that shows, and it is cheap to change with one implementation rather than five.

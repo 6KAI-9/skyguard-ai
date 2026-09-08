@@ -53,6 +53,7 @@ import numpy as np
 import polars as pl
 from sklearn.ensemble import IsolationForest
 
+from app.engine.channels.base import combine_max
 from app.engine.features.rolling import add_rolling
 from app.engine.units import (
     HUMIDITY_RANGE_PERCENT,
@@ -90,29 +91,6 @@ _PLAUSIBLE_RANGES: dict[str, tuple[float, float]] = {
 _IQR_FENCE_MULTIPLIER = 1.5
 
 
-def _combine(per_variable: list[pl.Series]) -> pl.Series:
-    """Maximum across variables, ignoring nulls; `None` when all are null.
-
-    `max_horizontal` skips nulls, which is what convention 3 asks for. The
-    all-null case has to be restored afterwards, because "the maximum of
-    nothing" is not zero.
-    """
-    frame = pl.DataFrame(
-        {f"v{index}": series.rename(f"v{index}") for index, series in enumerate(per_variable)}
-    )
-    combined = frame.select(
-        pl.max_horizontal(pl.all()).alias("score"),
-        pl.all_horizontal(pl.all().is_null()).alias("empty"),
-    )
-    return (
-        combined.select(
-            pl.when(pl.col("empty")).then(None).otherwise(pl.col("score")).alias("score")
-        )["score"]
-        .cast(pl.Float64)
-        .rename("score")
-    )
-
-
 def _excess(column: pl.Expr, lower: float, upper: float, scale: float) -> pl.Expr:
     """How far outside `[lower, upper]` a value sits, in units of `scale`.
 
@@ -141,7 +119,7 @@ def fixed_threshold(frame: pl.DataFrame) -> pl.Series:
                 variable
             ]
         )
-    return _combine(per_variable)
+    return combine_max(per_variable)
 
 
 def zscore(frame: pl.DataFrame) -> pl.Series:
@@ -176,7 +154,7 @@ def zscore(frame: pl.DataFrame) -> pl.Series:
                 ((pl.col(variable) - float(centre)) / float(spread)).abs().alias(variable)
             )[variable]
         )
-    return _combine(per_variable)
+    return combine_max(per_variable)
 
 
 def iqr_fence(frame: pl.DataFrame) -> pl.Series:
@@ -201,7 +179,7 @@ def iqr_fence(frame: pl.DataFrame) -> pl.Series:
         per_variable.append(
             frame.select(_excess(pl.col(variable), lower, upper, spread).alias(variable))[variable]
         )
-    return _combine(per_variable)
+    return combine_max(per_variable)
 
 
 def rolling_mad(frame: pl.DataFrame, *, window_hours: int = 24) -> pl.Series:
@@ -241,7 +219,7 @@ def rolling_mad(frame: pl.DataFrame, *, window_hours: int = 24) -> pl.Series:
                 .alias(variable)
             )[variable]
         )
-    return _combine(per_variable)
+    return combine_max(per_variable)
 
 
 def isolation_forest(

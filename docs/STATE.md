@@ -4,11 +4,13 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2 Days 6–9) is **next and not started**.
-`backend/app/engine/channels/` holds only its `__init__.py`. Five channels — A statistical, B
-Isolation Forest, C temporal residual (the LightGBM regressor), D thermodynamic coherence, E
-persistence/context — each emitting `s_X ∈ [0,1]`. Phase gate: `pytest tests/unit/channels -q`
-plus each channel benchmarked individually.
+**P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2 Days 6–9) is **in progress and not tagged**.
+The shared channel contract is in (`engine/channels/base.py`, ADR-0020): boundedness enforced at
+construction, a fitted-then-applied protocol, and the two normalisers every channel needs. None of
+the five channels themselves is written yet — A statistical, B Isolation Forest, C temporal residual
+(the LightGBM regressor), D thermodynamic coherence, E persistence/context, each emitting
+`s_X ∈ [0,1]`. Phase gate: `pytest backend/tests/unit/channels -q` plus each channel benchmarked
+individually. Checkboxes below.
 
 **P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **done and tagged
 `phase-3-green`**. The Polars feature library, PROP-02's leakage test, the evaluation harness's
@@ -80,11 +82,12 @@ cut.
 
 ## Latest gate evidence — partial, and stated as such
 
-Re-measured at `21f01ae` on 2026-09-08, not carried over from the previous session:
-**`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **16** source
-files — `backend/app/engine` and `backend/app/eval` both in scope), `pytest -q`
-(**626 passed** in 59s), provenance (10 files clean), `contract-verify` (`openapi.json` matches the
-live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate.
+Measured on 2026-09-08 with the channel contract in place, not carried over from the previous
+session: **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **17**
+source files — `backend/app/engine` and `backend/app/eval` both in scope), `pytest -q`
+(**654 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the
+live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate. At `21f01ae`, before the
+contract landed, the same gate read 626 passed over 16 files.
 
 **The baseline ladder reproduces exactly.** Re-running the gate five days after the committed run
 produced a `results` block byte-identical to it — every rung, severity band, fault type and selected
@@ -475,28 +478,69 @@ The test was written by the previous session, left uncommitted, and never run. T
 time an unrun handover test has carried a false claim (compare P1 defect 7), and both were caught
 the same way: by hand-computing the expected value instead of accepting it.
 
+## Task checkboxes — §10.4, §10.5 / P4 Channels
+
+Gate for the phase: `pytest backend/tests/unit/channels -q` plus each channel benchmarked
+individually (§17.2). **Not tagged.** Order and reasoning are in the Next action block below; the
+short version is that the contract comes first, then A, D, E, B, C.
+
+- [x] **The channel contract** (`engine/channels/base.py`). `ChannelOutput` refuses an out-of-range
+      or NaN score at construction, so ADR-0006's "fusion is linear in five *bounded* scores" is
+      enforced where it is produced rather than hoped for downstream. The `Channel` protocol is
+      fitted-then-applied, because every normalisation reference is per-station and must come from
+      clean data. Two shared normalisers, `saturate` and `rank_against`, written once and proven
+      once. Decisions and the rejected clipping alternative in **ADR-0020**.
+- [ ] **Channel A — statistical** (§10.5). Modified z-score, IQR fence, climatological percentile.
+      The contract's first real consumer.
+- [ ] **Channel D — thermodynamic coherence** (§10.4). The differentiator.
+- [ ] **Channel E — persistence/context** (§10.5). Raw evidence only; the guard decides meaning.
+- [ ] **Channel B — Isolation Forest** (§10.5). Ranked against its own training-score distribution.
+- [ ] **Channel C — temporal residual** (§10.5). The LightGBM regressor; also the §13 corrector.
+
+### P4 progress — one defect, again in a test, and one duplication removed
+
+**A test asserted a property that is true in the reals and false in floating point.** The
+`saturate` test claimed `x/(x+scale) < 1` for every finite `x` and checked it at `1e300`, where
+`x + scale == x` because the scale is far below the ULP, so the quotient is exactly one and
+the test failed. The code was right. The property now sits at magnitudes evidence can reach, and the
+float ceiling is pinned by its own test so nobody later "fixes" it into something that returns
+1.0000000001 and breaks the range instead. Recorded in ADR-0020.
+
+**`baselines.py`'s private `_combine` is gone**, replaced by the contract's `combine_max`, which
+additionally raises on an empty input and on unequal lengths rather than misaligning rows. The
+change was verified rather than asserted: `make bench-baselines` re-run afterwards produced a
+`results` block byte-identical to the committed pre-refactor run.
+
 ## Next action
 
-**Start P4 · Channels (ROADMAP.md §10.4, §10.5).** P3 is tagged, its gate is green and reproducible,
-and the scope question that held the tag is closed by ADR-0019 rather than by a judgement call. P4
-is greenfield: `backend/app/engine/channels/` holds only `__init__.py` and
-`backend/tests/unit/channels/` is empty.
+**Write Channel A — statistical (§10.5).** P4 is under way: the channel contract landed with
+ADR-0020 and `make ci-python` is green over it. Channel A is the contract's **first real consumer**,
+which is the point — a contract with no implementation has not been tested, only admired. If the
+shape is wrong, A is where it shows, and it is cheap to change against one channel rather than five.
 
-**The first task is the channel contract, not a channel.** All five channels feed a fusion that
-ADR-0006 already fixed as *linear in five bounded scores* — that linearity is what makes the XAI
-decomposition exact and free, and it is the project's strongest explainability claim. So the shared
-protocol has to be pinned before five modules each invent their own shape: every channel takes a
-feature frame and returns `s_X` in `[0,1]` per row, plus the evidence terms its narrative needs, and
-**boundedness is a property test (PROP-03 territory), not a convention**. A channel that can emit
-1.0000001 breaks the guard's multiplicative gate and the exact decomposition at once.
+Channel A is the modified z-score `M_i = 0.6745(x_i − x̃)/MAD` on rolling windows, Tukey's IQR
+fence, and the station's climatological percentile position, combined per observation with
+`combine_max`. Two things to get right, both already settled elsewhere and neither to be
+re-litigated inside the channel: the rolling statistics come from `features/rolling.py`, which
+implements the **exact** two-pass MAD rather than the cheaper substitute (`baselines.py` explains
+why at length), and the climatology z-score comes from `features/context.py`. Channel A composes;
+it does not reimplement.
 
-**Then the channels, in this order and for these reasons:**
+**A overlaps the ladder's z-score and IQR rungs on purpose.** The rungs are the comparator, so
+Channel A must be scored through `app/eval/metrics.py` exactly as they were, and it is expected to
+beat them mainly by being robust and station-relative rather than global. If it does not beat them,
+that is a finding to report, not a reason to tune it against `test`.
 
-1. **A — statistical** (§10.5). Robust modified z-score, IQR fence, climatological percentile. It is
-   the simplest, it depends only on the feature library, and it is the first real consumer of the
-   contract — so it is where the contract gets tested rather than admired. Note it overlaps the
-   ladder's z-score and IQR rungs by design; the rungs are the comparator, and A must be scored
-   through `app/eval/metrics.py` exactly as they were.
+**The contract, for reference, since all five channels sit on it.** ADR-0006 fixed the fusion as
+*linear in five bounded scores*, which is what makes the XAI decomposition exact and free and is the
+project's strongest explainability claim. So the shared protocol is pinned rather than left for five
+modules to each invent: a channel is fitted on clean data, then scores a frame, returning `s_X` in
+`[0,1]` per row plus the evidence terms its narrative quotes. **Boundedness is enforced at
+construction, not by convention** — a channel emitting 1.0000001 would break the guard's
+multiplicative gate and the exact decomposition at once, and would do it far from the cause.
+
+**The remaining channels, in this order and for these reasons:**
+
 2. **D — thermodynamic coherence** (§10.4). The differentiator, and §17.2 says it gets the most
    care. Four parts: the hard `Td > T` violation at score 1.0; `|Δe|` normalised against the
    station's clean 99.9th percentile; robust Mahalanobis on `[ΔT, ΔP, ΔRH, Δe]` with `MinCovDet`

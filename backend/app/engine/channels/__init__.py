@@ -1,1 +1,41 @@
-"""SkyGuard AI."""
+"""The five evidence channels (ROADMAP §10.4, §10.5).
+
+Each channel looks at the same observations through a different lens and emits
+one bounded score per observation:
+
+* **A -- statistical** (`s_A`): robust modified z-score, IQR fence, and the
+  station's own climatological percentile position;
+* **B -- isolation** (`s_B`): Isolation Forest on the clean-training feature
+  matrix, ranked against its own training-score distribution;
+* **C -- temporal** (`s_C`): a per-station, per-variable LightGBM regressor's
+  residual, normalised by the station's robust residual scale. Also the primary
+  corrector (§13);
+* **D -- coherence** (`s_D`): thermodynamic consistency between T, P and RH --
+  the differentiator, and the one §17.2 says gets the most care;
+* **E -- persistence** (`s_E`): run-lengths, variance collapse, missing runs and
+  CUSUM. It emits raw persistence evidence and deliberately does **not** decide
+  what it means: persistence raises suspicion for drift and lowers it for
+  genuine extremes, and §11.2's guard resolves that tension, not this channel.
+
+`base` holds the contract they share -- the bounded output, the fitted-then-
+applied protocol, and the two normalisers that turn unbounded evidence into a
+score the linear fusion can consume.
+"""
+
+from __future__ import annotations
+
+from app.engine.channels.base import (
+    Channel,
+    ChannelOutput,
+    combine_max,
+    rank_against,
+    saturate,
+)
+
+__all__ = [
+    "Channel",
+    "ChannelOutput",
+    "combine_max",
+    "rank_against",
+    "saturate",
+]
