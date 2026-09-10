@@ -37,17 +37,33 @@ acquisition parsers need `units.py`'s conventions, so both sit downstream of §1
 
 ## Today
 
-2026-09-08 — **Day 9** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
+2026-09-11 — **Day 12** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
 official SIH26073 submission deadline — see `docs/PROBLEM_STATEMENT.md`). Hard feature freeze:
-Day 18 (≈2026-09-17).
+Day 18 (≈2026-09-17) — **six days away.**
 
-**The schedule has slipped and the ledger should say so.** The previous working session was
-2026-09-03, Day 4; the four days since carry no commits. §17.2 puts P4 at Days 6–9 and P5 at Days
-9–11, so starting P4 on Day 9 begins it roughly three days late with nine days to feature freeze.
-Nothing is cut on that basis yet — §17.2's own instruction is to reassess **on Day 12**, and its cut
-order when behind is: correction ensemble, then root-cause Stage 2, then the health page, then the
-reanalysis channel. The extreme-event guard, the ablation table and the FAR measurement are never
-cut.
+**Today is the Day-12 reassessment §17.2 names, and it is due now rather than at some point
+"soon".** The previous entry here anticipated it from Day 9; it has arrived. The assessment is
+below and it is deliberately not softened.
+
+**Where the build actually is.** §17.2 puts P4 at Days 6–9 and P5 at Days 9–11, so on the
+schedule P4 closed three days ago and P5 should be closing today. In fact P4 is **three of eight
+items done** — the contract, Channel A, and the benchmark runner — with Channels D, E, B and C
+unwritten, and P5 has not started. P0 is still untagged on the WSL blocker. The engine is roughly
+**one phase and a half behind**, and the gap has not closed since Day 9 because Days 10 and 11
+carry no commits either.
+
+**What is *not* wrong.** Everything built is green and, as of today, everything measured has been
+independently reproduced (see the gate evidence above). The build is behind, not broken — no
+remediation debt is being carried forward, which is what makes the remaining days spendable on new
+work rather than on repair.
+
+**§17.2's cut order, now live:** correction ensemble → root-cause Stage 2 → the health page →
+reanalysis channel. The extreme-event guard, the ablation table and the FAR measurement are
+**never** cut — §17.2 calls them the three things that make this project distinctive, and two of
+them (guard, ablation) are P5, the phase that comes next. **The cut depth is a human decision and
+is logged under "Open decisions" below rather than taken here.** What follows from the assessment
+without needing that decision: P4 finishes with the channels that feed the guard, in the order
+already set, and nothing outside the current task gets built.
 
 ## Task checkboxes — §0 Bootstrap
 
@@ -82,21 +98,38 @@ cut.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured on 2026-09-08 with the channel contract in place, not carried over from the previous
-session: **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **17**
-source files — `backend/app/engine` and `backend/app/eval` both in scope), `pytest -q`
-(**672 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the
-live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate. **`make cov-engine` —
-exit 0**, comfortably clear of its floor; the new `channels/` package sits well above it, its only
-uncovered lines being defensive `isinstance` fallbacks. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
-At `21f01ae`, before P4 began, the same gates read 626 passed over 16 source files.
+Measured on 2026-09-11 at `6914ae4`, and **re-measured rather than carried over — the figures
+this block held until now described a mid-session state the final commit then moved past.** The
+previous session shipped `bench_channels.py` and `eval/harness.py` without returning here, so the
+counts below are two source files and ten tests larger than what it recorded, and the P4 half of
+the gate was missing entirely. **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy`
+(no issues over **19** source files — `backend/app/engine` and `backend/app/eval` both in scope),
+`pytest -q` (**682 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
+matches the live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate.
+**`make bench-channels` — exit 0**, the half of §17.2's P4 gate that is not `pytest`.
+**`make cov-engine` — exit 0**, comfortably clear of its floor; the `channels/` package sits well
+above it, its only uncovered lines being defensive `isinstance` fallbacks. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+**`make cov-physics` — exit 0** at its full-coverage floor, **`make cov` — exit 0**, and
+**`make faultlab-verify` — exit 0** on all six §9.4 assertions, all re-run this session.
+At `21f01ae`, before P4 began, the same gates read 626 passed over 16 source files; the mid-P4
+reading the previous session left here was 672 over 17.
 
 **The baseline ladder reproduces exactly.** Re-running the gate five days after the committed run
 produced a `results` block byte-identical to it — every rung, severity band, fault type and selected
 operating point — differing only in `generated_at` and `git_sha`, with seed, config hash, dataset
 manifest hash and sealed suite digest all matching. Both files are kept in `benchmarks/results/`.
 This is the first observed *reproduction* rather than a claim that the provenance fields would allow
-one (ADR-0019). **`make faultlab` — exit 0**
+one (ADR-0019), and it has now happened a second time — the ladder was re-run again on 2026-09-11
+and reproduced identically for the second time, three files deep.
+
+**The channel benchmark reproduces exactly as well.** Re-running `make bench-channels` on
+2026-09-11, two days after the committed run and at a different `git_sha`, produced a `results`
+block byte-identical to it — Channel A's selected operating point, every severity band and every
+fault type — differing only in `generated_at` and `git_sha`, with seed, config hash, dataset
+manifest hash and sealed suite digest all matching. **Every measured number currently on this
+project's record has now been reproduced at least once, on a later date than the run that produced
+it.** That is the claim §14.6's provenance block exists to support, and it is now evidence rather
+than design intent. **`make faultlab` — exit 0**
 (3 suites × 9 stations, 92 labelled faults each); **`make faultlab-verify` — exit 0** on all six
 §9.4 assertions. `backend/app/faultlab/` sits comfortably above the "elsewhere" coverage floor;
 it is not covered by `cov-engine`, which measures `backend/app/engine/` only. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] --> **`make cov-physics` — exit 0** at
@@ -579,29 +612,51 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Build the per-channel benchmark runner (`make bench-channels`), before Channel D.** This is an
-ordering call and it follows P3's own precedent: §17.2's P4 gate is "`pytest tests/unit/channels -q`
-· **each channel benchmarked individually**", so the runner is in scope for this phase either way,
-and building it now means every channel that follows is measured as it lands instead of five
-unmeasured channels arriving together. P3 already paid for the alternative lesson — "build the
-harness before the fancy models, you cannot tell if a model helps without it."
+**Write Channel D — thermodynamic coherence (`engine/channels/coherence.py`, §10.4). It is the
+differentiator and it is now also the answer to a measured problem.** The runner this block used to
+call for is built and committed (`6914ae4`); the entry that stood here pointed at finished work,
+which is a handoff fault and is recorded as such in ADR-0023.
 
-It is also the honest thing to do about a claim already on the record. ADR-0021 argues Channel A
-should beat the ladder's z-score, IQR and rolling-MAD rungs, for two structural reasons: its fence
-is fitted on clean data rather than on the frame it scores, and its scales are station-relative.
-**That is an argument, not a result**, and it stays an argument until A is scored through
-`app/eval/metrics.py` against the same suites the rungs used. If it turns out A does *not* beat
-them, that is a finding to report — not a reason to tune it, and certainly not against `test`.
+**Channel D is no longer a design intention — it is the response to a number.** Channel A was
+measured and it does what §4 predicted a purely statistical channel would do: it fires on genuine
+extreme weather almost as readily as on sensor faults, because genuine extreme weather *is*
+statistically extreme. No amount of refitting A closes that, and tuning it against `test` is
+forbidden anyway. The gap is closed by asking a different question — not "is this value unusual?"
+but "do T, P and RH still agree with each other?" — and that question is Channel D's entire
+content. **The size of the gap is measured and on the record before the thing that closes it is
+written**, which is the strongest position this project has been in to make a claim to a judge.
 
-The runner should reuse rather than re-invent: `app/eval/metrics.py` scores it, `select_threshold`
-picks the operating point **on `val` only** (ADR-0018 §1 makes the runner enforce that rather than
-the author remember it), and the results JSON carries the same §14.6 provenance block
-`bench_baselines.py` already writes. Channels need fitting on clean data first, which the ladder's
-rungs did not — so the runner has one genuinely new job: split each station's scenario into the
-clean portion that fits the channel and the portion that scores it, without letting a fault reach
-the fit.
+**Its four parts, from §10.4, and the order to build them in.** Each is independently testable and
+the first two are the ones the XAI narrative quotes most:
 
-**Then D, E, B, C**, unchanged and for the reasons below.
+1. **The hard violation: `Td > T` scores 1.0.** Physically impossible, not merely improbable — the
+   dew point cannot exceed the dry-bulb temperature. `physics.py` already computes `Td`, and its
+   property test already asserts `Td ≤ T` holds for every *valid* input, so this channel is
+   detecting exactly the case that property forbids. It is the cheapest true-positive in the
+   system and it must be exact, not saturated.
+2. **`|Δe|` against the station's clean 99.9th percentile**, the same normalisation shape Channel A
+   uses and for the same reason — vapour pressure changes slowly and coherently in real weather, so
+   a large jump in `e` with no corresponding move in T is a humidity-sensor signature.
+3. **Robust Mahalanobis on `[ΔT, ΔP, ΔRH, Δe]`**, with `MinCovDet` fitted **per station on clean
+   data**. This is the part that catches the multivariate case none of the single-variable views
+   can: each delta individually unremarkable, the *combination* impossible. `MinCovDet` because a
+   classical covariance fitted on data containing even a few faults is dragged toward them.
+4. **The combination into `s_D`**, through the contract's `saturate` and `combine_max`, with the
+   hard violation short-circuiting to 1.0 rather than being averaged away by three quiet views.
+
+**Build it against the contract, not around it.** `ChannelOutput` enforces the range at
+construction, `fit`/`score` is the protocol, and `saturate`/`combine_max` are written and proven
+already — Channel A used all four unmodified and that is the evidence they generalise. Every input
+Channel D needs is in `physics.py` and the feature library; **nothing new gets computed here**, and
+a fourth measured variable would need an ADR (§2, the top scope-creep risk).
+
+**Then benchmark it immediately** — `make bench-channels` picks up a second channel with no new
+plumbing, which is the whole reason the runner was built first. The comparison that matters is not
+D against the ladder; it is **D against A on the real-extreme holdout**, because that is the
+comparison the project's central claim lives or dies on. If D does not preserve real extremes
+better than A does, that is a finding to report, exactly as A's own result was.
+
+**Then E, B, C**, unchanged and for the reasons below.
 
 **The contract, for reference, since all five channels sit on it.** ADR-0006 fixed the fusion as
 *linear in five bounded scores*, which is what makes the XAI decomposition exact and free and is the
@@ -739,7 +794,23 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 
 ## Open decisions — need a human, not an agent
 
-None currently open.
+**One open: how deep to cut on the Day-12 reassessment.** §17.2 pre-authorises the *order*
+— correction ensemble → root-cause Stage 2 → the health page → reanalysis channel — so no ADR is
+needed to relitigate scope. What it does not decide is **how far down that list to go**, and that
+is a product call about what the deck shows a judge, not an engineering one. The inputs:
+
+- The engine is roughly a phase and a half behind, with six days to feature freeze (Day 18).
+- Everything built is green and reproduced; there is no repair debt eating the remaining days.
+- P5 (fusion + guard + ablation) contains two of the three things §17.2 says are **never** cut, so
+  it is not a candidate at any depth.
+- The four cuttable items are all P6/P8/§10.6 — none of them blocks P4 or P5, so **this decision
+  does not need to be made today.** It becomes urgent when P6 starts.
+
+**Recommendation, for when it is asked:** cut the reanalysis channel (§10.6) outright — it was
+already conditional on measurably reducing FAR and nothing has measured it — and treat the
+correction ensemble as reducible to its single best member rather than removed, since §13.4's
+"beats ≥3 named baselines" gate is what makes the correction claim credible. Root-cause Stage 2 and
+the health page are the ones to hold as long as possible; they are what the frontend demonstrates.
 
 ## Blockers
 

@@ -1598,3 +1598,62 @@ measured before the thing that closes it is written.
 addition changes `config_hash`, which is the point. The single-channel table is not a phase gate on
 its own — §17.2's P4 gate needs all five channels — and the interesting comparison is not Channel A
 against the rungs but Channel D against Channel A on the extreme-preservation row.
+
+---
+
+## ADR-0023 — The handoff contract fell out of step with the code, and every measured number was re-verified
+
+**Date:** 2026-09-11
+
+**Status:** Accepted. Opens the Day-12 session; no code changed, `docs/STATE.md` did.
+
+**Context.** This session was asked to correct outstanding faults, redo the previous session's work,
+and continue. The previous session (2026-09-08, Day 9) shipped three commits — the channel contract,
+Channel A, and the benchmark runner — and left the working tree clean. The question worth answering
+first was therefore not "what is broken" but "is any of it actually true", because a clean tree and
+a green memory of a gate are not evidence.
+
+**Finding 1 — the code is sound and every measured number reproduces.** Every gate was re-run from
+scratch at `6914ae4`: `make ci-python`, `cov-physics`, `cov-engine`, `cov`, `faultlab-verify`,
+`bench-baselines` and `bench-channels` all exit 0. More usefully, **both benchmarks were re-run and
+compared field by field against their committed results**. Each produced a `results` block
+byte-identical to the committed run — every operating point, severity band and fault type — with
+`seed`, `config_hash`, `dataset_manifest_sha256` and `scenario_suite_digest` all matching, differing
+only in `generated_at` and `git_sha`. The channel benchmark had never been reproduced before; it has
+now. **Every measured number currently on this project's record has been reproduced at least once on
+a later date than the run that produced it**, which is what §14.6's provenance block was designed to
+make possible and had until now only been observed for the ladder.
+
+**Finding 2 — the ledger, not the code, is where the faults were.** `docs/STATE.md` is named by
+`CLAUDE.md` as the handoff contract, with the standing rule that if it does not fully describe where
+the build is, it is wrong. It did not. Three faults, all introduced by the same mistake:
+
+1. **The gate evidence described a mid-session state.** It recorded 672 tests over 17 source files.
+   At `6914ae4` the true figures are **682 over 19** — `bench_channels.py` and `eval/harness.py`
+   landed after the block was written and it was never revisited.
+2. **`make bench-channels` was absent from the evidence entirely**, despite being the previous
+   session's headline deliverable and half of §17.2's P4 exit gate.
+3. **"Next action" instructed the reader to build the benchmark runner** — which was already built,
+   committed, and ticked `[x]` in the checkbox list eight lines above it. A session following the
+   handoff contract literally would have rebuilt finished work.
+
+**Decision — the fix is a rule about ordering, not a bigger checklist.** The three faults share one
+cause: the ledger was updated *before* the last commit of the session rather than after it. The
+execution loop in `CLAUDE.md` step 5 already says commit *then* update `STATE.md`; what went wrong is
+that the session updated the narrative early, committed code afterwards, and never returned. So the
+rule this ADR adds is narrow: **the gate-evidence block is re-measured, not edited** — it is only
+ever written by pasting the output of a run performed at the commit it claims to describe. A number
+in it that nobody re-ran this session does not belong in it. That is the same discipline §14.6
+already imposes on metrics, applied to gate counts, which had quietly escaped it.
+
+**Finding 3 — today is the Day-12 reassessment, and it is due.** §17.2 sets a checkpoint on Day 12
+with a fixed cut order. 2026-09-11 is Day 12. The engine is roughly a phase and a half behind: P4 is
+three of eight items done and P5, scheduled to close today, has not started. The assessment is
+recorded in `STATE.md`'s "Today" block. **The cut depth is logged as an open human decision rather
+than taken here** — §17.2 pre-authorises the order, not the depth, and none of the four cuttable
+items blocks P4 or P5, so the decision is not yet urgent. What is not in question: the extreme-event
+guard, the ablation table and the FAR measurement are never cut, and two of the three are P5.
+
+**Consequence.** No source file changed. `STATE.md`'s gate evidence, "Today", "Next action" and
+"Open decisions" blocks did, and the number-provenance gate stays clean over 10 files. The next
+action is now Channel D, which is where it should have pointed on Day 9.
