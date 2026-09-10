@@ -25,7 +25,7 @@ never move from `RED` to `GREEN` by weakening the test (§1.1).
 | TM-07 | Calibration step offset | `CALIBRATION_OFFSET`, **not** `SPIKE` | `unit/test_root_cause.py` | P6 | TODO |
 | TM-08 | Missing block | `MISSING` | `unit/test_qc_layer0.py` | P1 | GREEN |
 | TM-09 | All variables absent | `COMMUNICATION` — one alert, not three | `unit/test_root_cause.py` | P6 | TODO |
-| TM-10 | Multivariate inconsistency, all values in range | `MULTIVARIATE_INCONSISTENCY` | `unit/channels/test_coherence.py` | P4 | TODO |
+| TM-10 | Multivariate inconsistency, all values in range | `MULTIVARIATE_INCONSISTENCY` | `unit/channels/test_coherence.py` (detection, P4) + `unit/test_root_cause.py` (the label, P6) | P4/P6 | PARTIAL |
 | TM-11 | **`Td > T` injected** | Layer-0 hard flag, score 1.0, no ML invoked | `unit/test_qc_layer0.py` | P1 | GREEN |
 | TM-12 | **Persistent genuine extreme (real heatwave from history)** | **NOT flagged.** Counted in EEPR. | `regression/test_eepr.py` | P5 | TODO |
 | TM-13 | **Real cyclone pressure drop from history** | **NOT flagged** | `regression/test_eepr.py` | P5 | TODO |
@@ -50,11 +50,11 @@ writing it now rather than then.
 
 | ID | Property | Test file | Phase | Status |
 |---|---|---|---|---|
-| PROP-01 | `Td ≤ T` for any generated series, seed, duration | `property/test_physics_invariants.py` | P1 | TODO |
-| PROP-02 | Every feature at `t` computable from data `≤ t` (no leakage) | `property/test_no_leakage.py` | P3 | TODO |
+| PROP-01 | `Td ≤ T` for any generated series, seed, duration | `property/test_physics_invariants.py` **and** `property/test_generator_invariants.py` | P1 | GREEN |
+| PROP-02 | Every feature at `t` computable from data `≤ t` (no leakage) | `property/test_no_leakage.py` | P3 | GREEN |
 | PROP-03 | `F ∈ [0,1]`; channel contributions sum to 1 | `property/test_fusion_bounds.py` | P5 | TODO |
 | PROP-04 | A correction never mutates the raw observation row | `property/test_raw_immutability.py` | P6 | TODO |
-| PROP-05 | Generator and FaultLab byte-identical for a fixed seed | `property/test_determinism.py` | P1 | TODO |
+| PROP-05 | Generator and FaultLab byte-identical for a fixed seed | `property/test_determinism.py` | P1 | GREEN |
 
 ---
 
@@ -111,3 +111,29 @@ Recording either as GREEN now would be exactly the false green §1.1 forbids.
   correct against its own assumptions.
 - **TM-18.** Test *at* the bound, on both sides, not near it. Physical bounds are exactly where
   off-by-one errors hide.
+
+
+## Audit note - 2026-09-11
+
+**PROP-01, PROP-02 and PROP-05 were marked `TODO` in this file while their tests were written,
+committed and green**, and `phase-1-green` and `phase-3-green` were both tagged in that state. This
+file's own rule says a phase cannot be tagged green while a row scheduled for it is `TODO`, so the
+tags were issued in breach of the rule *as recorded* - not in substance, because the tests existed
+and passed the whole time. The audit trail was wrong, not the build.
+
+That distinction is the reason this note exists rather than a silent status flip. A judge who asks
+"how do you know every behavioural row is tested?" is asking about the trail, and a trail that
+disagrees with the repository is worth nothing. Two corrections came out of the check:
+
+* **PROP-01's coverage is split across two files** and this file named only one. The scalar
+  invariant lives in `test_physics_invariants.py`; the "for any generated *series*, seed, duration"
+  half - which is what the row actually claims - lives in `test_generator_invariants.py`. Both are
+  now named.
+* **TM-10 is split across two phases**, which this file recorded as a single P4 row. Detecting a
+  multivariate inconsistency whose values are all in range is Channel D's job and is green
+  (`test_a_multivariate_only_anomaly_is_caught_that_no_single_delta_reveals`). Emitting the
+  `MULTIVARIATE_INCONSISTENCY` *label* is root-cause attribution, which is P6. The row is `PARTIAL`
+  until both halves exist, and P4 must not be tagged on the strength of the first half alone.
+
+**The standing correction:** this file is updated in the same commit as the test whose status it
+records. A status is evidence, and evidence written later is a claim.

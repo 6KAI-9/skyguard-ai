@@ -924,6 +924,36 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
    the single P9 benchmark run**, when everything is re-measured once anyway, and say so in
    `docs/BENCHMARKS.md`.
 
+11. **§14.1's station-holdout split does not exist anywhere.** §14.1 requires a second split beside
+   the chronological one — hold out whole stations, train on the rest — to answer "does it work on a
+   station you didn't train on?" There is no code, no test, no checkbox and no matrix row for it,
+   and until this audit there was no mention of it in this ledger either. **Every channel is fitted
+   per station, so generalisation to an unseen station is currently not just unmeasured but
+   unmeasurable**, and that is the exact question a judge asks about a per-station model. §14.1's
+   literal "stations 1–10 / 11–15" assumes 15 stations; the vendored network has nine (§6.2 permits
+   8–15), so the split needs restating in proportion — seven fitted, two held out — before it is
+   built. **Owner: ML Core. Due: with the P5 ablation table**, which is the first place a
+   generalisation row would be reported.
+
+12. **§14.4's real-label ISD validation is acquired but never evaluated.** The data landed in P1 and
+   its limits are recorded (ADR-0014 §7: seven of nine stations usable, every flag "suspect" rather
+   than "erroneous"). **No evaluation against it has been written.** §6.1 says source 2 "must not be
+   skipped" and §14.4 says "Do not skip it" — it is called the differentiating move, the answer to
+   "your faults are synthetic, so how do you know it works?" It has been carried in this ledger only
+   as prose inside the next-action block, which is not tracking. **Owner: ML Core. Due: P5**, once
+   the fused score exists to evaluate; measuring agreement channel-by-channel first would report a
+   number nobody will quote.
+
+13. **§14.4's clean-data false-alarm audit has not been done.** Run the detector on unmodified real
+   data with no injection, then **hand-classify 20–30 flags** into genuine pre-existing data
+   problems versus false positives, and report the split. It is now possible — three channels and
+   the FAR metric exist — and it is the only item in §14 that deliberately requires human judgement
+   rather than a gate. **Owner: ML Core + QA. Due: P5.**
+
+14. **The §14.3 ladder is missing its "Temporal residual alone" rung**, which needs Channel C. Five
+   of the six pure-baseline rows are measured. Not a defect — a dependency — but recorded here so
+   the ladder is not mistaken for complete when §14.3's table is filled in.
+
 ## Open decisions — need a human, not an agent
 
 **None currently open.**
