@@ -32,6 +32,7 @@ from app.engine.channels.base import (
     saturate,
 )
 from app.engine.channels.coherence import CoherenceChannel
+from app.engine.channels.isolation import IsolationChannel
 from app.engine.channels.persistence import PersistenceChannel
 from app.engine.channels.statistical import StatisticalChannel
 
@@ -39,6 +40,7 @@ __all__ = [
     "Channel",
     "ChannelOutput",
     "CoherenceChannel",
+    "IsolationChannel",
     "PersistenceChannel",
     "StatisticalChannel",
     "combine_max",

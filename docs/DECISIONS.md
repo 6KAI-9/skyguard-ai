@@ -1951,3 +1951,121 @@ for whether its fixture *could* exhibit the property it asserts, not only for wh
 byte-identical to the two-channel run** — adding E perturbed nothing about how either is measured;
 only `config_hash` moved. `pytest backend/tests/unit/channels -q` is green. Channel B (Isolation
 Forest) is next, then Channel C (the LightGBM temporal residual), and then P4's gate and tag.
+
+---
+
+## ADR-0027 — Channel B: a spec requirement that provably cannot matter, and a channel that has not earned its place
+
+**Date:** 2026-09-11
+
+**Status:** Accepted as *built and measured*. Channel B of five; **whether it ships is the P5
+ablation's decision, not this ADR's.** Channel C remains.
+
+**Context.** §10.5 gives Channel B three requirements: fit an Isolation Forest on the clean-training
+feature matrix, set `contamination` from the measured clean-data outlier rate rather than leaving it
+at `'auto'`, and convert `score_samples` to `[0, 1]` by rank against the training-score distribution.
+All three are implemented. One of them turns out to be incapable of affecting the output, and that is
+worth a section rather than a footnote.
+
+**Finding 1 — `contamination` is provably inert here, and it is implemented anyway.** sklearn uses
+`contamination` for exactly one purpose: placing `offset_`, the constant that turns `score_samples`
+into `decision_function`. This channel ranks `score_samples`, which never consults `offset_`; and even
+ranking `decision_function` would give identical output, because **a rank is invariant under any
+monotone transformation** and a constant shift is one. So `s_B` cannot depend on `contamination`.
+
+Requirements 2 and 3 of §10.5 therefore do not interact, and the roadmap could not have known that.
+The response is to satisfy both rather than quietly drop one: the rate is measured, passed to the
+estimator, and recorded on the reference, which is what makes `predict` and `decision_function`
+meaningful to anything downstream that reaches for them. And
+`test_contamination_cannot_change_the_score` **proves** the inertness — two forests, same seed,
+contamination `0.001` and `0.4`, identical scores — rather than asserting it in prose. That test
+exists because the opposite belief is the natural one, and someone trying to make Channel B more or
+less sensitive would otherwise spend an afternoon turning that dial and conclude the channel was
+broken.
+
+**How the rate is measured, and why not with a forest.** Tukey's fence on the clean record: the
+classical published definition of an outlier, independent of the estimator it configures. Measuring a
+dataset's contamination *with the model whose contamination parameter you are setting* is circular,
+and the circle closes quietly. It is measured over the three measured variables only, not over all
+187 feature columns — a rate computed across lags and rolling statistics would count one excursion
+once per column it propagated into, which is not an outlier rate but a smear. A measured rate of
+exactly zero falls back to `'auto'`, because sklearn's interval is `(0, 0.5]` and zero is not in it;
+the fallback is recorded rather than replaced by a small invented floor.
+
+**Finding 2 — the silent-degradation hazard, and the guard against it.** `feature_columns` returns
+whatever columns the frame happens to carry. Hand Channel B a raw observation frame and it fits a
+forest on temperature, pressure and humidity alone — which **is** the baseline ladder's Isolation
+Forest rung, the exact thing §14.3 measures Channel B against — and it would score plausibly forever
+while secretly being the thing it was built to beat. Nothing downstream could tell. `fit` therefore
+refuses any frame lacking the four derived physics columns, which exist only downstream of
+`build_features`. This is the same species of defect as ADR-0024's dead `Td > T` term: a channel that
+is silently not doing its job is worse than one that is loudly wrong.
+
+**Finding 3 — `s_B` saturates and cannot reach 1.0 by extremity.** An Isolation Forest's anomaly
+score is bounded above: a point isolable in a single split has the shortest path there is, and no
+larger value scores higher. Some clean training rows already sit at that ceiling, so ranking against
+them caps `s_B` short of 1.0 — a temperature of `1e12` scores exactly what `1e6` scores. This is a
+real property of the estimator with a consequence for P5: **Channel B can never dominate the fusion
+the way Channel D's hard supersaturation term deliberately does.** It is recorded because a test
+originally asserted `s_B == 1.0` for an extreme row, which is a property Isolation Forests do not
+have.
+
+**Finding 4 — Channel B needs a long clean record, and says so when it does not have one.** The full
+feature matrix includes the climatology z-scores, whose per-(hour, month) cells warm up over roughly
+four months. On a real vendored station about nine rows in ten are complete across all 187 columns;
+on a frame shorter than the warm-up, **none** are, and `fit` raises rather than fitting a forest on
+nothing. Rows incomplete at score time come back `None` — a forest cannot place a point with a hole
+in it, and scoring it clean would credit a rejection never made (ADR-0016 §3).
+
+**Finding 5 — `rank_against` has its first consumer and it generalised.** The contract's second
+normaliser was written and proven in ADR-0020 and had sat unused since. It needed no change. Both of
+`base.py`'s normalisers have now been used by a channel other than the one they were written for,
+which is the evidence the contract was worth pinning.
+
+**The measured result, and it is not flattering.** Numbers live in `benchmarks/results/` (§14.6).
+The expectation was written into `docs/STATE.md` **before** the run, so it cannot be rationalised
+afterwards: Channel B is a general-purpose multivariate outlier detector over the whole feature
+matrix, so it should overlap Channel A most and add least, and the honest question is not whether it
+beats anything but whether it adds a fault type or severity band the other three miss.
+
+**It does not.**
+
+* Channel B has the **worst false-alarm rate of the four**, worse even than Channel A's, the
+  **lowest pointwise precision**, and the **lowest average precision**.
+* Its extreme-event preservation is close to Channel A's — it destroys real extreme weather, for the
+  same reason A does and which §4 predicted: it is a statistical outlier detector, and genuine
+  extremes are statistical outliers.
+* It leads on exactly one fault type, `MULTIVARIATE` — and **Channel D already detects most of
+  those**, so B's lead there is a small increment on ground already covered, bought at the highest
+  false-alarm cost in the set.
+* Every severity ordering holds: gross above severe above moderate above mild.
+
+**What this ADR does *not* decide.** §14.3 says that if an ablation shows a channel contributes
+nothing, cut it and say so. **This is not an ablation.** A single-channel table measures a channel
+alone; the ablation measures what its *removal* costs the fusion, and those differ whenever a
+channel's errors are decorrelated from the others'. A weak channel can still carry evidence no other
+channel has, and the linear fusion is entitled to weight it near zero if it does not. So Channel B is
+built, measured, and recorded as **not having earned its place on the single-channel table**, and the
+`−B` row of §14.3's ablation at P5 is where the decision is properly made. Pre-empting it here would
+be exactly the shortcut §14.3 exists to prevent, in the opposite direction from the usual one.
+
+**Two test defects, both mine, both the recurring species.**
+
+1. **The `s_B == 1.0` assertion above** — a property the estimator does not have. The test now pins
+   the saturation instead, which is the more useful fact.
+2. **An exactly-periodic fixture, for the third time in this project.** The real-library test built
+   temperature as a value repeating identically every day, which gives every hour-of-day/month
+   climatology cell zero variance, nulls `climatology_z` on *every* row, leaves no row complete across
+   the matrix, and makes `fit` correctly refuse. ADR-0017 §4 recorded the first two occurrences of
+   this trap and fixed those fixtures; nothing prevents the next one. **The pattern is now explicit:
+   perfectly regular synthetic data annihilates any estimator that measures variation within a
+   repeating cell**, and every fixture feeding a climatology, a residual scale or a covariance needs
+   aperiodic noise.
+
+In both cases the code was right and the test was wrong, and both failed loudly rather than
+vacuously.
+
+**Consequence.** `make bench-channels` exits 0 over four channels, and **Channels A, D and E are
+byte-identical to the three-channel run** — only `config_hash` moved. The P4 gate's `pytest` half is
+green. Channel C, the LightGBM temporal residual, is the last channel and also §13's primary
+corrector, after which P4 can be gated and tagged.
