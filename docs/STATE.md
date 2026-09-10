@@ -98,15 +98,18 @@ already set, and nothing outside the current task gets built.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured on 2026-09-11 at `6914ae4`, and **re-measured rather than carried over — the figures
-this block held until now described a mid-session state the final commit then moved past.** The
-previous session shipped `bench_channels.py` and `eval/harness.py` without returning here, so the
-counts below are two source files and ten tests larger than what it recorded, and the P4 half of
-the gate was missing entirely. **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy`
-(no issues over **19** source files — `backend/app/engine` and `backend/app/eval` both in scope),
-`pytest -q` (**682 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
+Measured on 2026-09-11 with Channel D in place, and **re-measured rather than carried over.** That
+is now a rule rather than a habit (ADR-0023): this block is only ever written by pasting the output
+of a run performed at the commit it claims to describe, because the figures it held before today
+described a mid-session state the previous session's final commit then moved past — it shipped
+`bench_channels.py` and `eval/harness.py` without returning here, and the P4 half of the gate was
+missing from the evidence entirely. **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy`
+(no issues over **20** source files — `backend/app/engine` and `backend/app/eval` both in scope),
+`pytest -q` (**705 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
 matches the live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate.
-**`make bench-channels` — exit 0**, the half of §17.2's P4 gate that is not `pytest`.
+**`make bench-channels` — exit 0** over **two** channels, the half of §17.2's P4 gate that is not
+`pytest`; **`pytest backend/tests/unit/channels -q` — exit 0** (69 passed), which is the other half,
+green for the channels written so far though the phase still needs all five.
 **`make cov-engine` — exit 0**, comfortably clear of its floor; the `channels/` package sits well
 above it, its only uncovered lines being defensive `isinstance` fallbacks. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
 **`make cov-physics` — exit 0** at its full-coverage floor, **`make cov` — exit 0**, and
@@ -537,10 +540,57 @@ short version is that the contract comes first, then A, D, E, B, C.
       three jobs. Shared runner plumbing moved to `app/eval/harness.py` so both runners measure
       everything-that-is-not-the-detector identically; the move was verified byte-identical.
       **ADR-0022.**
-- [ ] **Channel D — thermodynamic coherence** (§10.4). The differentiator.
+- [x] **Channel D — thermodynamic coherence** (`engine/channels/coherence.py`, §10.4). The
+      differentiator, and now the project's strongest measured result. Three views: the hard
+      supersaturation violation at exactly 1.0, `|Δe|` against the clean 99.9th percentile, and
+      robust Mahalanobis over `[ΔT, ΔP, ΔRH, Δe]` with `MinCovDet` fitted per station on clean data.
+      Registered in `make bench-channels`, which **exits 0** over two channels. **ADR-0024.**
 - [ ] **Channel E — persistence/context** (§10.5). Raw evidence only; the guard decides meaning.
 - [ ] **Channel B — Isolation Forest** (§10.5). Ranked against its own training-score distribution.
 - [ ] **Channel C — temporal residual** (§10.5). The LightGBM regressor; also the §13 corrector.
+
+### P4 progress — Channel D vindicates §4, and its failures are as informative as its wins
+
+**The project's central claim is now a measurement rather than an argument.** §4 says SkyGuard keeps
+genuine extreme weather and rejects sensor failure that mimics it. Channel A measured how badly a
+purely statistical channel does at that — it preserved almost none of the real extremes in the
+holdout. **Channel D preserves the great majority of them**, at a false-alarm rate two orders of
+magnitude below Channel A's, with far higher pointwise precision and average precision, and it
+detects the `MULTIVARIATE` fault type — the one built to be invisible to every single-variable
+check — better than Channel A does. Numbers live in `benchmarks/results/` (§14.6), not here.
+Severity ordering holds: gross above severe above moderate above mild. **ADR-0024.**
+
+**Where Channel D is worse is the more useful half of the result.** Its recall and overall event
+detection rate are *below* Channel A's, and on `FROZEN` and `MISSING` it is close to blind. That is
+the architecture being right, not a defect to tune away: **a frozen sensor emits deltas of exactly
+zero, which is perfectly coherent**, and a missing one emits no deltas at all. A coherence detector
+cannot see a fault that preserves coherence. This is the clearest evidence yet for why §11.1 fuses
+five channels instead of picking one — A and D fail on *disjoint* fault types — and it is why
+Channel E now comes next for a measured reason rather than an ordering preference.
+
+**The violation §10.4 names cannot be observed in this codebase, and the channel says so.**
+`Td > T` is what §10.4 asks for; written literally against the `dew_point` column it is a term that
+can never fire, because `features/derive.py` clamps `td` to `t` below saturation and nulls the whole
+derived block above it. So the channel tests `RH > 100` on the raw column — the same condition by
+exact algebra, not an approximation — and a test asserts the property that forced the choice, so a
+later "correction" back to the roadmap's wording fails loudly instead of silently disabling the term.
+**That term also cannot fire anywhere in the FaultLab suites** (ADR-0015), so its measured
+contribution to the benchmark is exactly zero and is reported as zero.
+
+**Two constants, one derived and one deliberately absent.** The Mahalanobis floor is the 99.9th
+percentile of chi-squared on four degrees of freedom, **computed by inverting the closed-form
+survival function rather than copied from a table** — §1.1's rule about hardcoded expected values
+applies to constants too. `|Δe|` gets *no* floor, because unlike Channel A's three dimensionless
+views it is a physical magnitude with no published "interesting" cutoff, and inventing one would be
+exactly the tuned number §1.1 forbids.
+
+**A degenerate covariance is loud.** `MinCovDet` *warns* rather than raises on a rank-deficient
+cloud, and that warning is the only signal its output is meaningless — so the channel turns warnings
+into errors around the fit in production code, rather than trusting pytest's `filterwarnings = error`
+to catch it, which would protect the tests and leave the runtime path bare. All three degenerate
+paths drop the Mahalanobis view and log why; each is covered by its own test. Two lines remain
+uncovered and both are genuinely unreachable defence — a non-finite distance from a fit whose input
+was already filtered finite, and an `isinstance` fallback of the same class as Channel A's.
 
 ### P4 progress — the first measured channel result, and it contradicts its own ADR
 
@@ -612,10 +662,29 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Write Channel D — thermodynamic coherence (`engine/channels/coherence.py`, §10.4). It is the
-differentiator and it is now also the answer to a measured problem.** The runner this block used to
-call for is built and committed (`6914ae4`); the entry that stood here pointed at finished work,
-which is a handoff fault and is recorded as such in ADR-0023.
+**Write Channel E — persistence/context (`engine/channels/persistence.py`, §10.5). It is next
+because Channel D's measured failures name it, not because the order says so.** Channel D is blind
+to `FROZEN` and `MISSING` by construction — a frozen sensor emits deltas of exactly zero, which is
+perfectly coherent, and a missing one emits no deltas at all (ADR-0024). Those are precisely the
+fault types run-lengths, variance collapse and missing-run length detect. Building E next closes
+the largest measured hole in the channel set rather than adding a fourth opinion about the faults
+already covered.
+
+**Its four parts, from §10.5:** run-lengths of unchanged values; variance collapse over a rolling
+window (`FROZEN`); missing-run length (`MISSING`); and CUSUM for step changes. `features/context.py`
+already emits run-length state, so E composes it rather than recomputing — the same rule Channel A
+follows for rolling and climatology.
+
+**The one thing Channel E must not do.** §10.5 gives it a deliberate ambiguity: persistence *raises*
+suspicion for drift and *lowers* it for genuine extremes — a real heatwave is persistent too.
+**Channel E must not resolve that tension.** It emits the raw persistence evidence and the
+extreme-event guard (§11.2, P5) decides what it means. Resolving it inside E would quietly pre-empt
+the guard, and the guard is one of the three things §17.2 says is never cut.
+
+**Then B, then C**, unchanged and for the reasons below.
+
+*(The previous entry here called for the benchmark runner, which was already built and committed at
+`6914ae4` — a handoff fault recorded in ADR-0023. Channel D followed and is committed; ADR-0024.)*
 
 **Channel D is no longer a design intention — it is the response to a number.** Channel A was
 measured and it does what §4 predicted a purely statistical channel would do: it fires on genuine
@@ -668,13 +737,11 @@ multiplicative gate and the exact decomposition at once, and would do it far fro
 
 **The remaining channels, in this order and for these reasons:**
 
-2. **D — thermodynamic coherence** (§10.4). The differentiator, and §17.2 says it gets the most
-   care. Four parts: the hard `Td > T` violation at score 1.0; `|Δe|` normalised against the
-   station's clean 99.9th percentile; robust Mahalanobis on `[ΔT, ΔP, ΔRH, Δe]` with `MinCovDet`
-   fitted per station on clean data; then the combination into `s_D`. `physics.py` and the feature
-   library already supply every input. Taken second, not last, because the fault-attribution table
-   in §10.4 is simultaneously the guard, the XAI narrative and the results slide — if anything in it
-   does not survive contact with the data, that must be known early, not on Day 15.
+2. ~~**D — thermodynamic coherence** (§10.4).~~ **DONE** (ADR-0024). Taken second rather than last
+   on the argument that §10.4's fault-attribution table is simultaneously the guard, the XAI
+   narrative and the results slide, so it had to meet the data early rather than on Day 15. That
+   call paid: the table's `Td > T` row turned out to be unobservable in this pipeline, and finding
+   it now cost an afternoon instead of a slide.
 3. **E — persistence/context** (§10.5). Run-lengths, variance collapse (`FROZEN`), missing-run
    length, CUSUM for step changes. Cheap, and it carries §10.5's deliberate ambiguity: persistence
    *raises* suspicion for drift and *lowers* it for genuine extremes. **Channel E must not resolve

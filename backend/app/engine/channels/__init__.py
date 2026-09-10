@@ -31,11 +31,13 @@ from app.engine.channels.base import (
     rank_against,
     saturate,
 )
+from app.engine.channels.coherence import CoherenceChannel
 from app.engine.channels.statistical import StatisticalChannel
 
 __all__ = [
     "Channel",
     "ChannelOutput",
+    "CoherenceChannel",
     "StatisticalChannel",
     "combine_max",
     "rank_against",

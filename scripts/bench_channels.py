@@ -56,6 +56,7 @@ if str(_REPO_ROOT / "backend") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "backend"))
 
 from app.engine.channels.base import Channel  # noqa: E402
+from app.engine.channels.coherence import CoherenceChannel  # noqa: E402
 from app.engine.channels.statistical import StatisticalChannel  # noqa: E402
 from app.engine.features import build_features  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
@@ -96,6 +97,11 @@ CHANNELS: tuple[ChannelSpec, ...] = (
         name="statistical",
         label="Channel A - statistical: modified z, IQR fence, climatology (10.5)",
         factory=StatisticalChannel,
+    ),
+    ChannelSpec(
+        name="coherence",
+        label="Channel D - coherence: supersaturation, |delta e|, robust Mahalanobis (10.4)",
+        factory=CoherenceChannel,
     ),
 )
 

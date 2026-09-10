@@ -1657,3 +1657,109 @@ guard, the ablation table and the FAR measurement are never cut, and two of the 
 **Consequence.** No source file changed. `STATE.md`'s gate evidence, "Today", "Next action" and
 "Open decisions" blocks did, and the number-provenance gate stays clean over 10 files. The next
 action is now Channel D, which is where it should have pointed on Day 9.
+
+---
+
+## ADR-0024 — Channel D: the violation §10.4 names cannot be observed, and the differentiator is measured
+
+**Date:** 2026-09-11
+
+**Status:** Accepted. Fourth task of P4, and the channel §17.2 says gets the most care.
+
+**Context.** Channel D is the differentiator. §4's central claim is that SkyGuard keeps genuine
+extreme weather and rejects sensor failure that mimics it, and ADR-0022 turned the need for that
+claim into a measurement: Channel A detects real extremes almost as readily as it detects faults,
+because genuine extreme weather *is* statistically extreme. No refitting closes that gap. Only a
+different question does — not "is this value unusual?" but "do T, P and RH still agree with each
+other?" This is the channel that asks it.
+
+**Decision 1 — the hard violation reads raw `humidity`, because `Td > T` is unobservable here.**
+§10.4 words the impossible case as `Td > T` and asks for score 1.0. Written literally against this
+codebase — comparing the `dew_point` column with `temperature` — that term **can never fire on any
+input in the system**, and two independent mechanisms in `features/derive.py` guarantee it: below
+saturation `td` is clamped to `t`, and above `RH = 100` the entire derived block is nulled. Both
+behaviours are correct and were added for good reasons of their own; together they erase exactly the
+evidence §10.4 wants read. A channel following the roadmap's wording would carry a term that is
+silently dead rather than loudly wrong, which is the worse of the two failures.
+
+So the channel tests `RH > 100` on the raw column. That is **not an approximation** of §10.4's
+condition — it is the same condition. `e = e_s(T)·RH/100`, so `Td > T` iff `e > e_s(T)` iff
+`RH > 100`. The comparison is strict: exactly 100 per cent is ordinary fog and monsoon cloud, and
+`physics.dew_point` already documents that boundary for the same reason.
+`test_the_derived_dew_point_column_can_never_show_the_violation` holds the design in place by
+asserting the property that motivated it, rather than by a comment that would rot.
+
+**And its measured contribution to the benchmark is exactly zero, which is stated rather than
+hidden.** ADR-0015 already established that `Td > T` is unreachable through FaultLab: it requires
+`RH > 100`, which is a plain Layer-0 range violation, and the multivariate injector deliberately
+reverses direction rather than manufacture one. So every number Channel D scores comes from the
+other two views. The term earns its place against *live* data, where a humidity sensor really can
+report 105 per cent. Presenting it as contributing to the benchmarked result would be a claim the
+suites do not support.
+
+**Decision 2 — one view is floored and the other deliberately is not.** Channel A floors each of its
+three scales at a published cutoff (3.5 modified sigmas, 1.5 IQRs, 3 sigma), so a very quiet station
+cannot make it hypersensitive. Channel D's two normalised views are asymmetric here, and the
+asymmetry is the point:
+
+* **`|Δe|` gets no floor.** It is a physical magnitude in hPa, not a dimensionless statistic, and
+  there is no published value at which a vapour-pressure change becomes "interesting". Any floor
+  would be a number chosen rather than derived, which §1.1 forbids. The degenerate case — a station
+  whose clean `Δe` never moves — is handled by `saturate`'s existing documented branch, which scores
+  no evidence rather than infinite sensitivity.
+* **The Mahalanobis distance is floored, because chi-squared supplies the cutoff `|Δe|` lacks.**
+  Under multivariate normality the squared distance over `p` variables is chi-squared with `p`
+  degrees of freedom, so its 99.9th percentile is exactly the conventional "not from that
+  distribution" cutoff. It is **computed, not quoted**: at four degrees of freedom the survival
+  function is elementary, `P(X > x) = exp(-x/2)·(1 + x/2)`, and the module inverts it by bisection.
+  §1.1's rule about hardcoded expected values applies to constants too — a transcription error in a
+  table lookup is invisible, and this one sets the sensitivity floor of the differentiating channel.
+  Its test checks the identity rather than the digits.
+
+`MinCovDet` rather than a classical covariance, for the same reason the fence is fitted on clean
+data: a covariance estimated from data containing even a few faults is dragged toward them, and the
+reference then hides what it exists to reveal.
+
+**Decision 3 — a covariance that cannot be fitted makes the view silent *and* says so.** Three
+degeneracies can stop the robust fit: too few complete clean rows (below twice the number of
+variables plus one, where the estimator's own support set is no larger than the dimension and the
+result is singular by construction), a cloud that is not full rank, and — defensively — a fit that
+returns non-finite distances on its own training rows. In every case the Mahalanobis view is dropped
+rather than used, and a warning is logged.
+
+The subtlety worth recording: **`MinCovDet` warns rather than raises on a rank-deficient cloud**, and
+that warning is the only signal its output is meaningless. The channel therefore turns warnings into
+errors around the fit itself, in production code, instead of relying on the project's
+`filterwarnings = error` pytest setting — that setting protects the tests, not the runtime path. A
+differentiating channel that has quietly stopped differentiating is the most expensive silent
+failure this project could ship, because nothing downstream can distinguish "coherent" from "not
+looking".
+
+**The measured result — §4's claim, arriving as a measurement.** Numbers live in
+`benchmarks/results/` (§14.6), not here. Their shape:
+
+* **Channel D preserves the great majority of the real extreme weather in the holdout, where Channel
+  A preserved almost none.** This is the most important result the project has produced. §14.2's
+  extreme-event preservation rate is the metric §4 exists to move, and between the statistical
+  channel and the coherence channel it moves by more than an order of magnitude.
+* **Its false-alarm rate is lower than Channel A's by two orders of magnitude**, and its pointwise
+  precision and average precision are both far higher. The operating point was still chosen on `val`
+  and applied to `test`, unchanged (ADR-0018 §1).
+* **It detects the `MULTIVARIATE` fault type better than Channel A does** — the fault built to be
+  invisible to every single-variable check, caught by the channel built to see it.
+* **Every severity ordering holds**: gross above severe above moderate above mild.
+
+**And where it is worse, which matters just as much.** Channel D's recall and overall event
+detection rate are **below** Channel A's, and on two fault types it is close to blind: `FROZEN` and
+`MISSING`. That is not a defect, and it is not tuning-away material — it is the architecture being
+correct. **A frozen sensor emits deltas of exactly zero, which is perfectly coherent**, and a
+missing one emits no deltas at all. A coherence detector cannot see a fault that preserves
+coherence. This is the clearest evidence yet for why §11.1 fuses five channels instead of choosing
+one: A and D fail on disjoint fault types, and Channel E — run-lengths, variance collapse, missing
+runs — is precisely the channel that catches what D structurally cannot.
+
+**Consequence.** `make bench-channels` exits 0 over two channels, and **Channel A's result block is
+byte-identical to the single-channel run** — adding D perturbed nothing about how A is measured.
+Only `config_hash` changed, which is what it is for. The P4 gate's `pytest` half passes over the
+channels package. Channel E is next, and it is now next for a measured reason rather than an
+ordering preference: it covers exactly the fault types this ADR shows Channel D cannot.
