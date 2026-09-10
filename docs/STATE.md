@@ -4,13 +4,16 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2 Days 6–9) is **in progress and not tagged**.
-The shared channel contract is in (`engine/channels/base.py`, ADR-0020): boundedness enforced at
-construction, a fitted-then-applied protocol, and the two normalisers every channel needs. None of
-the five channels themselves is written yet — A statistical, B Isolation Forest, C temporal residual
-(the LightGBM regressor), D thermodynamic coherence, E persistence/context, each emitting
-`s_X ∈ [0,1]`. Phase gate: `pytest backend/tests/unit/channels -q` plus each channel benchmarked
-individually. Checkboxes below.
+**P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2's P4 row) is **in progress and not tagged**, at
+**4 of 8 items**. In: the shared channel contract (`engine/channels/base.py`, ADR-0020) — boundedness
+enforced at construction, a fitted-then-applied protocol, the two normalisers every channel needs;
+**Channel A statistical** (ADR-0021); the **per-channel benchmark runner** (ADR-0022); and
+**Channel D thermodynamic coherence** (ADR-0024), which is where §4's central claim stopped being an
+argument and became a measurement. Remaining: **E persistence/context**, **B Isolation Forest**, and
+**C temporal residual** (the LightGBM regressor), each emitting `s_X ∈ [0,1]`. Phase gate:
+`pytest backend/tests/unit/channels -q` plus each channel benchmarked individually — the first half
+is green for what exists, the second runs over two channels, and neither closes the phase until all
+five are in. Checkboxes below.
 
 **P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **done and tagged
 `phase-3-green`**. The Polars feature library, PROP-02's leakage test, the evaluation harness's
@@ -35,35 +38,37 @@ Starting P1 with the physics module rather than with acquisition is a dependency
 reshuffle of §17.2: the synthetic generator (§6.4) derives RH from `e` and `e_s(T)`, and the
 acquisition parsers need `units.py`'s conventions, so both sit downstream of §10.2.
 
-## Today
+## Sequence position
 
-2026-09-11 — **Day 12** (ROADMAP.md §17.2). Internal hackathon deadline: 2026-09-20 (also the
-official SIH26073 submission deadline — see `docs/PROBLEM_STATEMENT.md`). Hard feature freeze:
-Day 18 (≈2026-09-17) — **six days away.**
+**The project runs on an Active Development Sequence, not on the calendar.** "Day X" in
+ROADMAP.md §17.2 denotes a position in the build order, not a date. **The sequence advances only
+when work happens** — a gap in activity pauses it, it does not fast-forward. §17.2's date-based
+Day-12 reassessment trigger is **suspended**, and no feature is cut on the basis of elapsed wall
+time. Human directive, 2026-09-11; recorded in **ADR-0025**, which supersedes §17.2's scheduling
+column for all planning purposes.
 
-**Today is the Day-12 reassessment §17.2 names, and it is due now rather than at some point
-"soon".** The previous entry here anticipated it from Day 9; it has arrived. The assessment is
-below and it is deliberately not softened.
+**Where the build is, stated in sequence rather than in days.** **P4 · Channels is 4 of 8 items
+done** — the channel contract, Channel A, the per-channel benchmark runner, and Channel D. Channels
+E, B and C remain, then the phase gate and tag. P5 (fusion + guard + ablation) follows and has not
+started. P0 remains untagged on the WSL blocker, which is a deliberate deferral rather than an open
+blocker (`docs/BLOCKERS.md`).
 
-**Where the build actually is.** §17.2 puts P4 at Days 6–9 and P5 at Days 9–11, so on the
-schedule P4 closed three days ago and P5 should be closing today. In fact P4 is **three of eight
-items done** — the contract, Channel A, and the benchmark runner — with Channels D, E, B and C
-unwritten, and P5 has not started. P0 is still untagged on the WSL blocker. The engine is roughly
-**one phase and a half behind**, and the gap has not closed since Day 9 because Days 10 and 11
-carry no commits either.
+**Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
+number on the record has been independently reproduced at a later commit than the run that produced
+it. **No remediation debt is being carried forward** — the next unit of work is new work, not
+repair, which is the only progress metric that means anything under a sequential model.
 
-**What is *not* wrong.** Everything built is green and, as of today, everything measured has been
-independently reproduced (see the gate evidence above). The build is behind, not broken — no
-remediation debt is being carried forward, which is what makes the remaining days spendable on new
-work rather than on repair.
+**What still holds from §17.2, and what does not.** The **order** stands: P4 → P5 → P6, with the
+channels that feed the extreme-event guard finishing before the guard is built. The **cut list**
+stands as a contingency if scope is ever deliberately reduced — correction ensemble → root-cause
+Stage 2 → health page → reanalysis channel — and the extreme-event guard, the ablation table and
+the FAR measurement remain the three things that are never cut. What no longer applies is any
+*trigger* that fires on elapsed calendar time.
 
-**§17.2's cut order, now live:** correction ensemble → root-cause Stage 2 → the health page →
-reanalysis channel. The extreme-event guard, the ablation table and the FAR measurement are
-**never** cut — §17.2 calls them the three things that make this project distinctive, and two of
-them (guard, ablation) are P5, the phase that comes next. **The cut depth is a human decision and
-is logged under "Open decisions" below rather than taken here.** What follows from the assessment
-without needing that decision: P4 finishes with the channels that feed the guard, in the order
-already set, and nothing outside the current task gets built.
+**One external fact that a sequence model cannot move, recorded here so it is never a surprise:**
+the SIH26073 submission deadline is fixed by the organisers, not by this project
+(`docs/PROBLEM_STATEMENT.md`). It is not a planning input under this model and nothing is cut
+against it — it is simply a date that exists outside the sequence.
 
 ## Task checkboxes — §0 Bootstrap
 
@@ -861,23 +866,13 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 
 ## Open decisions — need a human, not an agent
 
-**One open: how deep to cut on the Day-12 reassessment.** §17.2 pre-authorises the *order*
-— correction ensemble → root-cause Stage 2 → the health page → reanalysis channel — so no ADR is
-needed to relitigate scope. What it does not decide is **how far down that list to go**, and that
-is a product call about what the deck shows a judge, not an engineering one. The inputs:
+**None currently open.**
 
-- The engine is roughly a phase and a half behind, with six days to feature freeze (Day 18).
-- Everything built is green and reproduced; there is no repair debt eating the remaining days.
-- P5 (fusion + guard + ablation) contains two of the three things §17.2 says are **never** cut, so
-  it is not a candidate at any depth.
-- The four cuttable items are all P6/P8/§10.6 — none of them blocks P4 or P5, so **this decision
-  does not need to be made today.** It becomes urgent when P6 starts.
-
-**Recommendation, for when it is asked:** cut the reanalysis channel (§10.6) outright — it was
-already conditional on measurably reducing FAR and nothing has measured it — and treat the
-correction ensemble as reducible to its single best member rather than removed, since §13.4's
-"beats ≥3 named baselines" gate is what makes the correction claim credible. Root-cause Stage 2 and
-the health page are the ones to hold as long as possible; they are what the frontend demonstrates.
+The previous entry here asked how deep to cut on §17.2's Day-12 reassessment. **It is withdrawn,
+not answered** — ADR-0025 suspends the date-based trigger that raised it, and no time-based cut
+decision is to be logged here again. Scope reductions, if any are ever wanted, are a deliberate
+product choice made on their own merits and would arrive as a directive, not as a consequence of
+elapsed days.
 
 ## Blockers
 

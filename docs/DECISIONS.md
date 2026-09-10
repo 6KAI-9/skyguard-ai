@@ -1763,3 +1763,68 @@ byte-identical to the single-channel run** — adding D perturbed nothing about 
 Only `config_hash` changed, which is what it is for. The P4 gate's `pytest` half passes over the
 channels package. Channel E is next, and it is now next for a measured reason rather than an
 ordering preference: it covers exactly the fault types this ADR shows Channel D cannot.
+
+---
+
+## ADR-0025 — The build runs on an Active Development Sequence, not on the calendar
+
+**Date:** 2026-09-11
+
+**Status:** Accepted by human directive. **Supersedes ROADMAP.md §17.2's scheduling column for all
+planning purposes.** §17.2's *ordering* and its *cut list* survive; its dates and its Day-12 trigger
+do not.
+
+**Context.** §17.2 is a day-by-day table: P4 at Days 6–9, P5 at Days 9–11, a feature freeze at Day
+18, and a reassessment trigger that fires "if you are behind on Day 12" with a fixed cut order
+behind it. Two sessions in a row read that table against the wall clock and reported the build as
+"behind" — ADR-0023's Day-12 assessment being the most recent — because calendar days had elapsed
+between sessions in which no work happened.
+
+That reading is wrong, and it is wrong in a way that costs something. Elapsed time in which nobody
+worked is not slippage; it is absence. Treating it as slippage manufactures schedule pressure out of
+nothing, and schedule pressure is precisely the condition under which the shortcuts §1.1 forbids
+start to look reasonable — a narrowed test, a tuned constant, a phase declared green on a gate
+nobody re-ran. A trigger that fires on the clock rather than on the work will eventually fire when
+the build is perfectly healthy, and it will ask for cuts that no evidence supports.
+
+**Decision — "Day X" denotes a position in the build order, and the sequence advances only when work
+advances.** A gap in activity **pauses** the sequence; it does not fast-forward it. Three concrete
+consequences:
+
+1. **§17.2's Day-12 reassessment trigger is suspended.** No feature is cut, and no cut is proposed,
+   on the basis of elapsed wall time.
+2. **`docs/STATE.md` reports a sequence position, not a date.** Its "Today" section is now
+   "Sequence position", and it states progress as items completed within the phase — currently P4 at
+   4 of 8 — rather than as days ahead of or behind a table.
+3. **No time-based cut question is logged under "Open decisions" again.** The entry ADR-0023 opened
+   there is withdrawn rather than answered. If scope is ever reduced it will be a deliberate product
+   choice argued on its merits, arriving as a directive.
+
+**What explicitly survives.** §17.2 is not discarded, only its clock:
+
+* the **phase ordering** — P4 → P5 → P6, with the channels that feed the extreme-event guard
+  finishing before the guard is built;
+* the **cut list**, retained as a contingency for a deliberate scope reduction rather than as
+  something a date can trigger: correction ensemble → root-cause Stage 2 → health page → reanalysis
+  channel;
+* the **never-cut three** — the extreme-event guard, the ablation table, and the FAR measurement.
+  §17.2 calls them what makes this project distinctive and nothing here weakens that.
+
+**One fact recorded so the model cannot hide it.** The SIH26073 submission deadline is set by the
+organisers and sits outside this project's control (`docs/PROBLEM_STATEMENT.md`). A sequence model
+does not move it and does not claim to. It is simply not a planning input under this ADR: nothing is
+cut against it, and no work is reordered because of it. It is noted here rather than omitted,
+because a governance decision that quietly deletes an external constraint from the record is a worse
+failure than one that states its own boundary.
+
+**Why this is an ADR rather than an edit to `docs/ROADMAP.md`.** ROADMAP.md is the build contract and
+`CLAUDE.md` gives it precedence on conflict, so a divergence from it is recorded here and superseded
+by ADR rather than rewritten in place — the same treatment ADR-0019 gave §17.2's P3 row when that
+was misread. The log stays append-only and the contract stays readable as what was originally
+agreed.
+
+**Consequence.** `docs/STATE.md`'s "Today" block became "Sequence position"; its "Open decisions"
+section is empty again; `CLAUDE.md`'s binding-constraints section states the sequential model, so it
+loads into every future session's context and the calendar misreading cannot recur from a cold
+start. The next action is unchanged and was never date-driven: Channel E, which closes the `FROZEN`
+and `MISSING` gaps ADR-0024 measured Channel D structurally cannot see.

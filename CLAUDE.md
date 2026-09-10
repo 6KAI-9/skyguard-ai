@@ -16,7 +16,17 @@ using thermodynamic coherence between T/P/RH rather than thresholds on any one v
 
 ## Binding constraints (ROADMAP.md §3)
 
-- Prototype due **20 Sept 2026** for the college internal round. Hard feature freeze **Day 18**.
+- **The build runs on an Active Development Sequence, not on the calendar (ADR-0025).** "Day X" in
+  ROADMAP.md §17.2 is a **position in the build order**, never a date. The sequence advances only
+  when work advances — a gap in activity **pauses** it and does not fast-forward it. So: never
+  compute how "behind" the build is from elapsed wall time, never propose a feature cut on that
+  basis, and never log a time-based cut question under "Open decisions". §17.2's **ordering**, its
+  **cut list** (as a contingency for a deliberate scope reduction) and its **never-cut three** —
+  extreme-event guard, ablation table, FAR measurement — all still stand; only its clock does not.
+  The SIH26073 submission deadline is fixed by the organisers and sits outside the sequence; it is
+  not a planning input and nothing is cut against it.
+- Report progress as **items completed within the current phase**, and as what is green and
+  reproduced. That is the only progress metric a sequential model admits.
 - **Zero runtime budget.** CPU only, free datasets, no paid APIs/hosting. `docker compose up`
   on localhost is the deployment target. Colab/Kaggle free tier for training experiments only,
   never in the runtime path.
