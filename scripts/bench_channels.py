@@ -57,6 +57,7 @@ if str(_REPO_ROOT / "backend") not in sys.path:
 
 from app.engine.channels.base import Channel  # noqa: E402
 from app.engine.channels.coherence import CoherenceChannel  # noqa: E402
+from app.engine.channels.persistence import PersistenceChannel  # noqa: E402
 from app.engine.channels.statistical import StatisticalChannel  # noqa: E402
 from app.engine.features import build_features  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
@@ -102,6 +103,11 @@ CHANNELS: tuple[ChannelSpec, ...] = (
         name="coherence",
         label="Channel D - coherence: supersaturation, |delta e|, robust Mahalanobis (10.4)",
         factory=CoherenceChannel,
+    ),
+    ChannelSpec(
+        name="persistence",
+        label="Channel E - persistence: repeats, variance collapse, missing runs, CUSUM (10.5)",
+        factory=PersistenceChannel,
     ),
 )
 

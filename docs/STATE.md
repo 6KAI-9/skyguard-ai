@@ -5,12 +5,14 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2's P4 row) is **in progress and not tagged**, at
-**4 of 8 items**. In: the shared channel contract (`engine/channels/base.py`, ADR-0020) — boundedness
+**5 of 8 items**. In: the shared channel contract (`engine/channels/base.py`, ADR-0020) — boundedness
 enforced at construction, a fitted-then-applied protocol, the two normalisers every channel needs;
 **Channel A statistical** (ADR-0021); the **per-channel benchmark runner** (ADR-0022); and
 **Channel D thermodynamic coherence** (ADR-0024), which is where §4's central claim stopped being an
-argument and became a measurement. Remaining: **E persistence/context**, **B Isolation Forest**, and
-**C temporal residual** (the LightGBM regressor), each emitting `s_X ∈ [0,1]`. Phase gate:
+argument and became a measurement; and **Channel E persistence/context** (ADR-0026), which closed
+both fault types D was blind to and found one nothing had ever detected. Remaining: **B Isolation
+Forest** and **C temporal residual** (the LightGBM regressor), each emitting `s_X ∈ [0,1]`. Phase
+gate:
 `pytest backend/tests/unit/channels -q` plus each channel benchmarked individually — the first half
 is green for what exists, the second runs over two channels, and neither closes the phase until all
 five are in. Checkboxes below.
@@ -47,7 +49,7 @@ Day-12 reassessment trigger is **suspended**, and no feature is cut on the basis
 time. Human directive, 2026-09-11; recorded in **ADR-0025**, which supersedes §17.2's scheduling
 column for all planning purposes.
 
-**Where the build is, stated in sequence rather than in days.** **P4 · Channels is 4 of 8 items
+**Where the build is, stated in sequence rather than in days.** **P4 · Channels is 5 of 8 items
 done** — the channel contract, Channel A, the per-channel benchmark runner, and Channel D. Channels
 E, B and C remain, then the phase gate and tag. P5 (fusion + guard + ablation) follows and has not
 started. P0 remains untagged on the WSL blocker, which is a deliberate deferral rather than an open
@@ -109,11 +111,11 @@ of a run performed at the commit it claims to describe, because the figures it h
 described a mid-session state the previous session's final commit then moved past — it shipped
 `bench_channels.py` and `eval/harness.py` without returning here, and the P4 half of the gate was
 missing from the evidence entirely. **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy`
-(no issues over **20** source files — `backend/app/engine` and `backend/app/eval` both in scope),
-`pytest -q` (**705 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
+(no issues over **21** source files — `backend/app/engine` and `backend/app/eval` both in scope),
+`pytest -q` (**724 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
 matches the live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate.
-**`make bench-channels` — exit 0** over **two** channels, the half of §17.2's P4 gate that is not
-`pytest`; **`pytest backend/tests/unit/channels -q` — exit 0** (69 passed), which is the other half,
+**`make bench-channels` — exit 0** over **three** channels, the half of §17.2's P4 gate that is not
+`pytest`; **`pytest backend/tests/unit/channels -q` — exit 0** (88 passed), which is the other half,
 green for the channels written so far though the phase still needs all five.
 **`make cov-engine` — exit 0**, comfortably clear of its floor; the `channels/` package sits well
 above it, its only uncovered lines being defensive `isinstance` fallbacks. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
@@ -550,9 +552,56 @@ short version is that the contract comes first, then A, D, E, B, C.
       supersaturation violation at exactly 1.0, `|Δe|` against the clean 99.9th percentile, and
       robust Mahalanobis over `[ΔT, ΔP, ΔRH, Δe]` with `MinCovDet` fitted per station on clean data.
       Registered in `make bench-channels`, which **exits 0** over two channels. **ADR-0024.**
-- [ ] **Channel E — persistence/context** (§10.5). Raw evidence only; the guard decides meaning.
+- [x] **Channel E — persistence/context** (`engine/channels/persistence.py`, §10.5). Four views:
+      repetitions (`identical_run - 1`), variance collapse against the clean **low** tail,
+      missing-run length, and CUSUM with its published `k = 0.5` / `h = 5`. Closes both fault types
+      ADR-0024 measured Channel D blind to, and detects `COMMUNICATION`, which **no channel had ever
+      detected**. §10.5's persistence/extreme ambiguity is held open *structurally* — no view reads
+      any variable but its own. `make bench-channels` **exits 0** over three channels. **ADR-0026.**
 - [ ] **Channel B — Isolation Forest** (§10.5). Ranked against its own training-score distribution.
 - [ ] **Channel C — temporal residual** (§10.5). The LightGBM regressor; also the §13 corrector.
+
+### P4 progress — Channel E closes both of D's gaps, and finds a fault type nobody was detecting
+
+**The two gaps ADR-0024 measured are closed.** Channel E has the best `FROZEN` and `MISSING`
+detection rate of the three channels built, on `MISSING` against a channel that scores exactly zero
+there. That was the task, and it is done. Numbers in `benchmarks/results/` (§14.6).
+
+**The more valuable result was not the task.** **`COMMUNICATION` was being detected by nothing at
+all** — Channels A and D both score exactly zero on it — and Channel E detects three quarters of
+those events. An entire fault type had no detector anywhere in the system, and the fact was
+invisible until a third channel was measured against the same suites. This is the argument for
+benchmarking each channel as it lands rather than five at the end, arriving as evidence.
+
+**Channel E also has the highest extreme-event preservation rate of the three, above Channel D's.**
+Consistent rather than surprising: genuine extreme weather does not repeat a value exactly and does
+not stop reporting, so persistence evidence is nearly orthogonal to real extremes. Its false-alarm
+rate is second only to D's, and every severity ordering holds.
+
+**Complementarity is now a table, not a claim.** Across the nine fault types the best detector is A
+on five, D on one, E on three — and **no channel is best on a fault type another channel is best
+on.** E scores zero on `MULTIVARIATE`, `NOISE` and `DROP`; D scores zero on `MISSING`; A scores zero
+on `COMMUNICATION`. §11.1's choice to fuse five channels rather than pick one is now the only
+reading the measurements permit.
+
+**§10.5's ambiguity is held open by construction, not by good intentions.** Persistence raises
+suspicion for drift and lowers it for genuine extremes, and §11.2's guard is what decides which.
+So **no view in Channel E reads any variable other than the one it is scoring** — there is no path
+by which cross-variable reasoning could enter. A test asserts it on the evidence terms and carries a
+vacuity guard proving the other variables really did differ.
+
+**One rule is deliberately inverted.** Everywhere else an unreadable observation scores `None`.
+Here the absence *is* the evidence: the library nulls `identical_run` and `rollstd` through a
+missing run, so the missing-run view is the only view in the whole channel set that can speak on
+those rows. Silent-for-consistency would have made `MISSING` invisible to every channel.
+
+**Two test defects, both mine, both the recurring species — and a third caught by inspection.** A
+fixture held the rolling spread constant, making the clean low tail and the middle the same number,
+so a test about that exact distinction could not exhibit it. Another claimed to isolate one view
+while scoring a value that legitimately moved a second. Both failed loudly against correct code and
+both fixtures were fixed rather than the assertions weakened. The third is the instructive one: the
+non-resolution test originally **passed** while leaning on a degenerate reference, and was
+strengthened only because it was checked rather than trusted. ADR-0026.
 
 ### P4 progress — Channel D vindicates §4, and its failures are as informative as its wins
 
@@ -667,29 +716,39 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Write Channel E — persistence/context (`engine/channels/persistence.py`, §10.5). It is next
-because Channel D's measured failures name it, not because the order says so.** Channel D is blind
-to `FROZEN` and `MISSING` by construction — a frozen sensor emits deltas of exactly zero, which is
-perfectly coherent, and a missing one emits no deltas at all (ADR-0024). Those are precisely the
-fault types run-lengths, variance collapse and missing-run length detect. Building E next closes
-the largest measured hole in the channel set rather than adding a fourth opinion about the faults
-already covered.
+**Write Channel B — Isolation Forest (`engine/channels/isolation.py`, §10.5).** Two channels remain
+and B comes first because it is the cheap one and because C is the heavy one whose interface has a
+second consumer (§13's corrector), so C benefits from everything else being settled.
 
-**Its four parts, from §10.5:** run-lengths of unchanged values; variance collapse over a rolling
-window (`FROZEN`); missing-run length (`MISSING`); and CUSUM for step changes. `features/context.py`
-already emits run-length state, so E composes it rather than recomputing — the same rule Channel A
-follows for rolling and climatology.
+**What §10.5 specifies, and the two things that are easy to get wrong.** Fit on the clean-training
+feature matrix, per station. Then:
 
-**The one thing Channel E must not do.** §10.5 gives it a deliberate ambiguity: persistence *raises*
-suspicion for drift and *lowers* it for genuine extremes — a real heatwave is persistent too.
-**Channel E must not resolve that tension.** It emits the raw persistence evidence and the
-extreme-event guard (§11.2, P5) decides what it means. Resolving it inside E would quietly pre-empt
-the guard, and the guard is one of the three things §17.2 says is never cut.
+1. **`contamination` is set from the *measured* clean-data outlier rate, not left at `'auto'`.**
+   `'auto'` is a guess about a dataset the estimator has not seen described; the clean record can be
+   measured. Whatever rate is used must be recorded, because it is an input the results depend on.
+2. **`score_samples` is converted to `[0,1]` by rank against the *training-score* distribution**,
+   using the contract's `rank_against`. Raw Isolation Forest scores are not comparable across fits,
+   so a threshold learned against one forest means nothing against another — the exact problem the
+   ladder's IF rung already had to solve. This will be `rank_against`'s first consumer; it was
+   written and proven in ADR-0020 and has been unused since, so B is also the test of whether the
+   contract's second normaliser generalises the way `saturate` did.
 
-**Then B, then C**, unchanged and for the reasons below.
+Note that sklearn's convention is "lower is more abnormal" and this project's is the opposite
+(`base.py`); `baselines.py` already negates for that reason and B must do the same.
 
-*(The previous entry here called for the benchmark runner, which was already built and committed at
-`6914ae4` — a handoff fault recorded in ADR-0023. Channel D followed and is committed; ADR-0024.)*
+**What to expect from it, stated before measuring so the result cannot be rationalised after.**
+Channel B is a general-purpose multivariate outlier detector over the whole feature matrix, so it
+should overlap Channel A most and add least on the fault types A already leads. The honest question
+is not whether B beats anything but **whether it adds a fault type or a severity band the other
+three miss** — that is what the ablation table (§14, P5) is for, and ECOD stays optional and only
+earns a place the same way. **If B adds nothing measurable, that is a finding to report, not a
+reason to tune it.**
+
+**Then C**, unchanged and for the reasons below.
+
+*(Two previous entries here are resolved: the benchmark runner, which had already been built and
+committed at `6914ae4` — a handoff fault recorded in ADR-0023 — and Channel D, then Channel E, both
+now committed with ADR-0024 and ADR-0026.)*
 
 **Channel D is no longer a design intention — it is the response to a number.** Channel A was
 measured and it does what §4 predicted a purely statistical channel would do: it fires on genuine
@@ -747,7 +806,8 @@ multiplicative gate and the exact decomposition at once, and would do it far fro
    narrative and the results slide, so it had to meet the data early rather than on Day 15. That
    call paid: the table's `Td > T` row turned out to be unobservable in this pipeline, and finding
    it now cost an afternoon instead of a slide.
-3. **E — persistence/context** (§10.5). Run-lengths, variance collapse (`FROZEN`), missing-run
+3. ~~**E — persistence/context** (§10.5).~~ **DONE** (ADR-0026). Original note kept for the
+   record: Run-lengths, variance collapse (`FROZEN`), missing-run
    length, CUSUM for step changes. Cheap, and it carries §10.5's deliberate ambiguity: persistence
    *raises* suspicion for drift and *lowers* it for genuine extremes. **Channel E must not resolve
    that tension** — it emits the raw persistence evidence and the guard (§11.2, P5) decides what it

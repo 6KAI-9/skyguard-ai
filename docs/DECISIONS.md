@@ -1828,3 +1828,126 @@ section is empty again; `CLAUDE.md`'s binding-constraints section states the seq
 loads into every future session's context and the calendar misreading cannot recur from a cold
 start. The next action is unchanged and was never date-driven: Channel E, which closes the `FROZEN`
 and `MISSING` gaps ADR-0024 measured Channel D structurally cannot see.
+
+---
+
+## ADR-0026 — Channel E: the absence is the evidence, and a fault type nothing had ever detected
+
+**Date:** 2026-09-11
+
+**Status:** Accepted. Fifth task of P4. Channel E of five; B and C remain.
+
+**Context.** Channel E was not built because the list said so. ADR-0024 *measured* Channel D as
+structurally blind to two fault types and argued the blindness was correct rather than fixable: a
+`FROZEN` sensor emits first differences of exactly zero, and zero is perfectly coherent; a `MISSING`
+sensor emits no differences at all. A coherence detector cannot see a fault that preserves
+coherence. §10.5's persistence channel — run-lengths, variance collapse, missing-run length, CUSUM —
+is exactly the instrument for those, so it came next for a measured reason.
+
+**Decision 1 — the "unscored" rule is deliberately inverted here, and only here.** Every other
+channel returns `None` for an observation with nothing readable, because scoring a dead row `0.0`
+credits the channel with a correct rejection it never made and corrupts average precision
+(ADR-0016 §3). Channel E must do the opposite: **the absence is the evidence.** The feature library
+leaves `identical_run` and `rollstd` null throughout a missing run, so the missing-run view is the
+only view in the entire channel set that can speak on those rows. If it were silent for consistency,
+`MISSING` would be invisible to every channel the project has. The rule is therefore inverted with a
+reason rather than followed into uselessness.
+
+**Decision 2 — repetitions, not run members.** The library's `identical_run` counts members and is
+`1` for a fresh value. Normalising it directly would put a non-zero floor under every clean
+observation in the record — the way a channel comes to look sensitive while saying nothing. The view
+scores `identical_run - 1`: the number of times the value has actually repeated, zero until a value
+recurs. The floor under its fitted scale is `1`, because one repetition is the first repeat there
+can be. That is a definition, not a tuned constant.
+
+**Decision 3 — variance collapse references the clean *low* tail, not the middle.** This is the only
+view in the project that fires on a *small* number, so the obvious construction — compare against
+the typical clean spread — is wrong in a specific and expensive way: half of all clean windows sit
+below the median, so the channel would fire on half the record. The reference is the clean
+distribution's `COLLAPSE_PERCENTILE`, written as `1 - SCALE_PERCENTILE` rather than as its own
+number so the two tails are the same size by construction and neither can be moved without the
+other. A calm night is quieter than average and scores nothing; only a window quieter than the
+quietest clean tenth of a per cent scores at all.
+
+The view exists separately from the run-length view because it catches what that one cannot: a
+sensor stuck at a value but dithering in its last digit never repeats exactly, so `identical_run`
+stays at one forever while the spread still collapses.
+
+**Decision 4 — CUSUM keeps its published constants, and therefore its published scale.** Slack
+`k = 0.5` and decision interval `h = 5` (Page, 1954; standard SPC practice) — `k` is half the shift
+the chart is tuned to detect and the chart is tuned to one sigma. Two consequences follow and both
+are deliberate:
+
+* **Mean and standard deviation, not median and MAD.** CUSUM is defined on a sum of *standardised*
+  deviations and its constants are stated in units of that standard deviation. Substituting a robust
+  scale would leave `k = 0.5` meaning something other than what the literature says it means. The
+  clean record is the right place to accept a non-robust estimator, being the one frame guaranteed
+  to contain no faults.
+* **A gap does not reset the statistic.** A missing observation neither updates nor restarts the
+  sum; the carried value is emitted. A level shift is still in progress while the sensor is silent,
+  and restarting at every gap would make a drift with gaps invisible — which is the combination a
+  failing instrument actually produces.
+
+`h` is used as the *floor* under the fitted scale rather than as a hard alarm threshold, because
+this channel emits graded evidence and the operating point is chosen on `val` (ADR-0018 §1).
+
+**Decision 5 — §10.5's ambiguity is held open structurally, not by intention.** §10.5 gives Channel
+E a tension it must not resolve: persistence raises suspicion for drift and lowers it for genuine
+extreme weather, and the extreme-event guard (§11.2) is what decides which. The guard is one of the
+three things §17.2 never cuts, so a channel that quietly pre-empted it would remove the evidence the
+project's distinguishing feature runs on. **The constraint is enforced by construction: no view in
+this module reads any variable other than the one it is scoring.** Each variable's persistence comes
+from its own columns alone, so there is no path by which cross-variable reasoning could enter.
+`test_it_never_conditions_one_variables_evidence_on_another` asserts it on the evidence terms, with
+a vacuity guard confirming the other variables really did differ between the two frames.
+
+**The measured result.** Numbers live in `benchmarks/results/` (§14.6), not here.
+
+* **Both gaps ADR-0024 identified are closed.** Channel E's detection rate on `FROZEN` and on
+  `MISSING` is the best of the three channels built, on `MISSING` by a very large margin over a
+  channel that scores exactly zero there.
+* **`COMMUNICATION` was being detected by nothing at all.** Channels A and D both score exactly zero
+  on it. Channel E detects three quarters of those events. This was not the goal of the task and is
+  the more valuable finding: an entire fault type had no detector anywhere in the system, and the
+  fact was invisible until a third channel was measured against the same suites.
+* **Channel E has the highest extreme-event preservation rate of the three**, higher even than
+  Channel D's. That is consistent rather than surprising: real extreme weather does not repeat a
+  value exactly and does not stop reporting, so persistence evidence is close to orthogonal to
+  genuine extremes. Its false-alarm rate is second only to Channel D's.
+* **Every severity ordering holds** — gross above severe above moderate above mild.
+
+**And the complementarity is now a table rather than a claim.** Across the nine fault types, the
+best detector is Channel A on five, Channel D on one, and Channel E on three, and **no channel is
+best on a fault type another channel is best on**. Channel E scores zero on `MULTIVARIATE`, `NOISE`
+and `DROP`; Channel D scores zero on `MISSING`; Channel A scores zero on `COMMUNICATION`. §11.1's
+decision to fuse five channels rather than select one is no longer an argument from design — it is
+the only reading the measurements permit.
+
+**Two defects, both in this session's own tests, both the same species.** Neither reached a commit,
+and both are recorded because the species keeps recurring — this is its fourth and fifth appearance
+(ADR-0016 §3, ADR-0020, ADR-0021):
+
+1. **A fixture held the rolling spread constant**, which made the clean distribution's low tail and
+   its middle the same number. The test asserting that collapse references the low tail *rather
+   than* the middle was therefore structurally incapable of demonstrating the distinction, and it
+   failed against correct code. The fixture now varies the spread.
+2. **A test claimed to isolate the run-length view and did not.** It scored a value two sigma from
+   the clean mean, which legitimately moves CUSUM, then asserted the total score was zero — testing
+   the sum of four views while claiming to test one. It now scores at the clean mean and asserts the
+   other views are silent *before* asserting what the score equals.
+
+A third, milder instance was caught by inspection rather than by failure, and is the one worth
+remembering: the non-resolution test originally compared *combined scores* between a coherent and an
+incoherent frame, and it **passed** — but only because the fixture held pressure constant, giving it
+a zero standard deviation that silenced its CUSUM view regardless of the frame. It was carried by a
+degenerate reference rather than by the property it claimed. A passing test is not evidence that its
+fixture could have failed.
+
+In the first two cases the code was right and the test was wrong, and in both the failure was loud
+rather than vacuous. The rule that keeps catching these is worth restating: a test must be checked
+for whether its fixture *could* exhibit the property it asserts, not only for whether it passes.
+
+**Consequence.** `make bench-channels` exits 0 over three channels and **Channels A and D are
+byte-identical to the two-channel run** — adding E perturbed nothing about how either is measured;
+only `config_hash` moved. `pytest backend/tests/unit/channels -q` is green. Channel B (Isolation
+Forest) is next, then Channel C (the LightGBM temporal residual), and then P4's gate and tag.

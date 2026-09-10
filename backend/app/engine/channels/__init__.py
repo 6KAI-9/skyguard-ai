@@ -32,12 +32,14 @@ from app.engine.channels.base import (
     saturate,
 )
 from app.engine.channels.coherence import CoherenceChannel
+from app.engine.channels.persistence import PersistenceChannel
 from app.engine.channels.statistical import StatisticalChannel
 
 __all__ = [
     "Channel",
     "ChannelOutput",
     "CoherenceChannel",
+    "PersistenceChannel",
     "StatisticalChannel",
     "combine_max",
     "rank_against",
