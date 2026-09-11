@@ -2347,3 +2347,117 @@ the two wrong expectations are the more useful half of the result: E's CUSUM now
 preservation for step-onset detection, which is precisely the tension §10.5 says the guard (§11.2)
 resolves, and precisely the question the `−E` ablation will price. Channel E still emits raw evidence
 and does not resolve it. All five channels are green and benchmarked; P4 may be tagged.
+
+---
+
+## ADR-0030 — The fusion, and an ablation protocol fixed before the first number
+
+**Date:** 2026-09-12
+
+**Status:** Accepted. Opens P5. Records §11.1's two fusion variants, the treatment of a silent
+channel, the renormalisation of the fixed weights under ablation, and the pre-registered protocol
+by which §14.3's five ablation rows are judged. Does not supersede anything; ADR-0027's reading of
+Channel B is the question this protocol answers rather than a decision it overturns.
+
+**Context.** §11.1 asks for two fusion variants and says to report both "and let the numbers pick
+the winner". §14.3 asks for five ablation rows and says that a channel contributing nothing is to be
+cut and the cut said out loud. Those two sentences decide the shape of a whole phase, and the
+decisions they leave open are exactly the ones that are unfalsifiable once a number has been seen.
+So they are fixed here, first.
+
+**Decision 1 — Two variants, both reported.** Fixed weights `F = Σ wᵢ·sᵢ / Σ wᵢ` over §11.1's
+blueprint vector, and a logistic regression `sigmoid(β₀ + Σ βᵢ·sᵢ)` fitted on the pooled `val`
+labels. The fixed weights are the transparent baseline and are not tuned — tuning is what the
+learned variant is for, and a hand-tuned "fixed" vector would be a learned fusion that hides its
+fitting.
+
+**Decision 2 — A silent channel enters as zero, and only an all-silent row is unscored.** A channel
+returns `None` where it could not score a row (ADR-0016 §3). Zero is "no evidence of a fault", which
+is what silence means. The rejected alternative is renormalising per row over the channels that did
+speak: that lets one surviving channel speak with the whole system's weight on exactly the rows
+where the others had nothing to say, and makes `F` on neighbouring rows incomparable.
+
+**Decision 3 — Under ablation the remaining fixed weights are renormalised.** Dropping a term
+without renormalising caps the reduced system's score below one and moves every operating point for
+a reason that has nothing to do with the channel removed. The comparison would then price the
+missing weight rather than the missing evidence.
+
+**Decision 4 — Each configuration is compared at its own best operating point.** Every system's
+threshold is chosen on `val` to maximise F1 and applied unchanged to `test` (ADR-0018 §1). A shared
+threshold would hand the full system an advantage it did not earn, since the threshold was chosen
+for its score distribution.
+
+**Decision 5 — Three pre-registered tests, one-sided, uncorrected.** Event detection and extreme-event
+preservation are paired binary outcomes per event, so McNemar's exact test; precision is a ratio over
+rows that are not independent, so a paired station-week block bootstrap. One-sided at `ALPHA` per
+metric, with **no multiplicity correction** — the conservative direction for a removal decision,
+because correcting would make each drop harder to call significant and so make a channel *easier* to
+declare dead weight.
+
+**Decision 6 — The verdict rule, and why "both variants".** A channel is **redundant** when its
+removal causes no significant drop in event detection, precision or extreme preservation **in either
+fusion variant**. A channel cut on one variant's evidence would have to be defended against the
+other, and both are reported.
+
+**Decision 7 — All five ablation rows are registered together.** `CONFIGURATIONS` names the full
+system and `-A`, `-B`, `-C`, `-D`, `-E` before the first run. The staged alternative — run `-B`,
+the live question from ADR-0027, then add the others — was rejected while it was still free to
+reject: a set of questions assembled after reading the first answer is not a pre-registration, and
+`-B` is precisely the row whose result would otherwise look chosen.
+
+**What "not significant" will not mean.** A test that fails to reject is not evidence of equivalence.
+With few discordant events it has little power, so the counts, the interval and the p-value are
+reported beside every verdict.
+
+**The run.** `make bench-ablation` exits 0 and writes
+`benchmarks/results/20260911T210433Z-ablation.json`: both variants over all six configurations, the
+three tests for each of the five removals, and a verdict per channel. Every number below lives in
+that file; none is repeated here (§14.6).
+
+**Result 1 — no channel is redundant, so nothing is cut.** Every one of the five removals causes a
+significant drop on at least one metric in at least one variant. §14.3's instruction to cut a channel
+that contributes nothing has no trigger, and that is itself the reportable finding: the five-channel
+diagram is one nobody has to apologise for, because each channel was put at risk of removal by a rule
+written before the evidence and each survived it.
+
+**Result 2 — the learned fusion wins, and not narrowly.** §11.1 said to report both and let the
+numbers pick the winner. The learned variant is better on every reported metric at once — precision,
+F1, average precision, false-alarm rate, extreme-event preservation and event detection. **The learned
+fusion is therefore the primary and the fixed weights become the transparent baseline row**, which is
+the role §11.1 gave them. Nothing about the fixed variant is tuned in response to this; tuning it now
+would be fitting a "fixed" vector to the test set.
+
+**Result 3 — §11.1's blueprint weight vector is mispriced, and the ablation says where.** Channel E
+carries the smallest blueprint weight and is the **largest** contributor to the learned fusion: its
+removal is significant on all three metrics and roughly halves recall. Channel D dominates under the
+fixed weights, as §4 predicted. So the blueprint vector's ordering is not the ordering the evidence
+supports — which is an argument for the learned fusion rather than for hand-editing the vector.
+
+**Result 4 — Channel B's doubt is resolved, and the answer differs by variant.** ADR-0027 found B
+leading on no fault type alone. Under the **learned** fusion B earns its place: removing it costs
+precision and extreme preservation, both significantly. Under the **fixed** weights removing it
+*improves* precision, F1, average precision, false-alarm rate and extreme preservation, and only event
+detection falls. B is not dead weight; it is **overweighted by the blueprint vector**, and the learned
+fusion is where that is corrected. B ships.
+
+**Result 5 — Channel A is the marginal channel, and Decision 6 is what keeps it.** Under the learned
+fusion, removing A is significant on none of the three metrics and leaves F1 indistinguishable. It
+survives only on the fixed variant's precision drop. Had the verdict rule read "in the primary
+variant" rather than "in either variant", A would be cut today. Decision 6 was fixed before any number
+existed, so the rule is applied as written and A stays — but **A is the channel to re-examine first**
+if the question is ever reopened, and reopening it needs its own ADR and its own pre-registration.
+
+**A limitation of the rule, recorded and deliberately not fixed.** The three tests are one-sided: they
+can detect that removing a channel *hurts*, and they have no way to conclude that a channel *actively
+harms* the system it is in. Result 4's fixed-weight row is exactly that case, and the rule cannot say
+so. The rule is **not** rewritten after seeing the numbers — a verdict rule edited once its answers are
+visible is not a pre-registration. The finding is instead handed to the two mechanisms that already
+reprice channels on evidence: the learned fusion, and §11.2's guard. If a two-sided "harms" test is
+ever wanted, it is pre-registered in a future ADR, before the run that would use it.
+
+**What this sets up.** Extreme-event preservation for the full learned system is far from the level
+§11.2 exists to reach, and the `-E` row prices the trade ADR-0029 introduced: E's whitened CUSUM is
+simultaneously the fusion's largest contributor and a channel whose own extreme preservation fell.
+**That tension is the extreme-event guard's job and it is the next P5 item.** The ablation is a
+pre-guard measurement; §14.3's "+ Extreme-Event Guard" row is measured after the guard exists, against
+this table.

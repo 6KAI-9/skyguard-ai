@@ -190,8 +190,8 @@ bench-baselines:  ## P3 gate — the baseline ladder (section 14.3)
 bench-channels:  ## P4 gate - each section 10.5 channel benchmarked individually
 	$(UV) run python scripts/bench_channels.py 		--scenarios benchmarks/scenarios --raw data/raw 		--out benchmarks/results --data-manifest data/MANIFEST.json
 
-bench-ablation:  ## P5 gate — the ablation table
-	@echo "make bench-ablation: not implemented until P5 (ROADMAP section 14.3)." >&2; exit 1
+bench-ablation:  ## P5 gate — the section 14.3 ablation table
+	$(UV) run python scripts/bench_ablation.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
 
 bench-report:  ## P9 — generate docs/BENCHMARKS.md from results JSON
 	@echo "make bench-report: not implemented until P9 (ROADMAP section 14.6)." >&2; exit 1

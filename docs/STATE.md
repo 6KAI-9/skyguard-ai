@@ -5,7 +5,15 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **next and has not started.** The Next action block below sets its questions.
+§17.2's P5 row) is **in progress, at 3 of 10 items.** The fusion itself (`engine/fusion.py`, both
+§11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
+table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
+rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
+and the run answered P5's opening questions — **no channel is redundant, so nothing is cut**; the
+learned fusion beats the fixed weights on every metric and becomes the primary; Channel B earns its
+place in the learned fusion while being overweighted by §11.1's blueprint vector; and Channel A is the
+marginal channel, kept only by the rule's "either variant" clause. Calibration, the guard, the XAI
+narrative and P5's four carried follow-ups remain.
 
 **P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2's P4 row) is **done and tagged `phase-4-green`**, at
 **8 of 8 items.** The shared channel contract (`engine/channels/base.py`, ADR-0020); **Channel A
@@ -53,7 +61,8 @@ column for all planning purposes.
 
 **Where the build is, stated in sequence rather than in days.** **P4 · Channels is complete and
 tagged** — the contract, the benchmark runner, all five channels and the phase-end review. **P5
-(fusion + guard + ablation) is next, at 0 items.** P0 remains untagged on the WSL blocker, which is a
+(fusion + guard + ablation) is in progress, at 3 of 10 items** — the fusion, the significance layer
+and the ablation table. P0 remains untagged on the WSL blocker, which is a
 deliberate deferral rather than an open blocker (`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
@@ -532,6 +541,95 @@ The test was written by the previous session, left uncommitted, and never run. T
 time an unrun handover test has carried a false claim (compare P1 defect 7), and both were caught
 the same way: by hand-computing the expected value instead of accepting it.
 
+## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
+
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **3 of 10
+green.** §17.2 names two of this phase's items — the extreme-event guard and the ablation table —
+among the three things that are never cut.
+
+- [x] **The fusion** (`engine/fusion.py`). Both §11.1 variants: fixed weights over the blueprint
+      vector, and a logistic regression fitted on the pooled `val` labels. Runs over any subset of
+      channels, because each §14.3 ablation row removes one; the remaining fixed weights are
+      renormalised so a removal prices the missing *evidence* rather than the missing weight. A
+      silent channel enters as zero and only an all-silent row is unscored. `contributions()` gives
+      §11.3's exact decomposition. ADR-0030 decisions 1–3.
+- [x] **The significance layer** (`eval/significance.py`). §22's "significance of ablation deltas":
+      McNemar's exact test for the paired binary outcomes (event detection, extreme preservation) and
+      a paired station-week block bootstrap for precision, one-sided per metric and deliberately
+      uncorrected. ADR-0030 decision 5.
+- [x] **§14.3's ablation table** (`scripts/bench_ablation.py`, `make bench-ablation`). The full
+      system and all five removals, both variants, each at its own `val`-chosen operating point.
+      **Exit 0**, written to `benchmarks/results/20260911T210433Z-ablation.json`. All five rows were
+      registered before the first run (ADR-0030 decision 7).
+- [ ] **Isotonic calibration on `val`** (§11.1). Until it exists the output is an *anomaly score* and
+      the word "probability" may not appear in the UI. §11.1's display bands depend on it.
+- [ ] **The extreme-event guard** (§11.2), `F* = F · (1 − λ·G)`, with `λ` tuned on `val` to maximise
+      EEPR subject to a recall floor. **Both effects must be reported.** The ablation just measured is
+      its pre-guard baseline, and §14.3's "+ Extreme-Event Guard" row is measured against it.
+- [ ] **The XAI narrative generator** (§11.3). The exact decomposition is built; the narrative that
+      turns it into a sentence, and TreeSHAP's second layer over Channel C, are not.
+- [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
+- [ ] **§14.4's ISD real-label evaluation** (carried follow-up 12). Now possible: the fused score
+      exists. Read ADR-0014 §7 first — every flag in this network is "suspect", not "erroneous".
+- [ ] **§14.4's clean-data false-alarm audit** (carried follow-up 13). Hand-classify 20–30 flags.
+      <!-- threshold: §14.4's own sample size, an input, not a measurement -->
+- [ ] **The ladder's "Temporal residual alone" rung** (carried follow-up 14). Channel C exists, so it
+      is buildable.
+
+### P5 progress — the ablation put every channel at risk of removal, and every one survived
+
+`make bench-ablation` exits 0 and the verdicts are in ADR-0030; the numbers are in
+`benchmarks/results/20260911T210433Z-ablation.json` and are not repeated here (§14.6). What the run
+settled:
+
+**No channel is cut.** Each of the five removals causes a significant drop on at least one metric in
+at least one variant, so §14.3's cut instruction has no trigger. That is a result rather than a
+non-result: the rule that could have cut each channel was written before any of the evidence existed.
+
+**The learned fusion is the primary; the fixed weights are the baseline row.** It is better on every
+reported metric at once, which is the answer §11.1 asked the numbers for. The fixed vector is **not**
+re-tuned in response — a hand-tuned "fixed" variant is a learned fusion that hides its fitting.
+
+**Channel B's open question from ADR-0027 is answered, and the answer depends on the variant.** In the
+learned fusion B earns its place. Under the blueprint's fixed weights, removing it *improves* five of
+the six reported metrics. B is not dead weight; it is overweighted by a vector nobody fitted, and the
+learned fusion is where that is corrected.
+
+**Channel E is the largest contributor to the learned fusion** despite carrying the blueprint's
+smallest weight, and **Channel D dominates the fixed weights**, as §4 predicted. The blueprint
+ordering is not the evidence's ordering.
+
+**Channel A is the marginal channel.** Under the learned fusion its removal is significant on none of
+the three metrics. It is kept only by ADR-0030 decision 6's "in either variant" clause — which was
+fixed before the numbers, so it is applied as written. **A is the first channel to re-examine** if the
+question is reopened, and reopening it needs its own pre-registration.
+
+**One limitation is recorded rather than repaired** (ADR-0030). The three tests are one-sided: they
+detect that a removal *hurts* and cannot conclude that a channel *actively harms* its system — which
+is exactly what `−B` shows under the fixed weights. The rule is not rewritten after seeing its own
+answers; the finding is handed to the learned fusion and to §11.2's guard.
+
+### P5 progress — the work arrived unlanded, and the gate was a stub
+
+The fusion, the significance layer and the ablation runner were written in a previous session and left
+**uncommitted, unlinted and unwired**: `make bench-ablation` still exited 1 with "not implemented until
+P5", ADR-0030 was cited by two modules that had not been written, and this ledger said P5 had not
+started. Three things followed from landing them:
+
+1. **The files had never been linted**, because `pre-commit` only sees staged files and these were
+   never staged. Twelve `RUF002` confusables (`σ`, `×`, `−` in docstrings) failed `ruff check` the
+   moment they were. Committed code in this repo keeps docstrings ASCII (`sigma_r`, not `σ`); these now
+   match. **An untracked file is outside every gate this repo has** — worth remembering before leaving
+   work uncommitted at a session boundary.
+2. **The ablation was pre-registered for `full` and `−B` only**, with the other four rows to be "added
+   as they are run". They were all registered together instead, while no ablation number yet existed.
+   A question set assembled after reading the first answer is not a pre-registration, and `−B` — the
+   row ADR-0027 had already put in doubt — is precisely the one that would have looked chosen.
+3. **`make`'s recipe continuations are mangled in this file.** `bench-baselines` and `bench-channels`
+   both survive as single long lines whose backslashes were eaten, leaving stray tabs; harmless, since
+   `make` sees one command. `bench-ablation` is written as a deliberate single line rather than
+   reproducing the wart. Not repaired for the other two — out of task scope (CLAUDE.md, §21).
+
 ## Task checkboxes — §10.4, §10.5 / P4 Channels
 
 Gate for the phase: `pytest backend/tests/unit/channels -q` plus each channel benchmarked
@@ -850,10 +948,23 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Start P5 — fusion, calibration, the extreme-event guard, and the ablation table** (§11, §14.3).
-P4 is closed: all five channels are built, reviewed, fixed and benchmarked, and `phase-4-green` is
-tagged. Read §11 and §14.3 before planning; §17.2 fixes that the guard and the ablation table are
-two of the three things never cut.
+**Continue P5 — the next item is §11.2's extreme-event guard.** The fusion, the significance layer
+and §14.3's ablation table are green (ADR-0030); calibration, the guard, the XAI narrative and four
+carried follow-ups remain. §17.2 fixes that the guard and the ablation table are two of the three
+things never cut, and the ablation half of that is now done.
+
+**The guard is next because the ablation made its case concrete.** Extreme-event preservation for the
+full learned system is far below what §11.2 exists to reach, and the `−E` row prices exactly the trade
+ADR-0029 introduced: Channel E's whitened CUSUM is the fusion's *largest* contributor and a channel
+whose own extreme preservation fell. §11.2 is where that is resolved. Build `G` from §11.2's five
+terms (the third, thermodynamic coherence intact, is named decisive), tune `λ` on `val` to maximise
+EEPR subject to a recall floor on the fault suite, and **report both effects** — a guard that preserves
+extremes by going blind to faults is worthless, and §14.3's "+ Extreme-Event Guard" row is where that
+is proven against the pre-guard table just measured.
+
+**Do not re-tune the fixed-weight vector, and do not reopen Channel A or B without a new ADR.** Both
+temptations are live now that the numbers exist, and both would be fitting to a test set that has been
+read. ADR-0030 records why each is refused.
 
 **The single-channel table has already set P5's questions:**
 
@@ -926,6 +1037,16 @@ it runs `docker compose build` and fails loudly. That is the correct behaviour a
 softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 
 ## Carried follow-ups — not blockers, but they have deadlines
+
+**Deadline status, 2026-09-12 — four of these came due and none was met.** Follow-ups **11** (the
+station-holdout split) and **14** (the ladder's "Temporal residual alone" rung) were due *with* the
+P5 ablation table; **12** (the ISD real-label evaluation) and **13** (the clean-data false-alarm
+audit) were due *at* P5. The ablation table has now shipped without any of them. They are not
+quietly re-carried: all four are **open checkboxes in the P5 task list above**, which is where a
+phase gate will see them, and P5 cannot be tagged while they are unticked. Recording the slip is the
+point — item 11 exists precisely because it had been carried as prose rather than tracked, and
+repeating that with its own deadline would be the same failure twice.
+
 
 1. ~~**`GET /api/v1/stations/network-consistency` must be in the Day-2 contract freeze**
    (ADR-0008).~~ **DONE** in `4e8df45` — the endpoint is in the frozen schema and the mock.
