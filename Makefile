@@ -20,7 +20,7 @@ UV := uv
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
         provenance contract contract-verify ci ci-python frontend-lint frontend-build \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
-        bench-ablation bench-report hooks clean
+        bench-ablation bench-guard bench-report hooks clean
 
 ## ---------------------------------------------------------------------------
 ## Setup
@@ -192,6 +192,9 @@ bench-channels:  ## P4 gate - each section 10.5 channel benchmarked individually
 
 bench-ablation:  ## P5 gate — the section 14.3 ablation table
 	$(UV) run python scripts/bench_ablation.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
+
+bench-guard:  ## P5 gate — the section 14.3 "+ Extreme-Event Guard" row
+	$(UV) run python scripts/bench_guard.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
 
 bench-report:  ## P9 — generate docs/BENCHMARKS.md from results JSON
 	@echo "make bench-report: not implemented until P9 (ROADMAP section 14.6)." >&2; exit 1

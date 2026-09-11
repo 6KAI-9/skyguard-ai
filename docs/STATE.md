@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 4 of 10 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 5 of 11 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -61,8 +61,8 @@ column for all planning purposes.
 
 **Where the build is, stated in sequence rather than in days.** **P4 · Channels is complete and
 tagged** — the contract, the benchmark runner, all five channels and the phase-end review. **P5
-(fusion + guard + ablation) is in progress, at 4 of 10 items** — the fusion, the significance layer,
-the ablation table and the guard's code. P0 remains untagged on the WSL blocker, which is a
+(fusion + guard + ablation) is in progress, at 5 of 11 items** — the fusion, the significance layer,
+the ablation table, the guard, and the guard's measured §14.3 row. P0 remains untagged on the WSL blocker, which is a
 deliberate deferral rather than an open blocker (`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
@@ -580,13 +580,19 @@ among the three things that are never cut.
       registered before the first run (ADR-0030 decision 7).
 - [ ] **Isotonic calibration on `val`** (§11.1). Until it exists the output is an *anomaly score* and
       the word "probability" may not appear in the UI. §11.1's display bands depend on it.
-- [x] **The extreme-event guard** (§11.2), `F* = F · (1 − λ·G)` — **built, not yet measured.**
-      Four of §11.2's five terms (`engine/guard.py`) and `λ`'s tuner (`eval/guard_tuning.py`), written
-      test-first, with every judgement pre-registered in **ADR-0031**. Coherence multiplies and the
-      other three average, so §11.2's "decisive term" is structural rather than aspirational. Term 5
-      (reanalysis) is absent rather than stubbed: it is gated on §10.6, which is not enabled. **The
-      checkbox marks the code, not the evidence** — §14.3's "+ Extreme-Event Guard" row is measured
-      next, against ADR-0030's pre-guard table, and **both effects must be reported**.
+- [x] **The extreme-event guard** (§11.2), `F* = F · (1 − λ·G)` — **built and measured.** Four of
+      §11.2's five terms (`engine/guard.py`) and `λ`'s tuner (`eval/guard_tuning.py`), pre-registered
+      in **ADR-0031** and corrected twice by their own benchmark in **ADR-0032**. Coherence
+      multiplies and the other three average, so §11.2's "decisive term" is structural rather than
+      aspirational. Term 5 (reanalysis) is absent rather than stubbed: it is gated on §10.6, which is
+      not enabled.
+- [x] **§14.3's "+ Extreme-Event Guard" row** (`scripts/bench_guard.py`, `make bench-guard`).
+      **Exit 0**, written to `benchmarks/results/20260911T222900Z-guard.json`: the ungated and guarded
+      rows for both fusion variants, at one held operating point, with `λ`'s full refusal list beside
+      the choice. A separate runner from the ablation deliberately — the ablation is the guard's
+      frozen baseline, and a test asserts this runner's ungated row reproduces the ablation's `full`
+      row exactly, so a drift in either is a failure rather than a silent inconsistency. **Owed: a
+      byte-for-byte reproduction**, which every other measured number on this record carries.
 - [ ] **The XAI narrative generator** (§11.3). The exact decomposition is built; the narrative that
       turns it into a sentence, and TreeSHAP's second layer over Channel C, are not.
 - [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
@@ -630,7 +636,7 @@ detect that a removal *hurts* and cannot conclude that a channel *actively harms
 is exactly what `−B` shows under the fixed weights. The rule is not rewritten after seeing its own
 answers; the finding is handed to the learned fusion and to §11.2's guard.
 
-### P5 progress — the guard is built and deliberately unmeasured
+### P5 progress — the guard is built, and its own benchmark corrected it twice
 
 §11.2's gate exists (ADR-0031) and **not one guard number does.** That ordering is the point: the
 pre-guard ablation was produced and reproduced first, so the "+ Extreme-Event Guard" row has a fixed
@@ -659,6 +665,38 @@ protected rows it had no evidence for.
 full strength with a generous gate silences the detector and preserves everything. The floor is
 retention of ungated recall, and the ungated baseline is reported beside the choice — §11.2 requires
 both effects, and a guard that buys preservation with recall must be visible as such.
+
+**Measured, after two corrections its own benchmark forced (ADR-0032).** The guard returned
+`λ = 0` twice before it returned anything. Both diagnoses were run on `val`; `test` informed no design
+decision at any point.
+
+1. **The persistence term never checked that there was an excursion.** §11.2 says "**the excursion**
+   lasts >= N intervals"; the implementation carried "lasts" and "smooth" and dropped the noun. Calm
+   weather is maximally *plausible* — motionless is perfectly coherent, smooth and slow — so the gate
+   read near-constant over every row and was fractionally *lower* inside the real-extreme windows than
+   outside. Near-constant damping plus a re-chosen threshold is arithmetically a no-op. A defect
+   against the roadmap's text, fixable without reference to any number, and **invisible to the unit
+   tests because their fixtures never contained a calm station** — ADR-0029's fixture trap again.
+2. **The operating point was being re-chosen per `λ`, which let the detector undo the guard.** An
+   ablation row is a different detector and earns its own threshold (ADR-0030 decision 4); the guard
+   is the *same* detector corrected *at* a threshold, and re-optimising F1 afterwards lowers the bar
+   until everything the guard unflagged is flagged again. On `val` the re-chosen threshold fell by
+   half as `λ` rose, and EEPR fell with it. **This correction was the human's call, not the
+   agent's** — it was found by investigating a disappointing number and it improves the headline,
+   which is exactly the pattern ADR-0030 forbids, so the evidence and three options were put to a
+   human, who chose to hold the point and leave the recall floor untouched.
+
+**What the row says.** On the **learned** fusion the guard earns its place at `λ = 0.35`: a
+substantially lower false-alarm rate, higher precision and higher extreme preservation, bought with a
+small loss of recall and event detection, F1 essentially unchanged. On the **fixed weights** it cannot
+be applied at all — all twenty positive candidates break the recall floor and are refused. That is a
+negative result reported as one, and it agrees with ADR-0030's finding that the blueprint vector is
+mispriced.
+
+**One hypothesis is recorded because it was wrong.** The second `λ = 0` was first explained as the
+gate being too weak to push flagged extremes below the operating point. Checked rather than assumed,
+it was false: 1242 of 1257 flagged extreme rows (fixed) and 185 of 217 (learned) were rescuable even
+at `λ = 1`. The rows were always movable; the protocol was moving them back.
 
 ### P5 progress — the work arrived unlanded, and the gate was a stub
 

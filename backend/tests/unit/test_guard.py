@@ -103,7 +103,7 @@ def test_a_row_the_guard_could_not_judge_is_not_protected() -> None:
 def _deltas(**columns: list[float | None]) -> pl.DataFrame:
     """A frame carrying only the first differences the rate term reads."""
     return pl.DataFrame(
-        {f"delta_{name}": pl.Series(values, dtype=pl.Float64) for name, values in columns.items()}
+        {f"{name}_diff_1h": pl.Series(values, dtype=pl.Float64) for name, values in columns.items()}
     )
 
 
@@ -319,16 +319,30 @@ CURVATURE_SCALES = {"temperature": 1.0, "pressure": 0.5, "humidity": 5.0, "vapou
 MINIMUM_HOURS = 4
 
 
-def _excursion(runs: list[int | None], temperature: list[float | None]) -> pl.DataFrame:
-    """A frame carrying one variable's run state and the values behind it."""
+DEVIATION_SCALES = {
+    "temperature": 2.0,
+    "pressure": 1.0,
+    "humidity": 10.0,
+    "vapour_pressure": 1.0,
+}
+
+
+def _excursion(
+    runs: list[int | None],
+    temperature: list[float | None],
+    median: float = 20.0,
+) -> pl.DataFrame:
+    """One variable's run state, the values behind it, and the median they deviate from."""
     rows = len(runs)
     frame = {
         "temperature_same_sign_run_24h": pl.Series(runs, dtype=pl.Int64),
         "temperature": pl.Series(temperature, dtype=pl.Float64),
+        "temperature_rollmedian_24h": pl.Series([median] * rows, dtype=pl.Float64),
     }
     for name in ("pressure", "humidity", "vapour_pressure"):
         frame[f"{name}_same_sign_run_24h"] = pl.Series([1] * rows, dtype=pl.Int64)
         frame[name] = pl.Series([0.0] * rows, dtype=pl.Float64)
+        frame[f"{name}_rollmedian_24h"] = pl.Series([0.0] * rows, dtype=pl.Float64)
     return pl.DataFrame(frame)
 
 
@@ -340,7 +354,10 @@ def test_a_sustained_smooth_excursion_is_protected() -> None:
     )
 
     persistence = structured_persistence(
-        frame, minimum_hours=MINIMUM_HOURS, curvature_scales=CURVATURE_SCALES
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
     ).to_list()
 
     assert persistence[-1] is not None
@@ -355,7 +372,10 @@ def test_a_single_sample_returning_to_baseline_is_not_an_excursion() -> None:
     )
 
     persistence = structured_persistence(
-        frame, minimum_hours=MINIMUM_HOURS, curvature_scales=CURVATURE_SCALES
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
     ).to_list()
 
     assert persistence[3] is not None
@@ -370,7 +390,10 @@ def test_a_run_at_the_required_length_reads_one_half() -> None:
     )
 
     persistence = structured_persistence(
-        frame, minimum_hours=MINIMUM_HOURS, curvature_scales=CURVATURE_SCALES
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
     ).to_list()
 
     assert persistence[-1] == pytest.approx(0.5)
@@ -384,7 +407,10 @@ def test_a_long_but_jagged_run_is_not_a_trajectory() -> None:
     )
 
     persistence = structured_persistence(
-        frame, minimum_hours=MINIMUM_HOURS, curvature_scales=CURVATURE_SCALES
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
     ).to_list()
 
     assert persistence[-1] is not None
@@ -399,7 +425,10 @@ def test_the_longest_running_variable_carries_the_excursion() -> None:
     )
 
     persistence = structured_persistence(
-        frame, minimum_hours=MINIMUM_HOURS, curvature_scales=CURVATURE_SCALES
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
     ).to_list()
 
     # every other variable holds a run of 1 throughout; temperature still carries it
@@ -412,7 +441,10 @@ def test_an_opening_row_with_no_curvature_is_unjudged() -> None:
     frame = _excursion(runs=[1, 2, 3], temperature=[20.0, 21.0, 22.0])
 
     persistence = structured_persistence(
-        frame, minimum_hours=MINIMUM_HOURS, curvature_scales=CURVATURE_SCALES
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
     ).to_list()
 
     assert persistence[0] is None
@@ -440,10 +472,10 @@ def _signature(
     """One row carrying exactly the columns the corroboration term reads."""
     return pl.DataFrame(
         {
-            "delta_temperature": pl.Series([delta_temperature], dtype=pl.Float64),
-            "delta_pressure": pl.Series([delta_pressure], dtype=pl.Float64),
-            "delta_humidity": pl.Series([delta_humidity], dtype=pl.Float64),
-            "delta_vapour_pressure": pl.Series([delta_vapour_pressure], dtype=pl.Float64),
+            "temperature_diff_1h": pl.Series([delta_temperature], dtype=pl.Float64),
+            "pressure_diff_1h": pl.Series([delta_pressure], dtype=pl.Float64),
+            "humidity_diff_1h": pl.Series([delta_humidity], dtype=pl.Float64),
+            "vapour_pressure_diff_1h": pl.Series([delta_vapour_pressure], dtype=pl.Float64),
             "temperature_climatology_z": pl.Series([temperature_climatology_z], dtype=pl.Float64),
             "humidity_climatology_z": pl.Series([humidity_climatology_z], dtype=pl.Float64),
         }
@@ -499,10 +531,10 @@ def test_a_row_with_no_differences_is_unjudged() -> None:
     """Nothing to corroborate against."""
     frame = pl.DataFrame(
         {
-            "delta_temperature": pl.Series([None], dtype=pl.Float64),
-            "delta_pressure": pl.Series([None], dtype=pl.Float64),
-            "delta_humidity": pl.Series([None], dtype=pl.Float64),
-            "delta_vapour_pressure": pl.Series([None], dtype=pl.Float64),
+            "temperature_diff_1h": pl.Series([None], dtype=pl.Float64),
+            "pressure_diff_1h": pl.Series([None], dtype=pl.Float64),
+            "humidity_diff_1h": pl.Series([None], dtype=pl.Float64),
+            "vapour_pressure_diff_1h": pl.Series([None], dtype=pl.Float64),
             "temperature_climatology_z": pl.Series([None], dtype=pl.Float64),
             "humidity_climatology_z": pl.Series([None], dtype=pl.Float64),
         }
@@ -620,3 +652,64 @@ def test_a_guard_scored_before_it_is_fitted_is_an_error() -> None:
 
     with pytest.raises(RuntimeError, match="fitted"):
         guard.gate(pl.DataFrame({"temperature": pl.Series([1.0], dtype=pl.Float64)}))
+
+
+def test_calm_weather_is_not_an_excursion_to_protect() -> None:
+    """The defect the first benchmark exposed, as a test.
+
+    §11.2 says "**the excursion** lasts >= N intervals" -- it presupposes that there
+    is one. A station sitting on its own trailing median, perfectly smooth and
+    perfectly slow, is maximally *plausible* and has nothing whatever to protect.
+    Scoring it high made the gate near-constant across every row, and a near-constant
+    multiplicative damping followed by a re-chosen threshold is arithmetically a
+    no-op: it was why the guard's first measured `lambda` came out at zero.
+    """
+    frame = _excursion(
+        runs=[1, 2, 3, 4, 5, 6, 7, 8],
+        temperature=[20.0] * 8,
+        median=20.0,
+    )
+
+    persistence = structured_persistence(
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
+    ).to_list()
+
+    assert persistence[-1] is not None
+    assert persistence[-1] < 0.05
+
+
+def test_a_large_smooth_sustained_excursion_is_what_gets_protected() -> None:
+    """A heatwave: far from the median, lasting, and smooth. All three, or nothing."""
+    frame = _excursion(
+        runs=[1, 2, 3, 4, 5, 6, 7, 8],
+        temperature=[26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 33.0],
+        median=20.0,
+    )
+
+    persistence = structured_persistence(
+        frame,
+        minimum_hours=MINIMUM_HOURS,
+        curvature_scales=CURVATURE_SCALES,
+        deviation_scales=DEVIATION_SCALES,
+    ).to_list()
+
+    assert persistence[-1] is not None
+    assert persistence[-1] > 0.6
+
+
+def test_an_excursion_needs_a_median_to_deviate_from() -> None:
+    """Raised rather than skipped: a missing median would silently mean "no excursion"."""
+    frame = _excursion(runs=[1, 2, 3, 4], temperature=[26.0, 27.0, 28.0, 29.0]).drop(
+        "temperature_rollmedian_24h"
+    )
+
+    with pytest.raises(ValueError, match="rollmedian"):
+        structured_persistence(
+            frame,
+            minimum_hours=MINIMUM_HOURS,
+            curvature_scales=CURVATURE_SCALES,
+            deviation_scales=DEVIATION_SCALES,
+        )

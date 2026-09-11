@@ -11,8 +11,25 @@ recall floor is therefore not a safety rail added afterwards -- it is the half o
 the objective that makes the other half mean anything, and it is why this module
 returns the before *and* the after rather than a single number.
 
+**The operating point is held, not re-chosen per candidate (ADR-0032).** ADR-0031
+decision 8 re-thresholded at every `lambda`, by analogy with ADR-0030 decision 4.
+The analogy was wrong, and the guard's first benchmark proved it: an ablation row is
+a *different detector* with its own score distribution and earns its own operating
+point, whereas the guard is the same detector with a correction applied *at* an
+operating point. Re-optimising F1 after damping simply lowers the threshold until
+everything the guard unflagged is flagged again, so the tuner sees no reason to
+apply any protection and returns `lambda = 0`. One threshold, chosen once on the
+ungated `val` scores, is used for every candidate and reported with the choice.
+
 **On `val`, never on `test`.** `lambda` is a fitted parameter like any threshold
 (ADR-0018 §1), and §9.3 seals `test` precisely so that it cannot be tuned against.
+
+**Over the network, not station by station.** Every metric here pools across
+stations by event and by row, never by averaging station rates (ADR-0018 §3): a
+station with three extreme windows and a station with three hundred are not two
+equal votes, and a `lambda` chosen from a mean of rates would be chosen mostly by
+the smallest station. So the inputs are per-station sequences and the measurement
+is pooled.
 """
 
 from __future__ import annotations
@@ -25,7 +42,7 @@ import polars as pl
 
 from app.engine.guard import damp
 from app.eval.baselines import select_threshold
-from app.eval.metrics import extreme_preservation, pointwise_metrics
+from app.eval.metrics import pointwise_metrics, pool_extreme_preservation
 
 __all__ = [
     "DEFAULT_RECALL_RETENTION",
@@ -67,77 +84,95 @@ class LambdaChoice:
     refused: tuple[float, ...]
 
 
+Windows = Sequence[tuple[dt.datetime, dt.datetime]]
+
+
 def _measure(
-    fused: pl.Series,
-    gate: pl.Series,
-    truth: pl.Series,
-    times: pl.Series,
-    windows: Sequence[tuple[dt.datetime, dt.datetime]],
+    fused: Sequence[pl.Series],
+    gate: Sequence[pl.Series],
+    truth: Sequence[pl.Series],
+    times: Sequence[pl.Series],
+    windows: Sequence[Windows],
     lam: float,
-) -> tuple[float, float | None, float | None]:
-    """One strength's operating point, recall and preservation rate."""
-    damped = damp(fused, gate, lam=lam)
-    threshold = select_threshold(damped, truth)
-    flagged = (damped.fill_null(0.0) >= threshold).rename("flagged")
-    recall = pointwise_metrics(flagged, truth).recall
-    preserved = extreme_preservation(times, flagged, windows).preservation_rate
-    return threshold, recall, preserved
+    threshold: float,
+) -> tuple[float | None, float | None]:
+    """One strength's pooled recall and preservation rate, at the held operating point."""
+    damped = [damp(scores, gates, lam=lam) for scores, gates in zip(fused, gate, strict=True)]
+    pooled_truth = pl.concat(truth)
+
+    flags = [(series.fill_null(0.0) >= threshold).rename("flagged") for series in damped]
+    recall = pointwise_metrics(pl.concat(flags), pooled_truth).recall
+    preserved = pool_extreme_preservation(
+        list(zip(times, flags, windows, strict=True))
+    ).preservation_rate
+    return recall, preserved
 
 
 def tune_lambda(
-    fused: pl.Series,
-    gate: pl.Series,
-    truth: pl.Series,
-    times: pl.Series,
-    windows: Sequence[tuple[dt.datetime, dt.datetime]],
+    fused: Sequence[pl.Series],
+    gate: Sequence[pl.Series],
+    truth: Sequence[pl.Series],
+    times: Sequence[pl.Series],
+    windows: Sequence[Windows],
     *,
     recall_retention: float = DEFAULT_RECALL_RETENTION,
     candidates: Sequence[float] = LAMBDA_GRID,
 ) -> LambdaChoice:
-    """The strongest guard that still catches the faults, chosen on `val`.
+    """The strongest guard that still catches the faults, chosen on pooled `val`.
 
     Args:
-        fused: The ungated fused score on the selection suite.
-        gate: The guard's gate `G` over the same rows.
-        truth: Per-row fault labels.
-        times: Per-row timestamps, for the holdout windows.
-        windows: One station's real-extreme holdout windows.
+        fused: Each station's ungated fused score on the selection suite.
+        gate: Each station's gate `G` over the same rows.
+        truth: Each station's per-row fault labels.
+        times: Each station's per-row timestamps.
+        windows: Each station's real-extreme holdout windows.
         recall_retention: The fraction of ungated recall that must survive.
-        candidates: The strengths to search; every one is re-thresholded, so each
-            is judged at its own best operating point (ADR-0030 decision 4).
+        candidates: The strengths to search; every one is re-thresholded, so each is
+            judged at its own best operating point (ADR-0030 decision 4).
 
     Returns:
         The choice, carrying the ungated baseline beside it so both of §11.2's
         effects can be reported together.
 
     Raises:
-        ValueError: If `candidates` is empty -- there would be nothing to choose.
+        ValueError: If `candidates` is empty, if no station was given, or if the
+            five sequences do not describe the same number of stations.
     """
     if not candidates:
         raise ValueError("tune_lambda: no candidate lambda to choose between")
+    counts = {len(fused), len(gate), len(truth), len(times), len(windows)}
+    if len(counts) != 1:
+        raise ValueError(
+            "tune_lambda: fused, gate, truth, times and windows must describe the "
+            f"same number of stations, got {sorted(counts)}"
+        )
+    if not fused:
+        raise ValueError("tune_lambda: no station to tune on")
 
-    ungated_threshold, ungated_recall, ungated_preserved = _measure(
-        fused, gate, truth, times, windows, 0.0
-    )
+    # One operating point, chosen once on the *ungated* scores and held for every
+    # candidate (ADR-0032). See the module docstring: re-choosing it per candidate
+    # lets the detector undo the guard.
+    threshold = select_threshold(pl.concat(fused), pl.concat(truth))
+    ungated_recall, ungated_preserved = _measure(fused, gate, truth, times, windows, 0.0, threshold)
     floor = None if ungated_recall is None else ungated_recall * recall_retention
 
-    best = (0.0, ungated_threshold, ungated_recall, ungated_preserved)
+    best = (0.0, ungated_recall, ungated_preserved)
     refused: list[float] = []
     for lam in sorted(set(candidates)):
-        threshold, recall, preserved = _measure(fused, gate, truth, times, windows, lam)
+        recall, preserved = _measure(fused, gate, truth, times, windows, lam, threshold)
         if floor is not None and (recall is None or recall < floor):
             refused.append(lam)
             continue
         # Strictly greater, so a tie leaves the weaker guard in place: the least
         # intervention that buys the preservation is the one to ship.
-        if preserved is not None and (best[3] is None or preserved > best[3]):
-            best = (lam, threshold, recall, preserved)
+        if preserved is not None and (best[2] is None or preserved > best[2]):
+            best = (lam, recall, preserved)
 
     return LambdaChoice(
         lam=best[0],
-        threshold=best[1],
-        recall=best[2],
-        preservation_rate=best[3],
+        threshold=threshold,
+        recall=best[1],
+        preservation_rate=best[2],
         ungated_recall=ungated_recall,
         ungated_preservation_rate=ungated_preserved,
         recall_floor=floor,

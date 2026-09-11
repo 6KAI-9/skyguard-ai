@@ -2552,3 +2552,102 @@ measured against ADR-0030's pre-guard ablation, which is why that table was prod
 first. **A guard that preserves extremes by going blind to faults is worthless**, and the recall
 column of that row is where that is proven either way — including, if the measurement says so, as a
 negative result.
+
+---
+
+## ADR-0032 — Two corrections the guard's own benchmark forced, and the row it finally produced
+
+**Date:** 2026-09-12
+
+**Status:** Accepted. **Supersedes ADR-0031 decision 8** (re-thresholding per `lambda`) and corrects
+the definition of ADR-0031's persistence term; every other decision in ADR-0031 stands. ADR-0030
+decision 4 is **not** affected — re-thresholding remains correct for ablation rows, and the reason
+the two differ is the substance of correction 2. The second correction was **decided by the human**,
+not by the agent, for reasons recorded below.
+
+**Context.** §11.2's guard was built, green and unmeasured at `81f01a1`. Its first benchmark returned
+`lambda = 0` on both fusion variants: no protection applied, the guarded row identical to the ungated
+one. Its second, after the first correction, returned `lambda = 0` again. Both investigations were
+run on `val` only; the sealed `test` suite informed no design decision at any point.
+
+**Correction 1 — the persistence term never checked that there was an excursion.** §11.2 reads "**the
+excursion** lasts >= N intervals and its trajectory is smooth". The implementation carried "lasts"
+and "smooth" and dropped the noun: it measured a same-sign run against the trailing median with **no
+magnitude requirement at all**. The consequence is worse than a missing term, because *calm weather
+is maximally plausible* — a motionless station is perfectly coherent, perfectly smooth and perfectly
+slow. So the gate read near-constant, about 0.66, over every row of every station, and was
+fractionally *lower* inside the real-extreme windows than outside them. A near-constant multiplicative
+damping followed by a re-chosen threshold is arithmetically a no-op, which is precisely what
+`lambda = 0` was reporting.
+
+The fix adds magnitude — deviation from the station's own trailing median against its clean scale —
+as a third required part of the term. **This is a defect against §11.2's text, identifiable without
+reference to any measured number**, which is why it was corrected directly.
+
+*It could not have been caught by the unit tests as written.* Every one passed, because their fixtures
+exercised runs and curvature and never a calm station: the fixture shared the blind spot with the
+code. It is the trap ADR-0029 named for Channel E's seasonal CUSUM, in a new costume — a fixture
+cannot reveal a defect whose assumption it shares.
+
+**Correction 2 — the operating point is held, not re-chosen per `lambda`.** ADR-0031 decision 8
+re-selected the threshold on each candidate's damped scores, by analogy with ADR-0030 decision 4. The
+analogy is false, and the false step is worth naming precisely:
+
+* An **ablation row** is a *different detector*. Its score distribution is genuinely different, and
+  comparing it at another detector's threshold would price the distribution rather than the channel.
+  It earns its own operating point.
+* The **guard** is not a different detector. It is the same detector with a correction applied *at*
+  an operating point, and its entire purpose is to change which rows cross that point. Re-optimising
+  F1 afterwards lowers the bar until everything the guard just unflagged is flagged again.
+
+Measured on `val`, the learned variant's re-chosen threshold fell from 0.252 to 0.126 as `lambda`
+rose, and EEPR *fell* with it. Held at the ungated operating point, EEPR rose monotonically instead.
+The guard had been suppressing exactly the rows it was meant to, and the protocol had been handing
+the detector a way to undo it.
+
+**How this correction was made matters as much as what it says.** It was found by investigating a
+disappointing number, and adopting it *improves the headline result*. That is the precise shape of
+the thing ADR-0030 and ADR-0031 forbid — rewriting a rule once its answers are visible. The agent
+therefore did **not** make it unilaterally: the evidence, the argument and three options (hold the
+point and keep the floor; hold the point and also revisit the floor; change nothing and report
+`lambda = 0` as a negative result) were put to the human, who chose to hold the operating point and
+**leave the pre-registered recall floor untouched**. The floor's judgement value is unchanged from
+ADR-0031 decision 6, and the larger EEPR gains it excludes are reported as refused candidates rather
+than quietly unlocked.
+
+**A hypothesis the data refuted, recorded because it was wrong.** Before the threshold sweep, the
+stated explanation for the second `lambda = 0` was that the gate was too weak to push flagged extreme
+rows below the operating point — a ceiling argument, since `F(1 - G)` with `G` near 0.5 can only
+halve a score. It was checked rather than assumed, and it was **false**: 1242 of 1257 flagged extreme
+rows on the fixed variant, and 185 of 217 on the learned, were rescuable even at `lambda = 1`. The
+rows were always movable; the protocol was moving them back.
+
+**A test that could not fail, and what replaced it.** The first two tests written for the held
+operating point passed against the *unfixed* code, because the toy fixture could not distinguish the
+two protocols. A search of the fixture space showed why: once damping clears the extremes entirely,
+they stop influencing the F1 optimum and the re-chosen threshold returns to the ungated one, so the
+divergence exists only in richer distributions like the real suites. The assertions were re-scoped to
+the symptom the fixture does discriminate — under re-thresholding the candidate is refused
+(`refused == (0.5,)`) because the bar moves up onto the faults; held, it is admissible
+(`refused == ()`). A test that passes before the fix is decoration, and shipping one would have been
+worse than shipping none.
+
+**The row, measured.** `make bench-guard` exits 0 and writes
+`benchmarks/results/20260911T222900Z-guard.json`. Numbers live there, not here (§14.6).
+
+* **Learned fusion — the guard earns its place.** `lambda = 0.35` chosen on `val`. On `test` it buys a
+  substantially lower false-alarm rate, higher precision and higher extreme-event preservation, for a
+  small loss of recall and event detection, with F1 essentially unchanged and average precision
+  slightly up. That is §11.2's trade, priced: **both effects are reported**, and the recall column is
+  where the cost is visible rather than hidden.
+* **Fixed weights — the guard cannot be applied at all.** All twenty positive candidates are refused:
+  every one breaks the recall floor. The blueprint vector's fused score does not separate faults from
+  real extremes well enough for suppression to be safe, which is consistent with ADR-0030's finding
+  that the fixed variant is mispriced. Reported as `lambda = 0` and a full refusal list, not as a
+  guard that "had no effect".
+
+**What this does not settle.** The guard is tuned and measured once. It carries no byte-for-byte
+reproduction yet, which every other measured number on the record has; that is owed before P5 is
+tagged. And `lambda` is chosen at the point where the floor binds, so the floor — not the evidence —
+is what caps the protection. Moving it is a live question, and one that needs its own
+pre-registration and its own ADR, taken before the run that would benefit from it.

@@ -133,7 +133,7 @@ def rate_plausibility(frame: pl.DataFrame, *, scales: Mapping[str, float]) -> pl
     wins here.
 
     Args:
-        frame: Rows carrying `delta_{variable}` for each key of `scales`.
+        frame: Rows carrying `{variable}_diff_1h` for each key of `scales`.
         scales: Per-variable clean 99.9th percentile of `|delta|`.
 
     Returns:
@@ -143,13 +143,13 @@ def rate_plausibility(frame: pl.DataFrame, *, scales: Mapping[str, float]) -> pl
     Raises:
         ValueError: If a variable named in `scales` has no difference column.
     """
-    missing = [name for name in scales if f"delta_{name}" not in frame.columns]
+    missing = [name for name in scales if f"{name}_diff_1h" not in frame.columns]
     if missing:
-        raise ValueError(f"guard: frame has no delta column(s) for {missing}")
+        raise ValueError(f"guard: frame has no first-difference column(s) for {missing}")
 
     per_variable = {
         name: (
-            1.0 - saturate(frame[f"delta_{name}"].abs(), scale=float(scale)).cast(pl.Float64)
+            1.0 - saturate(frame[f"{name}_diff_1h"].abs(), scale=float(scale)).cast(pl.Float64)
         ).rename(name)
         for name, scale in scales.items()
     }
@@ -262,27 +262,38 @@ def structured_persistence(
     *,
     minimum_hours: int,
     curvature_scales: Mapping[str, float],
+    deviation_scales: Mapping[str, float],
 ) -> pl.Series:
-    """§11.2 term 1: has this excursion lasted, and does it have a trajectory?
+    """§11.2 term 1: is there an excursion, has it lasted, and does it have a trajectory?
 
-    Two halves, and §11.2 requires both. **Duration** is the longest same-sign run
-    against the trailing median across the variables -- the excursion is happening
-    in whichever variable is excursing, so the longest run carries it, scaled so a
-    run of exactly `minimum_hours` reads 0.5. **Structure** is the curvature of
-    every variable: a bounded second difference is what separates a trajectory from
-    a sawtooth, and here the *worst* variable decides, because one variable jumping
-    means the system is not moving smoothly.
+    Three parts, and §11.2 requires all of them. **Magnitude** is how far the
+    variable sits from its own trailing median, against that station's clean scale --
+    §11.2 says "**the excursion** lasts >= N intervals", and the definite article is
+    load-bearing: the clause presupposes that there is an excursion at all.
+    **Duration** is the longest same-sign run across the variables, scaled so a run
+    of exactly `minimum_hours` reads 0.5. **Structure** is the curvature of every
+    variable, worst one deciding, because one variable jumping means the system is
+    not moving smoothly.
 
-    The two combine by `min`. A long run that jumps around is not a trajectory, and
-    a smooth single sample is not an excursion; §11.2 names that second case
-    explicitly as the thing this term exists to refuse -- "rather than a single
-    sample returning to baseline".
+    All three combine by `min`. A long run that jumps around is not a trajectory; a
+    smooth single sample is not an excursion, which §11.2 names explicitly --
+    "rather than a single sample returning to baseline"; and **calm weather is not an
+    excursion either**, which §11.2 does not spell out because it did not occur to
+    anyone that it needed saying.
+
+    *That omission was a real defect, found by measurement rather than by review.*
+    Without the magnitude part, a station drifting a hair above its own median for
+    three hours scored as fully persistent, so the gate read near-constant over every
+    row of every station -- and a near-constant multiplicative damping followed by a
+    re-chosen threshold is arithmetically a no-op. The guard's first measured
+    `lambda` was zero on both fusion variants for exactly that reason (ADR-0032).
 
     Args:
         frame: One station's rows, carrying each variable and its
             `{variable}_same_sign_run_{RUN_WINDOW_HOURS}h` column.
         minimum_hours: §11.2's `N`, the duration at which the term reads 0.5.
         curvature_scales: Per-variable clean scale for `|second difference|`.
+        deviation_scales: Per-variable clean scale for `|value - trailing median|`.
 
     Returns:
         Persistence in `[0, 1]` per row, `None` where no variable yet has both a
@@ -297,22 +308,31 @@ def structured_persistence(
 
     runs = {}
     curvatures = {}
+    deviations = {}
     for name in curvature_scales:
         run_column = f"{name}_same_sign_run_{RUN_WINDOW_HOURS}h"
-        if run_column not in frame.columns:
-            raise ValueError(f"guard: frame has no column {run_column!r}")
-        if name not in frame.columns:
-            raise ValueError(f"guard: frame has no column {name!r}")
+        median_column = f"{name}_rollmedian_{RUN_WINDOW_HOURS}h"
+        for column in (name, run_column, median_column):
+            if column not in frame.columns:
+                raise ValueError(f"guard: frame has no column {column!r}")
+        values = frame[name].cast(pl.Float64)
         runs[name] = saturate(
             frame[run_column].cast(pl.Float64).rename(name), scale=float(minimum_hours)
         )
-        curvatures[name] = _plausible(
-            frame[name].cast(pl.Float64).diff().diff().rename(name), curvature_scales[name]
+        curvatures[name] = _plausible(values.diff().diff().rename(name), curvature_scales[name])
+        deviations[name] = saturate(
+            (values - frame[median_column].cast(pl.Float64)).abs().rename(name),
+            scale=float(deviation_scales[name]),
         )
 
+    # The excursion is in whichever variable is excursing, so the largest deviation
+    # and the longest run both carry it; smoothness is required of all of them.
+    magnitude = pl.DataFrame(deviations).select(pl.max_horizontal(pl.all()).alias("m"))["m"]
     duration = pl.DataFrame(runs).select(pl.max_horizontal(pl.all()).alias("d"))["d"]
     structure = pl.DataFrame(curvatures).select(pl.min_horizontal(pl.all()).alias("s"))["s"]
-    return _all_of("structured_persistence", duration=duration, structure=structure)
+    return _all_of(
+        "structured_persistence", magnitude=magnitude, duration=duration, structure=structure
+    )
 
 
 #: §11.2's three named signatures, as conditions on the co-movement. Each entry is
@@ -325,22 +345,22 @@ def structured_persistence(
 SIGNATURES: Mapping[str, tuple[tuple[str, str], ...]] = {
     # T drops, P jumps, RH jumps, all within minutes.
     "convective_downburst": (
-        ("delta_temperature", "<"),
-        ("delta_pressure", ">"),
-        ("delta_humidity", ">"),
+        ("temperature_diff_1h", "<"),
+        ("pressure_diff_1h", ">"),
+        ("humidity_diff_1h", ">"),
     ),
     # T high and sustained, RH low, e steady, P steady-high.
     "heatwave": (
         ("temperature_climatology_z", ">"),
         ("humidity_climatology_z", "<"),
-        ("delta_vapour_pressure", "~"),
-        ("delta_pressure", "~"),
+        ("vapour_pressure_diff_1h", "~"),
+        ("pressure_diff_1h", "~"),
     ),
     # P falls sustained and monotonically, RH rises, T falls.
     "cyclone_approach": (
-        ("delta_pressure", "<"),
-        ("delta_humidity", ">"),
-        ("delta_temperature", "<"),
+        ("pressure_diff_1h", "<"),
+        ("humidity_diff_1h", ">"),
+        ("temperature_diff_1h", "<"),
     ),
 }
 
@@ -464,6 +484,7 @@ class GuardReference:
 
     rate_scales: Mapping[str, float]
     curvature_scales: Mapping[str, float]
+    deviation_scales: Mapping[str, float]
     coherence_scales: Mapping[str, float]
 
 
@@ -489,9 +510,16 @@ class ExtremeEventGuard:
         The same percentile and the same `saturate` the channels use (§10.4), so
         "at the scale" means the same thing everywhere in the engine.
         """
-        rate_scales = {name: _clean_scale(clean[f"delta_{name}"]) for name in RATE_VARIABLES}
+        rate_scales = {name: _clean_scale(clean[f"{name}_diff_1h"]) for name in RATE_VARIABLES}
         curvature_scales = {
             name: _clean_scale(clean[name].cast(pl.Float64).diff().diff())
+            for name in RATE_VARIABLES
+        }
+        deviation_scales = {
+            name: _clean_scale(
+                clean[name].cast(pl.Float64)
+                - clean[f"{name}_rollmedian_{RUN_WINDOW_HOURS}h"].cast(pl.Float64)
+            )
             for name in RATE_VARIABLES
         }
         coherence_scales = {
@@ -504,6 +532,7 @@ class ExtremeEventGuard:
         self._reference = GuardReference(
             rate_scales=rate_scales,
             curvature_scales=curvature_scales,
+            deviation_scales=deviation_scales,
             coherence_scales=coherence_scales,
         )
 
@@ -516,6 +545,7 @@ class ExtremeEventGuard:
                 frame,
                 minimum_hours=self._minimum_hours,
                 curvature_scales=reference.curvature_scales,
+                deviation_scales=reference.deviation_scales,
             ),
             "rate": rate_plausibility(frame, scales=reference.rate_scales),
             "corroboration": corroboration(frame, scales=reference.coherence_scales),
