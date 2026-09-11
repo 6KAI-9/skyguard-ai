@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 3 of 10 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 4 of 10 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -61,8 +61,8 @@ column for all planning purposes.
 
 **Where the build is, stated in sequence rather than in days.** **P4 · Channels is complete and
 tagged** — the contract, the benchmark runner, all five channels and the phase-end review. **P5
-(fusion + guard + ablation) is in progress, at 3 of 10 items** — the fusion, the significance layer
-and the ablation table. P0 remains untagged on the WSL blocker, which is a
+(fusion + guard + ablation) is in progress, at 4 of 10 items** — the fusion, the significance layer,
+the ablation table and the guard's code. P0 remains untagged on the WSL blocker, which is a
 deliberate deferral rather than an open blocker (`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
@@ -576,9 +576,13 @@ among the three things that are never cut.
       registered before the first run (ADR-0030 decision 7).
 - [ ] **Isotonic calibration on `val`** (§11.1). Until it exists the output is an *anomaly score* and
       the word "probability" may not appear in the UI. §11.1's display bands depend on it.
-- [ ] **The extreme-event guard** (§11.2), `F* = F · (1 − λ·G)`, with `λ` tuned on `val` to maximise
-      EEPR subject to a recall floor. **Both effects must be reported.** The ablation just measured is
-      its pre-guard baseline, and §14.3's "+ Extreme-Event Guard" row is measured against it.
+- [x] **The extreme-event guard** (§11.2), `F* = F · (1 − λ·G)` — **built, not yet measured.**
+      Four of §11.2's five terms (`engine/guard.py`) and `λ`'s tuner (`eval/guard_tuning.py`), written
+      test-first, with every judgement pre-registered in **ADR-0031**. Coherence multiplies and the
+      other three average, so §11.2's "decisive term" is structural rather than aspirational. Term 5
+      (reanalysis) is absent rather than stubbed: it is gated on §10.6, which is not enabled. **The
+      checkbox marks the code, not the evidence** — §14.3's "+ Extreme-Event Guard" row is measured
+      next, against ADR-0030's pre-guard table, and **both effects must be reported**.
 - [ ] **The XAI narrative generator** (§11.3). The exact decomposition is built; the narrative that
       turns it into a sentence, and TreeSHAP's second layer over Channel C, are not.
 - [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
@@ -621,6 +625,36 @@ question is reopened, and reopening it needs its own pre-registration.
 detect that a removal *hurts* and cannot conclude that a channel *actively harms* its system — which
 is exactly what `−B` shows under the fixed weights. The rule is not rewritten after seeing its own
 answers; the finding is handed to the learned fusion and to §11.2's guard.
+
+### P5 progress — the guard is built and deliberately unmeasured
+
+§11.2's gate exists (ADR-0031) and **not one guard number does.** That ordering is the point: the
+pre-guard ablation was produced and reproduced first, so the "+ Extreme-Event Guard" row has a fixed
+table to be measured against rather than one that moves with it.
+
+**Four of §11.2's five terms.** Coherence intact (`Td <= T`, `Δe` small *or* smoothly varying, `Td`
+continuous), persistence with structure, bounded rate of change, cross-variable corroboration against
+§11.2's three named signatures. Term 5, reanalysis agreement, is **absent rather than stubbed** —
+§11.2 gates it on §10.6 and §2 left that optional and unenabled, so a stub would be a
+`NotImplementedError` waiting to breach §1.1.
+
+**Coherence multiplies, the other three average.** §11.2 calls coherence "the decisive term";
+multiplication makes that structural. An incoherent excursion earns no protection however smooth,
+however persistent, however textbook its co-movement — a weighted sum would let three agreeable terms
+outvote physics, which is how a sensor fault dressed as weather gets itself protected.
+
+**TDD caught a defect that no aggregate number would have shown.** A test written before the code —
+an opening row with no curvature yet must be unjudged — failed with `0.2 is None`. Polars'
+`min_horizontal` ignores nulls, so the duration half of the persistence term was carrying rows whose
+smoothness had **never been checked**: protection granted on unexamined evidence, in the direction
+that hides faults. The fix separates "abstains" from "unknown" (ADR-0031 decision 3). Had the terms
+been written first and tested after, the suite would have passed and the guard would have quietly
+protected rows it had no evidence for.
+
+**`λ` is chosen against a floor, not maximised**, because maximising EEPR alone has a trivial optimum:
+full strength with a generous gate silences the detector and preserves everything. The floor is
+retention of ungated recall, and the ungated baseline is reported beside the choice — §11.2 requires
+both effects, and a guard that buys preservation with recall must be visible as such.
 
 ### P5 progress — the work arrived unlanded, and the gate was a stub
 

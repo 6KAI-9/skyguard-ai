@@ -2461,3 +2461,94 @@ simultaneously the fusion's largest contributor and a channel whose own extreme 
 **That tension is the extreme-event guard's job and it is the next P5 item.** The ablation is a
 pre-guard measurement; §14.3's "+ Extreme-Event Guard" row is measured after the guard exists, against
 this table.
+
+---
+
+## ADR-0031 — The extreme-event guard: coherence made decisive by multiplying, and a floor that makes the objective mean something
+
+**Date:** 2026-09-12
+
+**Status:** Accepted. Builds §11.2, one of §17.2's three never-cut items. Records how the gate's four
+terms are defined and combined, why `lambda` is chosen against a floor rather than maximised, and
+what is deliberately left out. Nothing is measured yet: this ADR is written **before** the guard's
+first benchmark, for the reason ADR-0030 gives at length.
+
+**Context.** ADR-0022 measured the problem the guard exists for: Channel A detects genuine extreme
+events almost as readily as it detects faults, because a genuine extreme *is* statistically extreme.
+No refitting closes that, because the question is wrong rather than the fit. §11.2 asks a different
+question of the fused score — *is this excursion physically plausible?* — and answers it with a gate
+`G` in `[0, 1]` that only ever reduces: `F* = F * (1 - lambda*G)`. ADR-0030's ablation made the need
+concrete: extreme preservation for the full learned system sits far below what §11.2 exists to reach,
+and the `-E` row prices exactly the trade ADR-0029 introduced.
+
+**Decision 1 — The terms are built from the quantities §11.2 names, not by inverting Channel D.**
+Channel D already asks whether T, P and RH agree; inverting its composite score would have been
+cheaper and would have reused a fitted, benchmarked number. It is refused because the guard has to be
+able to **say why it protected a row** (§11.3), and "Channel D was quiet" is not a reason a forecaster
+can check. The guard reads `Td <= T`, the size and smoothness of `Delta e`, and the curvature of
+`Td` — each a physical fact quotable in a narrative. It shares Channel D's *scales* (the clean 99.9th
+percentile, `SCALE_PERCENTILE`) and its `saturate`, so "at the scale" means one thing engine-wide.
+
+**Decision 2 — Coherence multiplies; the other three average.** §11.2 calls thermodynamic coherence
+"the decisive term". `G = C * mean(persistence, rate, corroboration)` makes that structural rather
+than aspirational: an incoherent excursion earns **no** protection however persistent, however
+smooth, however textbook its co-movement. A weighted sum — the obvious alternative, and the shape
+§11.1 uses for the fusion — would let three agreeable terms outvote physics, which is precisely how a
+sensor fault dressed as weather gets itself protected. The other three are contributors: §11.2 says
+only that "G rises with" them, so they average.
+
+**Decision 3 — Silence never buys protection, and the rule differs by combination.** Aggregating
+*within* one term across variables, a variable with nothing to say abstains and the others still
+speak. Combining *distinct required* properties, any unknown makes the whole unknown. A null gate
+protects nothing, so an unjudged row keeps its full anomaly score: **a guard that goes quiet fails
+towards alarming, never towards silence.**
+
+*This decision was forced by a test rather than by foresight, and the honest version is worth
+recording.* The first implementation combined every term with Polars' `min_horizontal`, which
+**ignores nulls**. A test written before the code — that an opening row with no curvature yet must be
+unjudged — failed with `0.2 is None`: the duration half alone was carrying rows whose smoothness had
+never been checked, granting protection on unexamined evidence, in the direction that hides faults.
+It is the exact class of defect §1's execution loop puts the test first to catch, and it would not
+have been visible in any aggregate number.
+
+**Decision 4 — "`Delta e` small *or* smoothly varying" is implemented as a disjunction.** §11.2's
+clause contains an "or" and it is load-bearing: a front can move `e` a long way every hour and remain
+perfectly coherent provided it does so at a steady rate. `max` of the two halves, so either alone
+carries the clause. Reading it as a conjunction would have made the guard refuse to protect frontal
+passages — a large class of the real extremes it exists for.
+
+**Decision 5 — `N` = 3 hourly observations, exposed rather than buried.** §11.2 fixes the shape
+("lasts >= N intervals") and not the number, and names the counterexample: "a single sample returning
+to baseline". `N` is therefore the smallest length that is unambiguously not that. Three is also
+WMO's pressure-tendency interval, already in this codebase as `PRESSURE_TENDENCY_HOURS`, so duration
+is measured on the same clock the pressure feature uses. A judgement, and the first thing to revise
+if the guard turns out to protect too little.
+
+**Decision 6 — `lambda` is chosen against a recall floor, not maximised.** Maximising EEPR alone has
+a trivial optimum: `lambda = 1` with a generous gate silences the detector and preserves every
+extreme there is. The floor is not a rail bolted on afterwards — it is the half of the objective that
+makes the other half mean anything, which is why §11.2 says **both effects must be reported** and why
+`LambdaChoice` carries the ungated baseline beside the chosen point. The floor is expressed as
+**retention of ungated recall** rather than as an absolute recall: an absolute floor would mean
+something different on every suite and would silently stop binding the moment the detector improved.
+Both the retention and the grid are arguments, not constants.
+
+**Decision 7 — A tie is won by the least intervention.** Equal preservation at two strengths selects
+the weaker guard. The guard is a suppression mechanism; where suppression buys nothing measurable it
+should not be applied.
+
+**Decision 8 — Each `lambda` is re-thresholded, so each is judged at its own best operating point.**
+Consistent with ADR-0030 decision 4 and ADR-0018 §1. Damping changes the score distribution, so a
+shared threshold would price the distribution shift rather than the protection. `lambda` is chosen on
+`val` and never on `test` (§9.3).
+
+**Deliberately out of scope — §11.2's term 5, reanalysis agreement.** §11.2 gates it on "(if §10.6 is
+enabled)", and §2 cut spatial IDW in favour of an *optional* ERA5 corroboration that ships only if it
+measurably reduces FAR. It is not enabled, so the term is absent rather than stubbed. `SIGNATURES` is
+a table precisely so that a fourth signature, or a fifth term, is an entry rather than a code path.
+
+**What is not yet known.** No guard number exists. The "+ Extreme-Event Guard" row of §14.3's table is
+measured against ADR-0030's pre-guard ablation, which is why that table was produced and reproduced
+first. **A guard that preserves extremes by going blind to faults is worthless**, and the recall
+column of that row is where that is proven either way — including, if the measurement says so, as a
+negative result.
