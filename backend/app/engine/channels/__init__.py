@@ -35,6 +35,7 @@ from app.engine.channels.coherence import CoherenceChannel
 from app.engine.channels.isolation import IsolationChannel
 from app.engine.channels.persistence import PersistenceChannel
 from app.engine.channels.statistical import StatisticalChannel
+from app.engine.channels.temporal import TemporalChannel
 
 __all__ = [
     "Channel",
@@ -43,6 +44,7 @@ __all__ = [
     "IsolationChannel",
     "PersistenceChannel",
     "StatisticalChannel",
+    "TemporalChannel",
     "combine_max",
     "rank_against",
     "saturate",

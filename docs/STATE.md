@@ -5,17 +5,15 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2's P4 row) is **in progress and not tagged**, at
-**6 of 8 items**. In: the shared channel contract (`engine/channels/base.py`, ADR-0020) — boundedness
-enforced at construction, a fitted-then-applied protocol, the two normalisers every channel needs;
-**Channel A statistical** (ADR-0021); the **per-channel benchmark runner** (ADR-0022); and
-**Channel D thermodynamic coherence** (ADR-0024), which is where §4's central claim stopped being an
-argument and became a measurement; and **Channel E persistence/context** (ADR-0026), which closed
-both fault types D was blind to and found one nothing had ever detected. and **Channel B Isolation Forest** (ADR-0027), which was measured and has *not* earned its place
-on the single-channel table. Remaining: **C temporal residual** (the LightGBM regressor). Phase
-gate:
-`pytest backend/tests/unit/channels -q` plus each channel benchmarked individually — the first half
-is green for what exists, the second runs over two channels, and neither closes the phase until all
-five are in. Checkboxes below.
+**7 of 8 items — every channel is in.** Done: the shared channel contract (`engine/channels/base.py`,
+ADR-0020); **Channel A statistical** (ADR-0021); the **per-channel benchmark runner** (ADR-0022);
+**Channel D thermodynamic coherence** (ADR-0024), where §4's central claim became a measurement;
+**Channel E persistence/context** (ADR-0026), which closed both of D's blind spots and found a fault
+type nothing had detected; **Channel B Isolation Forest** (ADR-0027), measured and not earning its
+place on the single-channel table; and **Channel C temporal residual** (ADR-0028), a cross-fitted
+LightGBM per variable that is also §13's corrector. Remaining: **the phase-end code review (§22),
+then the gate and the `phase-4-green` tag.** Phase gate: `pytest backend/tests/unit/channels -q`
+plus `make bench-channels` — both exit 0 over all five channels.
 
 **P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **done and tagged
 `phase-3-green`**. The Polars feature library, PROP-02's leakage test, the evaluation harness's
@@ -49,10 +47,9 @@ Day-12 reassessment trigger is **suspended**, and no feature is cut on the basis
 time. Human directive, 2026-09-11; recorded in **ADR-0025**, which supersedes §17.2's scheduling
 column for all planning purposes.
 
-**Where the build is, stated in sequence rather than in days.** **P4 · Channels is 6 of 8 items
-done** — the channel contract, Channel A, the per-channel benchmark runner, and Channel D. Channels
-E, B and C remain, then the phase gate and tag. P5 (fusion + guard + ablation) follows and has not
-started. P0 remains untagged on the WSL blocker, which is a deliberate deferral rather than an open
+**Where the build is, stated in sequence rather than in days.** **P4 · Channels is 7 of 8 items
+done** — the contract, the benchmark runner and all five channels. The phase-end code review, the
+gate and the tag remain. P5 (fusion + guard + ablation) follows and has not started. P0 remains untagged on the WSL blocker, which is a deliberate deferral rather than an open
 blocker (`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
@@ -565,7 +562,44 @@ short version is that the contract comes first, then A, D, E, B, C.
       four, leading only on `MULTIVARIATE`, which Channel D already covers. **That verdict belongs to
       §14.3's `−B` ablation at P5, not here.** `make bench-channels` **exits 0** over four channels.
       **ADR-0027.**
-- [ ] **Channel C — temporal residual** (§10.5). The LightGBM regressor; also the §13 corrector.
+- [x] **Channel C — temporal residual** (`engine/channels/temporal.py`, §10.5). A LightGBM regressor
+      per variable, reading only that variable's lags, its rolling statistics shifted back one
+      hour, and the clock — nothing that contains the hour being predicted. **Cross-fitted** in four
+      contiguous blocks with a look-back purge, because the fit and the suites cover the same years
+      and a regressor fitted on both memorises the clean value of every row it scores. `σ_r` from
+      out-of-fold residuals; `predict()` is public for §13. `make bench-channels` **exits 0** over
+      **five** channels, A/B/D/E byte-identical to the four-channel run. **ADR-0028.**
+
+### P4 progress — Channel C, three leaks designed out and one defect found by a mutation that survived
+
+**Three leaks §10.5's sentence invites, each closed by an exact test rather than a statistical one.**
+Same-hour inputs (the library's `≤ t` includes `t`): a row's prediction is asserted bit-identical
+when its own value changes. Cross-variable inputs (§13.1 wants independent estimators): temperature's
+prediction is asserted unmoved by two days of altered humidity. Memorisation (ADR-0022's fit source
+covers the scored years): refit with one block's temperature shifted, and that block's predictions
+are asserted **bit-identical** for all four blocks. Eleven mutations, each killed by its named test.
+
+**The defect was found because a mutation survived, not because a test failed.** Removing the floor
+under the scale broke nothing — the generator's fixture never let the floor bind. A bounded-noise
+fixture built to force it then failed against the *unmutated* code, and the cause was upstream: rows
+with only some of their lags were being scored, their residuals dominated the clean tail, and in
+production they would have widened every station's scale and alarmed on the clean hours after every
+gap. Now all six lags are required. The lesson generalises the recurring fixture trap: **a surviving
+mutation is a test that cannot see its property, and the fix is a fixture where the property must
+bind — which can expose a defect the old fixture was hiding.**
+
+**Measured, against an expectation written before the output was read** (ADR-0028 scores all seven
+points). C has the highest overall event detection rate of the five, is best on `SPIKE`, `DROP` and —
+unpredicted — `MULTIVARIATE`, and beats Channel A on precision, F1, average precision and false-alarm
+rate. It preserves almost none of the real extremes, as predicted: an extreme is not forecastable
+from its own past. Wrong in the expectation: `DRIFT` is not a weakness (second only to A). **Channel B
+now leads on no fault type**, which sharpens the `−B` ablation at P5.
+
+**The `σ_r` finding the ledger asked to be reported, not re-sealed.** Channel C's out-of-fold `σ_r` is
+looser than FaultLab's frozen seasonal-persistence `σ_r` on **every** station and variable. So the
+suites do not flatter C by construction — faults are smaller in C's sigmas than their band names —
+and this LightGBM is a *weaker one-step forecaster than seasonal persistence*. Not acted on: changing
+the target after reading `test` is a forking path. Carried follow-up 15.
 
 ### P4 progress — Channel B answers its pre-registered question, and the answer is no
 
@@ -759,125 +793,36 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Write Channel C — temporal residual (`engine/channels/temporal.py`, §10.5). The last channel, and
-the one with two consumers.** A per-station, per-variable LightGBM regressor predicting `x(t)` from
-lags, rolling and cyclic features; `residual = |x - x̂|` normalised by the station's robust residual
-scale `σ_r`. It is left until last deliberately: it is the heaviest, and it is **also §13's primary
-corrector**, so its interface serves two callers and benefits from the other four channels being
-settled first.
+**Close P4: the phase-end code review, then the gate, then the tag.** Every item in the phase is
+written, tested and benchmarked; what remains is the part §22 and §1 require before a phase may be
+called green.
 
-**What §10.5 specifies, and the traps this build has already taught us to expect.**
+1. **Phase-end code review (§22, "every phase end").** Scope: the P4 diff, `phase-3-green..HEAD` —
+   `engine/channels/`, `app/eval/harness.py`, `scripts/bench_channels.py` and their tests. §22 names
+   `engineering:code-review`, which is not installed; use the nearest installed equivalent and
+   record the substitution. Findings that are defects get a failing test and a fix before the tag;
+   anything else is logged here, not silently absorbed.
+2. **The gate, re-run at the commit being tagged**, not carried over (ADR-0023):
+   `pytest backend/tests/unit/channels -q` and `make bench-channels`, both exit 0, plus
+   `make ci-python`, `make cov-engine` and `make bench-baselines` so the tag does not sit on a
+   regression elsewhere. `make bench-channels` should reproduce the committed five-channel `results`
+   block byte-for-byte; if it does not, that is a finding before it is a tag.
+3. **No `TODO`/`FIXME`/`NotImplementedError` in the tagged tree** (§1.1) — grep, do not assume.
+4. `git tag -a phase-4-green -m "pytest backend/tests/unit/channels -q + make bench-channels exit 0"`.
 
-1. **Per station, per variable.** Three regressors per station, each predicting one measured variable
-   from the causal feature matrix. Not one model over all stations — §10.3 is explicit that everything
-   is station-relative.
-2. **`residual = |x - x̂|`, normalised by `σ_r`** — and **`sigma_r` is frozen.** `test/` was re-sealed
-   once (ADR-0017) before any benchmark existed, and that was the only safe moment. Benchmarks have
-   since been measured against that seal and reproduced. **If Channel C's regressor suggests a
-   different `σ_r`, that is a finding to report, never a reason to re-seal.**
-3. **Leakage is the whole risk.** The regressor must train only on features computable at or before
-   `t`. PROP-02 already asserts that of the library; a model that trains on a frame including the row
-   it predicts would defeat it downstream of the property test. Split chronologically (§14.1), never
-   randomly.
-4. **The feature matrix has a warm-up**, as Channel B just demonstrated: the climatology columns take
-   roughly four months of clean record before any row is complete. Channel C inherits that.
-5. **Aperiodic noise in every fixture.** Third occurrence recorded in ADR-0027; a perfectly periodic
-   training frame will make a regressor look flawless for the wrong reason.
-
-**And it is the §13 corrector.** The prediction `x̂` is not a by-product — §13 uses it as the primary
-correction, with the confidence gate deciding whether to apply it. Design the interface so the
-prediction is retrievable, not just the residual score, or P6 will have to reach inside the channel.
-
-**After C: P4's gate and tag.** `pytest backend/tests/unit/channels -q` plus each channel benchmarked
-individually, then `git tag -a phase-4-green`. Note that the §14.3 ladder's "Temporal residual alone"
-rung also becomes buildable at that point (carried follow-up 14).
-
-**Then C**, unchanged and for the reasons below.
-
-*(Two previous entries here are resolved: the benchmark runner, which had already been built and
-committed at `6914ae4` — a handoff fault recorded in ADR-0023 — and Channel D, then Channel E, both
-now committed with ADR-0024 and ADR-0026.)*
-
-**Channel D is no longer a design intention — it is the response to a number.** Channel A was
-measured and it does what §4 predicted a purely statistical channel would do: it fires on genuine
-extreme weather almost as readily as on sensor faults, because genuine extreme weather *is*
-statistically extreme. No amount of refitting A closes that, and tuning it against `test` is
-forbidden anyway. The gap is closed by asking a different question — not "is this value unusual?"
-but "do T, P and RH still agree with each other?" — and that question is Channel D's entire
-content. **The size of the gap is measured and on the record before the thing that closes it is
-written**, which is the strongest position this project has been in to make a claim to a judge.
-
-**Its four parts, from §10.4, and the order to build them in.** Each is independently testable and
-the first two are the ones the XAI narrative quotes most:
-
-1. **The hard violation: `Td > T` scores 1.0.** Physically impossible, not merely improbable — the
-   dew point cannot exceed the dry-bulb temperature. `physics.py` already computes `Td`, and its
-   property test already asserts `Td ≤ T` holds for every *valid* input, so this channel is
-   detecting exactly the case that property forbids. It is the cheapest true-positive in the
-   system and it must be exact, not saturated.
-2. **`|Δe|` against the station's clean 99.9th percentile**, the same normalisation shape Channel A
-   uses and for the same reason — vapour pressure changes slowly and coherently in real weather, so
-   a large jump in `e` with no corresponding move in T is a humidity-sensor signature.
-3. **Robust Mahalanobis on `[ΔT, ΔP, ΔRH, Δe]`**, with `MinCovDet` fitted **per station on clean
-   data**. This is the part that catches the multivariate case none of the single-variable views
-   can: each delta individually unremarkable, the *combination* impossible. `MinCovDet` because a
-   classical covariance fitted on data containing even a few faults is dragged toward them.
-4. **The combination into `s_D`**, through the contract's `saturate` and `combine_max`, with the
-   hard violation short-circuiting to 1.0 rather than being averaged away by three quiet views.
-
-**Build it against the contract, not around it.** `ChannelOutput` enforces the range at
-construction, `fit`/`score` is the protocol, and `saturate`/`combine_max` are written and proven
-already — Channel A used all four unmodified and that is the evidence they generalise. Every input
-Channel D needs is in `physics.py` and the feature library; **nothing new gets computed here**, and
-a fourth measured variable would need an ADR (§2, the top scope-creep risk).
-
-**Then benchmark it immediately** — `make bench-channels` picks up a second channel with no new
-plumbing, which is the whole reason the runner was built first. The comparison that matters is not
-D against the ladder; it is **D against A on the real-extreme holdout**, because that is the
-comparison the project's central claim lives or dies on. If D does not preserve real extremes
-better than A does, that is a finding to report, exactly as A's own result was.
-
-**Then E, B, C**, unchanged and for the reasons below.
-
-**The contract, for reference, since all five channels sit on it.** ADR-0006 fixed the fusion as
-*linear in five bounded scores*, which is what makes the XAI decomposition exact and free and is the
-project's strongest explainability claim. So the shared protocol is pinned rather than left for five
-modules to each invent: a channel is fitted on clean data, then scores a frame, returning `s_X` in
-`[0,1]` per row plus the evidence terms its narrative quotes. **Boundedness is enforced at
-construction, not by convention** — a channel emitting 1.0000001 would break the guard's
-multiplicative gate and the exact decomposition at once, and would do it far from the cause.
-
-**The remaining channels, in this order and for these reasons:**
-
-2. ~~**D — thermodynamic coherence** (§10.4).~~ **DONE** (ADR-0024). Taken second rather than last
-   on the argument that §10.4's fault-attribution table is simultaneously the guard, the XAI
-   narrative and the results slide, so it had to meet the data early rather than on Day 15. That
-   call paid: the table's `Td > T` row turned out to be unobservable in this pipeline, and finding
-   it now cost an afternoon instead of a slide.
-3. ~~**E — persistence/context** (§10.5).~~ **DONE** (ADR-0026). Original note kept for the
-   record: Run-lengths, variance collapse (`FROZEN`), missing-run
-   length, CUSUM for step changes. Cheap, and it carries §10.5's deliberate ambiguity: persistence
-   *raises* suspicion for drift and *lowers* it for genuine extremes. **Channel E must not resolve
-   that tension** — it emits the raw persistence evidence and the guard (§11.2, P5) decides what it
-   means. Resolving it inside E would quietly pre-empt the guard.
-4. ~~**B — Isolation Forest** (§10.5).~~ **DONE** (ADR-0027) — measured, and it did not earn its
-   place on the single-channel table; the `−B` ablation at P5 decides. Original note kept: fitted on
-   the clean-training feature matrix, `contamination`
-   set from the *measured* clean-data outlier rate rather than left at `'auto'`, and
-   `score_samples` converted to `[0,1]` by rank against the training-score distribution — raw IF
-   scores are not comparable across fits, which is the problem the ladder's IF rung already had to
-   handle. ECOD stays optional and only earns a place via the ablation table.
-5. **C — temporal residual** (§10.5). The per-station, per-variable LightGBM regressor;
-   `residual = |x − x̂|` normalised by `sigma_r`. Last because it is the heaviest and because it is
-   *also* the primary corrector (§13), so its interface has two consumers and benefits from the
-   other four being settled first. **`sigma_r` is final** — see the sealed-suite note below.
+**Then P5 — fusion, calibration, the extreme-event guard, and the ablation table** (§11, §14.3). The
+single-channel table has already set P5's questions: whether `−B` costs the fusion anything now that
+B leads no fault type (ADR-0027, ADR-0028); whether the guard can rescue the "sensitive" channels
+(A, B, C) on real extremes the way D and E already preserve them; and three follow-ups due at P5
+(11, 12, 13 below). Channel C's forecaster question (follow-up 15) is independent of the fusion and
+can run on `dev`/`val` at any point.
 
 **`sigma_r` is frozen and `--reseal` must not be passed again.** `test/` was re-sealed once
 (ADR-0017), before any benchmark existed, and that was the only safe moment. A benchmark has now
-been measured against that seal — twice, identically. If Channel C's LightGBM later suggests a
-different `sigma_r`, **that is a finding to report, not a reason to re-seal.** The results JSON
-records the digest it was measured against, so a re-seal would be detectable, but the old numbers
-would already be loose in the deck.
+been measured against that seal — repeatedly, identically. **Channel C's LightGBM did suggest a
+different `sigma_r`** — looser at every station and variable — and it was reported (ADR-0028), not
+acted on. The seal stands. The results JSON records the digest it was measured against, so a
+re-seal would be detectable, but the old numbers would already be loose in the deck.
 
 **Two defects the re-derivation surfaced, both in tests, both recorded in ADR-0017 §4.** The shared
 scenario fixture built pressure and humidity from exactly-24-periodic sinusoids, which the new
@@ -1000,9 +945,25 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
    the FAR metric exist — and it is the only item in §14 that deliberately requires human judgement
    rather than a gate. **Owner: ML Core + QA. Due: P5.**
 
-14. **The §14.3 ladder is missing its "Temporal residual alone" rung**, which needs Channel C. Five
-   of the six pure-baseline rows are measured. Not a defect — a dependency — but recorded here so
-   the ladder is not mistaken for complete when §14.3's table is filled in.
+14. **The §14.3 ladder is missing its "Temporal residual alone" rung.** Five of the six pure-baseline
+   rows are measured. Its dependency, Channel C, now exists (ADR-0028), so the rung is **buildable**;
+   it is not yet built. Recorded so the ladder is not mistaken for complete when §14.3's table is
+   filled in. **Owner: ML Core. Due: with the P5 ablation table.**
+
+15. **Channel C's forecaster is looser than seasonal persistence, and that comparison is not yet in a
+   generated file** (ADR-0028). Measured ad hoc this session: Channel C's out-of-fold `σ_r` exceeds
+   FaultLab's frozen `σ_r` on every station and variable. Two untested hypotheses — a tree ensemble
+   predicting a level rather than a change, and no `lag_25` to form yesterday's hour-on-hour change.
+   **Two parts, in order:** (a) write the comparison into `benchmarks/results/` through a runner so
+   the direction stated in ADR-0028 has a generated source; (b) evaluate a change-target and
+   `lag_25` **on `dev` and `val` only** — never against `test`, whose numbers have been read — and
+   adopt either only on that evidence, with an ADR. It also bears on §13.4: a corrector weaker than
+   persistence would lose to the named baselines. **Owner: ML Core. Due: before P6's corrector.**
+
+16. **Commit `0ab54af` carries the wrong message.** It is the Channel B commit — `isolation.py`, its
+   tests, ADR-0027 and the four-channel results file — but its message repeats `e4fdd71`'s roadmap
+   audit text verbatim. History is not rewritten (no remote, but `main` is not amended after the
+   fact); this line is the correction. Anyone bisecting for Channel B should look at `0ab54af`.
 
 ## Open decisions — need a human, not an agent
 

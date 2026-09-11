@@ -60,6 +60,7 @@ from app.engine.channels.coherence import CoherenceChannel  # noqa: E402
 from app.engine.channels.isolation import IsolationChannel  # noqa: E402
 from app.engine.channels.persistence import PersistenceChannel  # noqa: E402
 from app.engine.channels.statistical import StatisticalChannel  # noqa: E402
+from app.engine.channels.temporal import TemporalChannel  # noqa: E402
 from app.engine.features import build_features  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.harness import (  # noqa: E402
@@ -92,8 +93,8 @@ class ChannelSpec:
     factory: Callable[[], Channel]
 
 
-#: The channels implemented so far. B, C, D and E join this tuple as they land,
-#: and each addition changes `config_hash`, which is the point.
+#: All five §10.4/§10.5 channels, each benchmarked on its own. Adding or removing
+#: one changes `config_hash`, which is the point.
 CHANNELS: tuple[ChannelSpec, ...] = (
     ChannelSpec(
         name="statistical",
@@ -114,6 +115,11 @@ CHANNELS: tuple[ChannelSpec, ...] = (
         name="isolation",
         label="Channel B - isolation forest on the clean feature matrix, ranked (10.5)",
         factory=IsolationChannel,
+    ),
+    ChannelSpec(
+        name="temporal",
+        label="Channel C - temporal residual: cross-fitted LightGBM per variable, sigma_r (10.5)",
+        factory=TemporalChannel,
     ),
 )
 

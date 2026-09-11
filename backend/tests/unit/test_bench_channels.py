@@ -241,6 +241,17 @@ class TestTheRunner:
         assert payload["scoring_suite"] == "test"
         assert payload["stations"] == ["AWS-001"]
 
+        # §17.2's P4 gate is "each channel benchmarked individually" -- all five.
+        # A channel written, tested and quietly never registered here would leave
+        # the gate green over four.
+        assert set(payload["results"]) == {
+            "statistical",
+            "isolation",
+            "temporal",
+            "coherence",
+            "persistence",
+        }
+
         statistical = payload["results"]["statistical"]
         assert set(statistical) >= {
             "label",

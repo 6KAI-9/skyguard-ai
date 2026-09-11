@@ -2069,3 +2069,161 @@ vacuously.
 byte-identical to the three-channel run** — only `config_hash` moved. The P4 gate's `pytest` half is
 green. Channel C, the LightGBM temporal residual, is the last channel and also §13's primary
 corrector, after which P4 can be gated and tagged.
+
+---
+
+## ADR-0028 — Channel C: three leaks §10.5's wording invites, a partial-history defect, and a forecaster looser than persistence
+
+**Date:** 2026-09-11
+
+**Status:** Accepted as *built and measured*. The fifth and last channel; P4's gate follows.
+
+**Context.** §10.5: "per station, per variable, a LightGBM regressor predicting `x(t)` from lags +
+rolling + cyclic features. `residual = |x − x̂|`, normalised by the station's robust residual scale
+`σ_r` from clean validation data." It is also §13's primary corrector. Read literally against this
+codebase, the sentence can be implemented in three ways that each leak, and none of them would fail
+a test that was not written specifically to catch it.
+
+**Decision 1 — no input may contain the hour being predicted.** PROP-02 guarantees every feature at
+`t` is computable from data `≤ t`, and that bound *includes* `t`. The raw value, its first
+difference, the derived physics, the climatology z and every rolling statistic at `t` all carry
+`x(t)`; a forecaster handed "the feature matrix" predicts the target by reading it and every
+residual collapses. So the model reads exactly what §10.5 names: the variable's lags, its rolling
+statistics **shifted back one hour** (the shift `features/rolling.py` already tells a strictly-prior
+consumer to apply), and the four cyclic columns. A test perturbs `x(t)` at one row, rebuilds the
+features, and asserts that row's prediction is bit-identical while the next row's moves.
+
+**Decision 2 — each variable is predicted from its own history only.** §13.1 builds its correction
+ensemble from three *independent* estimators and assigns cross-variable reconstruction to the
+third. Putting dew-point or vapour-pressure lags (both functions of RH) into the temperature model
+would correlate estimators one and three and hollow out the inverse-MSE weighting, and would let a
+humidity fault move temperature's residual — which §12's attribution reads per variable. A test
+shifts humidity over two days and asserts temperature's and pressure's predictions do not move at
+all.
+
+**Decision 3 — cross-fitted in contiguous blocks with a purge, because the fit and the suites cover
+the same years.** ADR-0022 fits every channel on `data/raw`, and FaultLab builds all three suites
+over that same record. For a percentile that is mild optimism, recorded as `fit_source`. For a
+regressor it is **memorisation**: a model trained on the clean value of every row it later scores
+predicts that clean value back, and the residual on an injected row is simply the injection. The
+fitted record is therefore split into `FOLDS = 4` contiguous blocks (a block is roughly one of the
+four vendored years, so every held-out block's model has trained on about three full annual
+cycles — a judgement tied to the record's shape, not a tuned number). Block `i` is predicted only
+by a model trained on the other blocks with the `PURGE_HOURS` after block `i` also withheld: a lag
+of `n` reads `t − n` and a shifted window of `w` covers `[t − w, t − 1]`, so the deepest reach is
+the longest window and a training row closer than that after the block carries the block in its
+inputs. Rows outside the fitted record — a live stream — go to one model fitted on all of it, which
+saw none of them.
+
+The test is exact rather than statistical: refit on a record whose temperature in one block is
+shifted, and assert that block's predictions are **bit-identical** to the original fit's, for all
+four blocks, with a vacuity guard that every other block's predictions did move. Identical training
+rows plus a deterministic LightGBM give an identical model, so any leak — no cross-fitting, no purge,
+a purge one hour short, in-span rows routed to the full model — breaks bit-identity.
+
+*Rejected:* fitting on the whole record (memorisation, above); a forward-only chronological split
+(every row before the first training block would be unscorable, and the val and test suites span
+all four years, so a large share of both would go unscored); random K-fold (an hourly series is
+autocorrelated, so a random split leaks through every neighbour — §14.1's reason for chronological
+splits).
+
+**Decision 4 — the scale.** `σ_r` is `MAD_TO_SIGMA · MAD` of the **out-of-fold** residuals on the
+clean record, through `faultlab.residual_scale.robust_sigma` so the project has one robust-sigma
+implementation. Under cross-fitting every row is some model's validation row, which is what §10.5's
+"clean validation data" becomes. The score is `saturate(|r| / σ_r, scale)` with `scale` the clean
+99.9th percentile of `|r| / σ_r` floored at Iglewicz and Hoaglin's cutoff — **Channel A's own
+`SCALE_PERCENTILE` and `ROBUST_FLOOR`, imported rather than restated**, because the quantity is the
+same kind of robust z and the two channels' scores should mean comparable things before fusion. A
+variable that never varied on clean data has `σ_r = 0` and scores `0.0`, the stance `saturate`
+takes on a zero scale (ADR-0020). LightGBM runs at its published defaults, made deterministic: there
+is no labelled set to tune a residual model's capacity on that is not the benchmark.
+
+**Decision 5 — the corrector interface.** `predict(frame)` returns `x̂` per variable, and the score's
+evidence carries `{variable}_prediction`, `_residual` and `_residual_z`, so P6 never has to reach
+inside the channel. A prediction exists wherever the variable's lag history is whole, *including*
+rows whose own observation is missing — exactly the hour a corrector is asked about.
+
+**The defect — partial history was scored, and it widened every station's scale.** The first version
+scored any row with *at least one* lag observed. A test written to show the floor under the scale
+could not do so on the generator's fixture (the floor never bound, so a mutation removing it
+survived), and a bounded-noise fixture built to force it failed against the unmutated code. The
+cause was not the floor: on that fixture the out-of-fold σ_r matched the hand derivation for uniform
+noise, but the clean 99.9th percentile of `|r| / σ_r` was dominated entirely by the first handful of
+hours of the record, where only three or four of the six lags exist and the model answers from
+thin inputs. Excluding those rows brought the percentile under the floor. In production that defect
+would have **widened every station's scale** (a less sensitive channel) and **raised alarms on the
+clean hours after every gap**. The rule is now *all* lags observed; the rolling columns are not
+required, because LightGBM routes their warm-up nulls natively and requiring them measured no
+difference. The cost is stated: after a gap the channel is silent for a day, and the second hour of
+a multi-hour gap has no temporal estimate, so §13's other two estimators carry it.
+
+**Mutation check.** Eleven realistic breaks were applied one at a time and each failed its named
+test: unshifted rolling statistics, a purge one hour short, no purge, no cross-fitting, another
+variable's lags in the temperature model, `σ_r` from a standard deviation, `σ_r` from in-sample
+residuals, no floor, division by a zero `σ_r`, partial history accepted, and no history accepted.
+
+**One test defect, mine.** The normalisation test took `np.nanmax` across the three variables on
+every row, including the first, where none is scored; numpy warns on an all-NaN slice and
+`filterwarnings = error` failed it. The code was right. The test now takes the maximum only where
+some variable is scored and asserts the rest are silent.
+
+**The measured result.** Numbers live in `benchmarks/results/` (§14.6). The expectation was written
+before the run's output was opened, and each point is scored against it rather than rewritten:
+
+1. *Strong on abrupt faults* — **confirmed.** Channel C is the best of the five on `SPIKE` and `DROP`
+   and detects nearly every `CALIBRATION_OFFSET`.
+2. *Weak on slow `DRIFT`, because the lags follow it* — **wrong.** C is second only to Channel A on
+   `DRIFT`. A plausible mechanism, not tested: the shifted week-long rolling statistics anchor the
+   forecast to the pre-drift level, so the residual grows as the drift does.
+3. *Zero on `MISSING`* — **wrong in the letter.** It is small but not zero. Rows inside a `MISSING`
+   window whose *other* variables are still scored can be flagged at the channel's ordinary
+   false-alarm rate, which is an inference consistent with Channel A's similar figure, not a
+   measurement.
+4. *`FROZEN` weak to moderate* — **roughly confirmed**; second to Channel E, well behind it.
+5. *Poor extreme-event preservation* — **confirmed.** C preserves almost none of the real extremes,
+   no better than Channel B and only slightly better than Channel A: a genuine extreme is by
+   definition not predictable from the variable's own past. C belongs to the "sensitive" family, and
+   §11.2's guard is still the thing that has to rescue it.
+6. *An echo after each spike, costing precision* — **not measurable from this table.**
+7. *Severity ordering holds* — **confirmed**, gross above severe above moderate above mild, the tenth
+   detector in the project to agree.
+
+**Not predicted: Channel C is the best of the five on `MULTIVARIATE`**, ahead of both Channel B,
+which previously led it, and Channel D, which was built for it. A `MULTIVARIATE` fault moves each
+variable by an amount unremarkable against its *range* but abrupt against its *own recent path*,
+which is what a one-step forecaster measures; that is a hypothesis for why, not a test of it.
+
+**Against the other channels.** C has the highest overall event detection rate of the five. Against
+Channel A, its nearest relative, it is better on pointwise precision, F1, average precision and
+false-alarm rate, and slightly better on extreme preservation. **Channel B now leads on no fault type
+at all** — its one lead, `MULTIVARIATE`, has passed to C — which sharpens the question ADR-0027 left
+for the `−B` ablation. The best detector per fault type is now A on `DRIFT` and `NOISE`; C on
+`SPIKE`, `DROP` and `MULTIVARIATE`; E on `COMMUNICATION`, `FROZEN` and `MISSING`; and A and D tied at
+the ceiling on `CALIBRATION_OFFSET`.
+
+**Finding — Channel C's `σ_r` is looser than FaultLab's frozen `σ_r` at every station, on every
+variable.** `docs/STATE.md` carried the instruction to report, never re-seal, if this differed. It
+does, uniformly, in all twenty-seven station-variable pairs. Two consequences:
+
+* **The benchmark does not flatter C by construction.** Faults are injected at `k · σ_r` with
+  FaultLab's seasonal-persistence `σ_r`, a one-step forecast residual scale — the same *kind* of
+  quantity C normalises by, which raised the worry that the suites were sized in C's own units.
+  They are sized in *tighter* units than C's, so a fault is *smaller* in C's sigmas than its band
+  name implies. The alignment runs against C, not for it.
+* **This LightGBM is a weaker one-step forecaster than seasonally-adjusted persistence
+  `x(t−1) + x(t−24) − x(t−25)` on the clean record.** Two hypotheses, neither tested: a tree ensemble
+  predicting a *level* is piecewise-constant and extrapolates poorly across years whose levels
+  differ, where predicting the *change* and adding it back would not; and the model has no `lag_25`,
+  so it cannot form yesterday's hour-on-hour change that persistence uses. Two stations stand out
+  with far larger ratios than the rest, which may reflect their own data resolution rather than the
+  model. **None of this is acted on here.** Changing the model's target after the `test` numbers
+  have been read is exactly the forking path §1.1 exists to close; the candidate is carried as a
+  follow-up to be evaluated on `dev` and `val` only, and §13.4's correction benchmark at P6 will
+  measure the corrector against named baselines regardless. The comparison was measured by an
+  ad-hoc script this session and is **not yet in a generated file**, so it is stated here as a
+  direction only; the follow-up must put it in `benchmarks/results/` before any figure is quoted.
+
+**Consequence.** `make bench-channels` exits 0 over **five** channels, and Channels A, B, D and E are
+byte-identical to the four-channel run — only `config_hash` moved. All five §10.4/§10.5 channels
+exist, are unit-tested and are benchmarked individually, which is §17.2's P4 gate; the phase-end code
+review (§22) precedes the tag. The §14.3 ladder's "Temporal residual alone" rung is now buildable.
