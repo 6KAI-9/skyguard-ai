@@ -4,18 +4,20 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2's P4 row) is **in progress and not tagged**, at
-**7 of 8 items — every channel is in.** Done: the shared channel contract (`engine/channels/base.py`,
-ADR-0020); **Channel A statistical** (ADR-0021); the **per-channel benchmark runner** (ADR-0022);
-**Channel D thermodynamic coherence** (ADR-0024), where §4's central claim became a measurement;
-**Channel E persistence/context** (ADR-0026), which closed both of D's blind spots and found a fault
-type nothing had detected; **Channel B Isolation Forest** (ADR-0027), measured and not earning its
-place on the single-channel table; and **Channel C temporal residual** (ADR-0028), a cross-fitted
-LightGBM per variable that is also §13's corrector. Phase gate: `pytest backend/tests/unit/channels
--q` plus `make bench-channels` — **both exit 0 over all five channels.** The phase-end code review (§22)
-found four verified defects in earlier channels, one of them high severity (Channel E's CUSUM
-tracked the season); **all four are resolved in ADR-0029** and Channel E is re-measured. Remaining:
-the gate re-run at the commit carrying the fixes, then the `phase-4-green` tag.
+**P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
+§17.2's P5 row) is **next and has not started.** The Next action block below sets its questions.
+
+**P4 · Channels** (ROADMAP.md §10.4, §10.5; §17.2's P4 row) is **done and tagged `phase-4-green`**, at
+**8 of 8 items.** The shared channel contract (`engine/channels/base.py`, ADR-0020); **Channel A
+statistical** (ADR-0021); the **per-channel benchmark runner** (ADR-0022); **Channel D thermodynamic
+coherence** (ADR-0024), where §4's central claim became a measurement; **Channel E
+persistence/context** (ADR-0026, its CUSUM replaced by ADR-0029), which closed both of D's blind spots
+and found a fault type nothing had detected; **Channel B Isolation Forest** (ADR-0027), measured and
+not earning its place on the single-channel table; **Channel C temporal residual** (ADR-0028), a
+cross-fitted LightGBM per variable that is also §13's corrector; and the **phase-end code review**
+(§22), whose four verified defects were fixed before the tag (ADR-0029). Phase gate at `e9bf29b`:
+`pytest backend/tests/unit/channels -q` and `make bench-channels` — **both exit 0 over all five
+channels**, the benchmark reproducing byte-for-byte.
 
 **P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **done and tagged
 `phase-3-green`**. The Polars feature library, PROP-02's leakage test, the evaluation harness's
@@ -49,10 +51,10 @@ Day-12 reassessment trigger is **suspended**, and no feature is cut on the basis
 time. Human directive, 2026-09-11; recorded in **ADR-0025**, which supersedes §17.2's scheduling
 column for all planning purposes.
 
-**Where the build is, stated in sequence rather than in days.** **P4 · Channels is 7 of 8 items
-done** — the contract, the benchmark runner and all five channels. The phase-end code review, the
-gate and the tag remain. P5 (fusion + guard + ablation) follows and has not started. P0 remains untagged on the WSL blocker, which is a deliberate deferral rather than an open
-blocker (`docs/BLOCKERS.md`).
+**Where the build is, stated in sequence rather than in days.** **P4 · Channels is complete and
+tagged** — the contract, the benchmark runner, all five channels and the phase-end review. **P5
+(fusion + guard + ablation) is next, at 0 items.** P0 remains untagged on the WSL blocker, which is a
+deliberate deferral rather than an open blocker (`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
 number on the record has been independently reproduced at a later commit than the run that produced
@@ -104,17 +106,18 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`269b6d1`** (Channel C) on 2026-09-11, and **re-measured rather than carried over**
-(ADR-0023: this block is only ever written from runs performed at the commit it describes).
-**`make ci-python` — exit 0** on the tree committed as `269b6d1`, run immediately before the commit:
-ruff, `ruff format --check`, `mypy` (no issues over **23** source files), `pytest -q`
-(**759 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the live
-app, 1.0.0). **§17.2's P4 gate, both halves, at `269b6d1`:** `pytest backend/tests/unit/channels -q`
-— **exit 0**, 123 passed; **`make bench-channels` — exit 0** over **all five** channels.
-**`make bench-baselines` — exit 0.** **`make cov-engine` — exit 0**, every channel module clear of the
-engine floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
-`make cov-physics`, `make cov` and `make faultlab-verify` were **not** re-run this session; their last
-green readings are the ones below, at earlier commits.
+Measured at **`e9bf29b`** (the P4 review fixes) on 2026-09-11, and **re-measured rather than carried
+over** (ADR-0023: this block is only ever written from runs performed at the commit it describes).
+**`make ci-python` — exit 0** on the tree committed as `e9bf29b`, run immediately before the commit:
+ruff, `ruff format --check`, `mypy` (no issues over **24** source files), `pytest -q`
+(**766 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the live
+app, 1.0.0). **§17.2's P4 gate, both halves, at `e9bf29b`:** `pytest backend/tests/unit/channels -q`
+— **exit 0**, 129 passed; **`make bench-channels` — exit 0** over **all five** channels, reproducing
+the committed post-fix run byte-for-byte. **`make bench-baselines` — exit 0**, reproducing byte-for-byte.
+**`make cov-engine` — exit 0** (766 passed), clear of the engine floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+No `TODO`, `FIXME`, `NotImplementedError` or implement-later stub in `backend/`, `scripts/` or the
+`Makefile` (§1.1). `make cov-physics`, `make cov` and `make faultlab-verify` were **not** re-run this
+session — no code they measure changed; their last green readings are the ones below.
 
 **A local tooling trap, not a gate defect.** `make cov-engine` launched from the PowerShell tool
 exited 2 twice: the recipe's `$(uv run python scripts/coverage_floor.py engine)` expanded to nothing,
@@ -532,8 +535,8 @@ the same way: by hand-computing the expected value instead of accepting it.
 ## Task checkboxes — §10.4, §10.5 / P4 Channels
 
 Gate for the phase: `pytest backend/tests/unit/channels -q` plus each channel benchmarked
-individually (§17.2). **Not tagged.** Order and reasoning are in the Next action block below; the
-short version is that the contract comes first, then A, D, E, B, C.
+individually (§17.2). **Green and tagged `phase-4-green`.** Built in the order: the contract, the
+runner, then A, D, E, B, C; the phase-end review's four fixes (ADR-0029) landed before the tag.
 
 - [x] **The channel contract** (`engine/channels/base.py`). `ChannelOutput` refuses an out-of-range
       or NaN score at construction, so ADR-0006's "fusion is linear in five *bounded* scores" is
@@ -847,27 +850,27 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Close P4: the phase-end code review, then the gate, then the tag.** Every item in the phase is
-written, tested and benchmarked; what remains is the part §22 and §1 require before a phase may be
-called green.
+**Start P5 — fusion, calibration, the extreme-event guard, and the ablation table** (§11, §14.3).
+P4 is closed: all five channels are built, reviewed, fixed and benchmarked, and `phase-4-green` is
+tagged. Read §11 and §14.3 before planning; §17.2 fixes that the guard and the ablation table are
+two of the three things never cut.
 
-1. ~~**Phase-end code review (§22), and its four findings.**~~ **DONE** — reviewed, each finding
-   independently verified, all four fixed test-first, Channel E re-measured against a written
-   expectation (ADR-0029).
-2. **The gate, re-run at the commit being tagged**, not carried over (ADR-0023):
-   `pytest backend/tests/unit/channels -q` and `make bench-channels`, both exit 0, plus
-   `make ci-python`, `make cov-engine` and `make bench-baselines` so the tag does not sit on a
-   regression elsewhere. `make bench-channels` should reproduce the committed five-channel `results`
-   block byte-for-byte; if it does not, that is a finding before it is a tag.
-3. **No `TODO`/`FIXME`/`NotImplementedError` in the tagged tree** (§1.1) — grep, do not assume.
-4. `git tag -a phase-4-green -m "pytest backend/tests/unit/channels -q + make bench-channels exit 0"`.
+**The single-channel table has already set P5's questions:**
 
-**Then P5 — fusion, calibration, the extreme-event guard, and the ablation table** (§11, §14.3). The
-single-channel table has already set P5's questions: whether `−B` costs the fusion anything now that
-B leads no fault type (ADR-0027, ADR-0028); whether the guard can rescue the "sensitive" channels
-(A, B, C) on real extremes the way D and E already preserve them; and three follow-ups due at P5
-(11, 12, 13 below). Channel C's forecaster question (follow-up 15) is independent of the fusion and
-can run on `dev`/`val` at any point.
+1. **Does `−B` cost the fusion anything?** Channel B leads on no fault type (ADR-0027, ADR-0028), and
+   its moderate and severe bands now tie (ADR-0029). The ablation, not the single-channel table,
+   decides whether it ships.
+2. **Can the guard rescue the sensitive channels on real extremes?** A, B and C preserve almost none
+   of the holdout's real extreme events; D preserves most. **E is no longer clearly a preserver**:
+   ADR-0029's whitened CUSUM traded extreme preservation for step-onset detection. That trade is
+   exactly §10.5's persistence ambiguity, and §11.2's guard is where it is resolved — the `−E` row
+   prices it.
+3. **Three follow-ups are due at P5** — the station-holdout split (11), the ISD real-label evaluation
+   (12), and the clean-data false-alarm audit (13) — plus the ladder's "Temporal residual alone" rung
+   (14).
+
+Channel C's forecaster question (follow-up 15) is independent of the fusion and can run on `dev`/`val`
+at any point.
 
 **`sigma_r` is frozen and `--reseal` must not be passed again.** `test/` was re-sealed once
 (ADR-0017), before any benchmark existed, and that was the only safe moment. A benchmark has now
