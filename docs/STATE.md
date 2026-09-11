@@ -115,15 +115,23 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`e9bf29b`** (the P4 review fixes) on 2026-09-11, and **re-measured rather than carried
-over** (ADR-0023: this block is only ever written from runs performed at the commit it describes).
-**`make ci-python` — exit 0** on the tree committed as `e9bf29b`, run immediately before the commit:
-ruff, `ruff format --check`, `mypy` (no issues over **24** source files), `pytest -q`
-(**766 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the live
-app, 1.0.0). **§17.2's P4 gate, both halves, at `e9bf29b`:** `pytest backend/tests/unit/channels -q`
+Measured at **`0e72b89`** (the fusion and the ablation table) on 2026-09-12, and **re-measured rather
+than carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
+describes). **`make ci-python` — exit 0** on the tree committed as `0e72b89`, run immediately before
+the commit: ruff, `ruff format --check`, `mypy` (no issues over **26** source files), `pytest -q`
+(**794 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the live
+app, 1.0.0). **P5's gate at `0e72b89`: `make bench-ablation` — exit 0**, writing the full system and
+all five ablation rows in both fusion variants. It has been run **once**; unlike the channel and
+ladder benchmarks it does not yet carry a byte-for-byte reproduction at a later commit, and **it must
+get one before P5 is tagged** — every other measured number on this record has one.
+**`make cov-engine` — exit 0** at `0e72b89`, re-run because the fusion adds a module to the measured
+surface: clear of the engine floor, and `fusion.py` clears it on its own rather than being carried by
+the modules around it. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+
+**§17.2's P4 gate, both halves, at the earlier `e9bf29b`** (not re-run at `0e72b89`; no code either
+half measures was changed by the fusion commit, which only added modules downstream of the channels): `pytest backend/tests/unit/channels -q`
 — **exit 0**, 129 passed; **`make bench-channels` — exit 0** over **all five** channels, reproducing
 the committed post-fix run byte-for-byte. **`make bench-baselines` — exit 0**, reproducing byte-for-byte.
-**`make cov-engine` — exit 0** (766 passed), clear of the engine floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
 No `TODO`, `FIXME`, `NotImplementedError` or implement-later stub in `backend/`, `scripts/` or the
 `Makefile` (§1.1). `make cov-physics`, `make cov` and `make faultlab-verify` were **not** re-run this
 session — no code they measure changed; their last green readings are the ones below.
