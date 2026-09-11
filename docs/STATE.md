@@ -11,9 +11,11 @@ ADR-0020); **Channel A statistical** (ADR-0021); the **per-channel benchmark run
 **Channel E persistence/context** (ADR-0026), which closed both of D's blind spots and found a fault
 type nothing had detected; **Channel B Isolation Forest** (ADR-0027), measured and not earning its
 place on the single-channel table; and **Channel C temporal residual** (ADR-0028), a cross-fitted
-LightGBM per variable that is also §13's corrector. Remaining: **the phase-end code review (§22),
-then the gate and the `phase-4-green` tag.** Phase gate: `pytest backend/tests/unit/channels -q`
-plus `make bench-channels` — both exit 0 over all five channels.
+LightGBM per variable that is also §13's corrector. Phase gate: `pytest backend/tests/unit/channels
+-q` plus `make bench-channels` — **both exit 0 over all five channels at `269b6d1`.** **The tag is
+held:** the phase-end code review (§22) found four verified defects in earlier channels, one of them
+high severity (Channel E's CUSUM); they are resolved before `phase-4-green`, and the first needs a
+decision logged under Open decisions.
 
 **P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **done and tagged
 `phase-3-green`**. The Polars feature library, PROP-02's leakage test, the evaluation harness's
@@ -102,24 +104,31 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured on 2026-09-11 with Channel D in place, and **re-measured rather than carried over.** That
-is now a rule rather than a habit (ADR-0023): this block is only ever written by pasting the output
-of a run performed at the commit it claims to describe, because the figures it held before today
-described a mid-session state the previous session's final commit then moved past — it shipped
-`bench_channels.py` and `eval/harness.py` without returning here, and the P4 half of the gate was
-missing from the evidence entirely. **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy`
-(no issues over **22** source files — `backend/app/engine` and `backend/app/eval` both in scope),
-`pytest -q` (**740 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
-matches the live app, 1.0.0). **`make bench-baselines` — exit 0**, the P3 phase gate.
-**`make bench-channels` — exit 0** over **four** channels, the half of §17.2's P4 gate that is not
-`pytest`; **`pytest backend/tests/unit/channels -q` — exit 0** (104 passed), which is the other half,
-green for the channels written so far though the phase still needs all five.
-**`make cov-engine` — exit 0**, comfortably clear of its floor; the `channels/` package sits well
-above it, its only uncovered lines being defensive `isinstance` fallbacks. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
-**`make cov-physics` — exit 0** at its full-coverage floor, **`make cov` — exit 0**, and
-**`make faultlab-verify` — exit 0** on all six §9.4 assertions, all re-run this session.
-At `21f01ae`, before P4 began, the same gates read 626 passed over 16 source files; the mid-P4
-reading the previous session left here was 672 over 17.
+Measured at **`269b6d1`** (Channel C) on 2026-09-11, and **re-measured rather than carried over**
+(ADR-0023: this block is only ever written from runs performed at the commit it describes).
+**`make ci-python` — exit 0** on the tree committed as `269b6d1`, run immediately before the commit:
+ruff, `ruff format --check`, `mypy` (no issues over **23** source files), `pytest -q`
+(**759 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the live
+app, 1.0.0). **§17.2's P4 gate, both halves, at `269b6d1`:** `pytest backend/tests/unit/channels -q`
+— **exit 0**, 123 passed; **`make bench-channels` — exit 0** over **all five** channels.
+**`make bench-baselines` — exit 0.** **`make cov-engine` — exit 0**, every channel module clear of the
+engine floor. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+`make cov-physics`, `make cov` and `make faultlab-verify` were **not** re-run this session; their last
+green readings are the ones below, at earlier commits.
+
+**A local tooling trap, not a gate defect.** `make cov-engine` launched from the PowerShell tool
+exited 2 twice: the recipe's `$(uv run python scripts/coverage_floor.py engine)` expanded to nothing,
+so `--cov-fail-under` received no value and pytest refused to start. The helper alone prints its
+floor and exits 0, and the identical recipe launched from Git Bash exits 0. The cause is not
+established. **Run the Makefile's gates from Git Bash on this machine**; CI runs on Linux and is
+unaffected.
+
+**The five-channel benchmark reproduces, and so does the ladder, at the Channel C commit.** The
+committed five-channel run was produced before `269b6d1` existed, so its `git_sha` names the parent
+commit, which does not contain Channel C. Re-run at `269b6d1`, `make bench-channels` produced a
+`results` block **byte-identical** to it — differing only in `generated_at` and `git_sha` — so the
+numbers now also carry a provenance block naming the commit that produced them. `make bench-baselines`
+reproduced its previous run byte-identically as well. Both reproduction files are committed.
 
 **The baseline ladder reproduces exactly.** Re-running the gate five days after the committed run
 produced a `results` block byte-identical to it — every rung, severity band, fault type and selected
@@ -570,6 +579,41 @@ short version is that the contract comes first, then A, D, E, B, C.
       out-of-fold residuals; `predict()` is public for §13. `make bench-channels` **exits 0** over
       **five** channels, A/B/D/E byte-identical to the four-channel run. **ADR-0028.**
 
+### P4 progress — the phase-end review found four defects in earlier channels, all independently verified
+
+§22's `engineering:code-review` is not installed; the built-in `code-review` skill was run at high
+effort over `phase-3-green..HEAD` as the substitute. It reported four findings. **Each was re-measured
+here before being accepted** — findings 1 and 2 on `data/raw/AWS-001`, finding 4 on the `val` suite
+rather than by reopening sealed `test` data — and all four hold. **The tag is held until they are
+resolved.**
+
+1. **High — Channel E's CUSUM view tracks the season, not faults** (`persistence.py`, `_cusum`). It
+   standardises every value against the mean and standard deviation of the *entire* clean record, so
+   months spent on one side of a four-year mean accumulate without bound: on the clean record the
+   statistic sits far above `h` on nearly every row, the fitted scales are enormous, and Channel E's
+   clean score is lifted to a seasonal floor set by this view. A half-sigma calibration offset — the
+   step the view exists for — is invisible against it, and the value depends on where the scored
+   frame begins. Neither ADR-0026 nor its flat, season-free test fixtures could show it: **the
+   recurring fixture trap again, in a form the aperiodic-noise rule does not cover — a fixture with
+   no season cannot reveal a seasonal defect.**
+2. **Low — the 3-hour variance-collapse view never fires on real data.** Readings are rounded, so
+   three identical hours are ordinary and the clean low tail of the 3-hour spread is exactly zero for
+   all three variables, which silences that window by the channel's own documented rule. The code
+   behaves as its `VariableReference` docstring says; the module docstring's claim that the window
+   "catches a short freeze while it is still happening" is what is false.
+3. **Low — the channel runner records a seed the channels never received.** Every `ChannelSpec`
+   factory constructs its channel with defaults, so Channels B and C run at `random_state=0` while
+   the results file and `config_hash` record `BENCHMARK_SEED` — which the ladder's Isolation Forest
+   rung *does* use. Changing the recorded seed changes no channel number, which is a provenance
+   defect by §14.6's own standard.
+4. **Low — `RH > 100` does fire in the suites, contrary to Channel D's docstring and ADR-0024.** Every
+   station's `val` suite has such rows, all inside labelled faults, overwhelmingly humidity
+   `CALIBRATION_OFFSET` injections that FaultLab does not clamp at saturation. So Channel D's hard
+   violation *does* contribute to its measured result, and the written claim that it contributes
+   exactly zero is wrong. It also means some injected humidity faults are plain range violations
+   Layer-0 QC would catch — a FaultLab realism question for the P9 benchmark discussion, since the
+   sealed suites cannot be rebuilt.
+
 ### P4 progress — Channel C, three leaks designed out and one defect found by a mutation that survived
 
 **Three leaks §10.5's sentence invites, each closed by an exact test rather than a statistical one.**
@@ -797,11 +841,11 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 written, tested and benchmarked; what remains is the part §22 and §1 require before a phase may be
 called green.
 
-1. **Phase-end code review (§22, "every phase end").** Scope: the P4 diff, `phase-3-green..HEAD` —
-   `engine/channels/`, `app/eval/harness.py`, `scripts/bench_channels.py` and their tests. §22 names
-   `engineering:code-review`, which is not installed; use the nearest installed equivalent and
-   record the substitution. Findings that are defects get a failing test and a fix before the tag;
-   anything else is logged here, not silently absorbed.
+1. **Phase-end code review (§22) — done; resolve its four findings** (P4 progress, above). Each
+   defect gets a failing test and a fix before the tag, and each re-measured channel gets its
+   expectation written before its output is read. Findings 3 and 4 are mechanical; finding 2 is a
+   documentation correction; **finding 1 is a redesign of Channel E's CUSUM view and is logged under
+   Open decisions** because it changes a channel whose numbers are already on the record.
 2. **The gate, re-run at the commit being tagged**, not carried over (ADR-0023):
    `pytest backend/tests/unit/channels -q` and `make bench-channels`, both exit 0, plus
    `make ci-python`, `make cov-engine` and `make bench-baselines` so the tag does not sit on a
@@ -967,7 +1011,15 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 
 ## Open decisions — need a human, not an agent
 
-**None currently open.**
+**One open — how to resolve review finding 1 (Channel E's CUSUM), and whether it blocks the P4 tag.**
+The recommendation: fix it before tagging, by running CUSUM over the library's station-relative
+`{variable}_climatology_z` — the deviation from this station's own hour-of-day, month expectation,
+already causal and already standardised, which is exactly the in-control mean-zero, unit-sigma input
+CUSUM's published `k` and `h` assume — then re-measure Channel E against an expectation written first.
+Stated risk: synoptic weather is far larger than a mild calibration offset, so the corrected view may
+still see little, and that would be reported rather than tuned. The alternatives are tagging P4 now
+with the defect carried to P5, or removing the view from Channel E under an ADR (§10.5 names CUSUM, so
+removal is a scope change).
 
 The previous entry here asked how deep to cut on §17.2's Day-12 reassessment. **It is withdrawn,
 not answered** — ADR-0025 suspends the date-based trigger that raised it, and no time-based cut
