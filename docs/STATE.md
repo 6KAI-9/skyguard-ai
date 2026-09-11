@@ -121,9 +121,14 @@ describes). **`make ci-python` — exit 0** on the tree committed as `0e72b89`, 
 the commit: ruff, `ruff format --check`, `mypy` (no issues over **26** source files), `pytest -q`
 (**794 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the live
 app, 1.0.0). **P5's gate at `0e72b89`: `make bench-ablation` — exit 0**, writing the full system and
-all five ablation rows in both fusion variants. It has been run **once**; unlike the channel and
-ladder benchmarks it does not yet carry a byte-for-byte reproduction at a later commit, and **it must
-get one before P5 is tagged** — every other measured number on this record has one.
+all five ablation rows in both fusion variants. **The debt logged at `0e72b89` is paid: it
+reproduces.** Re-run at `14feffd`, `make bench-ablation` produced `results`, `significance`,
+`verdicts` and `protocol` blocks **byte-identical** to the committed run — differing only in
+`generated_at` and `git_sha`, with `config_hash` unchanged. Both files are committed. The
+reproduction also **fixes the run's provenance**, exactly as the Channel C re-run did: the first run
+was performed before its own commit existed, so its `git_sha` names the parent `78ab5c4`, which does
+not contain the ablation code; the re-run's names `14feffd`, which does. Every measured number on
+this record now carries a reproduction at a later commit than the run that produced it.
 **`make cov-engine` — exit 0** at `0e72b89`, re-run because the fusion adds a module to the measured
 surface: clear of the engine floor, and `fusion.py` clears it on its own rather than being carried by
 the modules around it. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
