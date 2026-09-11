@@ -115,12 +115,16 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`0e72b89`** (the fusion and the ablation table) on 2026-09-12, and **re-measured rather
-than carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
-describes). **`make ci-python` — exit 0** on the tree committed as `0e72b89`, run immediately before
-the commit: ruff, `ruff format --check`, `mypy` (no issues over **26** source files), `pytest -q`
-(**794 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches the live
-app, 1.0.0). **P5's gate at `0e72b89`: `make bench-ablation` — exit 0**, writing the full system and
+Measured at **`81f01a1`** (the extreme-event guard) on 2026-09-12, and **re-measured rather than
+carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
+describes). **`make ci-python` — exit 0**, run **at** `81f01a1` on a clean tree rather than on the
+tree about to become it: ruff, `ruff format --check`, `mypy` (no issues over **28** source files),
+`pytest -q` (**842 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches
+the live app, 1.0.0). The guard contributes 48 of those tests and **no benchmark**: §11.2's code is
+green, and §14.3's "+ Extreme-Event Guard" row does not exist yet.
+
+**At the earlier `0e72b89`** (the fusion and the ablation table), the same gate was exit 0 over 794
+tests and 26 source files. **P5's gate at `0e72b89`: `make bench-ablation` — exit 0**, writing the full system and
 all five ablation rows in both fusion variants. **The debt logged at `0e72b89` is paid: it
 reproduces.** Re-run at `14feffd`, `make bench-ablation` produced `results`, `significance`,
 `verdicts` and `protocol` blocks **byte-identical** to the committed run — differing only in
