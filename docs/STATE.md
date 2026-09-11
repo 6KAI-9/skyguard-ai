@@ -12,10 +12,10 @@ ADR-0020); **Channel A statistical** (ADR-0021); the **per-channel benchmark run
 type nothing had detected; **Channel B Isolation Forest** (ADR-0027), measured and not earning its
 place on the single-channel table; and **Channel C temporal residual** (ADR-0028), a cross-fitted
 LightGBM per variable that is also §13's corrector. Phase gate: `pytest backend/tests/unit/channels
--q` plus `make bench-channels` — **both exit 0 over all five channels at `269b6d1`.** **The tag is
-held:** the phase-end code review (§22) found four verified defects in earlier channels, one of them
-high severity (Channel E's CUSUM); they are resolved before `phase-4-green`, and the first needs a
-decision logged under Open decisions.
+-q` plus `make bench-channels` — **both exit 0 over all five channels.** The phase-end code review (§22)
+found four verified defects in earlier channels, one of them high severity (Channel E's CUSUM
+tracked the season); **all four are resolved in ADR-0029** and Channel E is re-measured. Remaining:
+the gate re-run at the commit carrying the fixes, then the `phase-4-green` tag.
 
 **P3 · Features + Baselines** (ROADMAP.md §10.3, §13, §14; §17.2 Days 4–7) is **done and tagged
 `phase-3-green`**. The Polars feature library, PROP-02's leakage test, the evaluation harness's
@@ -584,8 +584,18 @@ short version is that the contract comes first, then A, D, E, B, C.
 §22's `engineering:code-review` is not installed; the built-in `code-review` skill was run at high
 effort over `phase-3-green..HEAD` as the substitute. It reported four findings. **Each was re-measured
 here before being accepted** — findings 1 and 2 on `data/raw/AWS-001`, finding 4 on the `val` suite
-rather than by reopening sealed `test` data — and all four hold. **The tag is held until they are
-resolved.**
+rather than by reopening sealed `test` data — and all four hold. **All four are resolved (ADR-0029)**:
+Channel E's CUSUM now runs on AR(1)-whitened climatology residuals (the human chose this after the
+first proposed design, CUSUM on raw climatology z, failed its clean-data check); the runner passes
+`BENCHMARK_SEED` to every seeded channel; and the two false docstring claims are corrected.
+
+**The re-measurement's two wrong expectations are the useful half.** Channel E's calibration-offset
+detection nearly tripled — event-level detection rewards the step *onset* the whitened chart sees —
+and its extreme-event preservation fell substantially, because real extremes have abrupt onsets too.
+**The Channel E results recorded in the P4 progress entry for Channel E below describe the old
+chart and are superseded**; the `−E` ablation at P5 prices the new trade. Channel C's numbers did not
+move with its seed (LightGBM's defaults never consult it), and Channel B's moderate and severe bands
+now tie, so B's severity ordering holds only weakly.
 
 1. **High — Channel E's CUSUM view tracks the season, not faults** (`persistence.py`, `_cusum`). It
    standardises every value against the mean and standard deviation of the *entire* clean record, so
@@ -841,11 +851,9 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 written, tested and benchmarked; what remains is the part §22 and §1 require before a phase may be
 called green.
 
-1. **Phase-end code review (§22) — done; resolve its four findings** (P4 progress, above). Each
-   defect gets a failing test and a fix before the tag, and each re-measured channel gets its
-   expectation written before its output is read. Findings 3 and 4 are mechanical; finding 2 is a
-   documentation correction; **finding 1 is a redesign of Channel E's CUSUM view and is logged under
-   Open decisions** because it changes a channel whose numbers are already on the record.
+1. ~~**Phase-end code review (§22), and its four findings.**~~ **DONE** — reviewed, each finding
+   independently verified, all four fixed test-first, Channel E re-measured against a written
+   expectation (ADR-0029).
 2. **The gate, re-run at the commit being tagged**, not carried over (ADR-0023):
    `pytest backend/tests/unit/channels -q` and `make bench-channels`, both exit 0, plus
    `make ci-python`, `make cov-engine` and `make bench-baselines` so the tag does not sit on a
@@ -1011,15 +1019,10 @@ softened: ROADMAP §1.1 forbids a target that reports green without earning it.
 
 ## Open decisions — need a human, not an agent
 
-**One open — how to resolve review finding 1 (Channel E's CUSUM), and whether it blocks the P4 tag.**
-The recommendation: fix it before tagging, by running CUSUM over the library's station-relative
-`{variable}_climatology_z` — the deviation from this station's own hour-of-day, month expectation,
-already causal and already standardised, which is exactly the in-control mean-zero, unit-sigma input
-CUSUM's published `k` and `h` assume — then re-measure Channel E against an expectation written first.
-Stated risk: synoptic weather is far larger than a mild calibration offset, so the corrected view may
-still see little, and that would be reported rather than tuned. The alternatives are tagging P4 now
-with the defect carried to P5, or removing the view from Channel E under an ADR (§10.5 names CUSUM, so
-removal is a scope change).
+**None currently open.** The last one — how to resolve Channel E's seasonal CUSUM, and whether it
+blocked the P4 tag — was decided by the human: fix before tagging, and, when the recommended design
+(CUSUM on raw climatology z) failed its clean-data check, the AR(1)-whitened residual chart over
+removing the view. Recorded in ADR-0029.
 
 The previous entry here asked how deep to cut on §17.2's Day-12 reassessment. **It is withdrawn,
 not answered** — ADR-0025 suspends the date-based trigger that raised it, and no time-based cut

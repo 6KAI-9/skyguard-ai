@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+import numpy as np
 import polars as pl
 import pytest
 
@@ -42,6 +43,7 @@ from app.engine.channels.persistence import (
     PersistenceChannel,
 )
 from app.engine.features import build_features
+from app.engine.simulator.generator import generate_series
 from app.schemas.common import EvidenceChannel
 
 UTC = dt.UTC
@@ -50,14 +52,17 @@ START = dt.datetime(2024, 5, 1, tzinfo=UTC)
 #: A benign rolling standard deviation for the variables a test is not exercising.
 QUIET = 1.0
 
-#: The clean means of the two variables that are usually not under test. The
-#: helper below parks them at exactly these values, and `_clean` oscillates them
-#: symmetrically about the same numbers, so their CUSUM view is *live* -- the
-#: clean spread is non-zero -- yet silent on a frame that is not exercising them.
-#: Parking them at a value the reference had never seen would let their own
-#: evidence leak into every assertion about temperature.
-PRESSURE_MEAN = 1000.0
-HUMIDITY_MEAN = 55.0
+#: The clean record's climatology z for every variable: a period-four pattern with
+#: mean zero, unit spread, and **zero lag-one covariance** over whole periods
+#: (`1·1 + 1·(-1) + (-1)·(-1) + (-1)·1 = 0`). So the fitted AR coefficient is
+#: essentially zero, the innovation standard deviation essentially one, and the
+#: whitened chart reduces to the classic chart on `z` itself -- which is what lets
+#: the CUSUM tests below state their expected values by hand.
+CLEAN_Z_PATTERN = (1.0, 1.0, -1.0, -1.0)
+
+#: CUSUM expectations below are hand-computed for `phi = 0`, `sigma = 1`. The fixture
+#: gives those to within edge effects of a few parts in a thousand.
+CHART = 2e-2
 
 
 def _frame(
@@ -67,15 +72,17 @@ def _frame(
     missing_run: list[int | None] | None = None,
     rollstd_3h: list[float | None] | None = None,
     rollstd_24h: list[float | None] | None = None,
-    pressure: list[float | None] | None = None,
-    humidity: list[float | None] | None = None,
+    climatology_z: list[float | None] | None = None,
+    pressure_z: list[float | None] | None = None,
+    humidity_z: list[float | None] | None = None,
 ) -> pl.DataFrame:
     """A frame carrying exactly the columns Channel E reads.
 
-    Only `temperature` is under test unless `pressure`/`humidity` are given; both
-    otherwise sit at their clean means, where they produce no evidence at all, so
-    any score the channel returns is attributable to the temperature views. The
-    column *names* are pinned separately against the real feature library.
+    Only `temperature` is under test unless `pressure_z`/`humidity_z` are given.
+    Every climatology z not supplied sits at zero -- the clean mean -- where the
+    whitened residual is zero and the CUSUM view says nothing, so any score the
+    channel returns is attributable to temperature. The column *names* are pinned
+    separately against the real feature library.
     """
     rows = len(temperature)
     frame: dict[str, list[object]] = {
@@ -84,13 +91,15 @@ def _frame(
     }
     overrides: dict[str, pl.DataType] = {}
 
-    for variable, values in (
-        ("temperature", temperature),
-        ("pressure", pressure if pressure is not None else [PRESSURE_MEAN] * rows),
-        ("humidity", humidity if humidity is not None else [HUMIDITY_MEAN] * rows),
+    for variable, values, z in (
+        ("temperature", temperature, climatology_z),
+        ("pressure", [1000.0] * rows, pressure_z),
+        ("humidity", [55.0] * rows, humidity_z),
     ):
         under_test = variable == "temperature"
         frame[variable] = list(values)
+        frame[f"{variable}_climatology_z"] = list(z) if z is not None else [0.0] * rows
+        overrides[f"{variable}_climatology_z"] = pl.Float64
         frame[f"{variable}_identical_run"] = (
             list(identical_run) if under_test and identical_run is not None else [1] * rows
         )
@@ -130,17 +139,17 @@ def _clean(rows: int = 400) -> pl.DataFrame:
     """
     temperature = [20.0 + 5.0 * ((index % 24) / 24.0) + 0.01 * (index % 7) for index in range(rows)]
     spread = [QUIET * (0.5 + (index % 16) / 16.0 * 1.5) for index in range(rows)]
-    # Symmetric about their means over any whole number of periods, and 400 rows
-    # is 50 periods of 8 and 40 of 10 -- so the fitted mean is the constant the
-    # helper parks these at, while the fitted spread is genuinely non-zero.
-    pressure = [PRESSURE_MEAN + 2.0 * ((index % 8) - 3.5) / 3.5 for index in range(rows)]
-    humidity = [HUMIDITY_MEAN + 5.0 * ((index % 10) - 4.5) / 4.5 for index in range(rows)]
+    # Every variable's climatology z is live -- a non-zero innovation spread -- so
+    # no CUSUM view is silenced by a degenerate reference, yet each is silent on
+    # a probe frame that parks its z at zero.
+    z = [CLEAN_Z_PATTERN[index % len(CLEAN_Z_PATTERN)] for index in range(rows)]
     return _frame(
         temperature=temperature,
         rollstd_3h=spread,
         rollstd_24h=spread,
-        pressure=pressure,
-        humidity=humidity,
+        climatology_z=z,
+        pressure_z=z,
+        humidity_z=z,
     )
 
 
@@ -214,16 +223,15 @@ def test_a_fresh_value_carries_no_identical_run_evidence() -> None:
     Scoring it as evidence would put a floor under every clean row in the record,
     which is how a channel comes to look sensitive while saying nothing.
 
-    The value is pinned to the clean mean so the CUSUM view is silent and the
-    score is attributable to the run-length view alone. Asserting `score == 0`
-    against an arbitrary value tested the sum of four views while claiming to
-    test one -- and it failed against correct code, because a value two sigma
-    from the clean mean legitimately moves CUSUM.
+    The climatology z is left at zero so the CUSUM view is silent and the score is
+    attributable to the run-length view alone. Asserting `score == 0` against an
+    arbitrary deviation tested the sum of four views while claiming to test one --
+    and it failed against correct code, because a real deviation legitimately
+    moves CUSUM.
     """
     channel = _fitted()
-    at_rest = channel.reference["temperature"].mean
 
-    output = channel.score(_frame(temperature=[at_rest], identical_run=[1]))
+    output = channel.score(_frame(temperature=[20.0], identical_run=[1]))
 
     # Silence the other views *first*, so the final assertion means what it says.
     assert output.evidence["temperature_cusum"][0] == 0.0
@@ -272,13 +280,12 @@ def test_an_ordinary_quiet_window_is_not_variance_collapse() -> None:
     The clean spread here runs from `0.5·QUIET` to roughly `2·QUIET`, so
     `0.6·QUIET` is genuinely below average and still comfortably above the low
     tail -- which is the only configuration in which this assertion carries
-    information. The temperature is pinned to the clean mean for the same reason
-    as above: to leave the collapse view as the only one that could speak.
+    information. The climatology z is left at zero for the same reason as above:
+    to leave the collapse view as the only one that could speak.
     """
     channel = _fitted()
-    at_rest = channel.reference["temperature"].mean
 
-    output = channel.score(_frame(temperature=[at_rest], rollstd_3h=[QUIET * 0.6]))
+    output = channel.score(_frame(temperature=[20.0], rollstd_3h=[QUIET * 0.6]))
 
     assert output.evidence["temperature_collapse_3h"][0] == 0.0
     assert output.score[0] == 0.0
@@ -344,20 +351,71 @@ def test_an_observed_row_carries_no_missing_evidence() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_cusum_detects_a_sustained_level_shift() -> None:
-    """A calibration offset is a small step that never comes back.
+def test_the_whitening_is_learned_from_the_climatology_z_not_the_raw_value() -> None:
+    """Fit and score must read the same input, or the chart whitens one series with
+    another's parameters.
 
-    No single observation is remarkable, which is why a threshold detector misses
-    it; the cumulative sum is what makes a persistent small bias visible.
+    Hand-derived from `CLEAN_Z_PATTERN` = `1, 1, -1, -1`: mean zero; lag-one
+    products `1, -1, 1, -1` summing to zero, so the AR coefficient is zero; and
+    with no whitening to do, the innovations are the pattern itself, whose sample
+    standard deviation is one to within the `n / (n - 1)` correction. Fitted on
+    the raw temperature instead, the mean would sit near 22 degC.
+    """
+    learned = _fitted().reference["temperature"]
+
+    assert learned.z_mean == pytest.approx(0.0, abs=CHART)
+    assert learned.ar_coefficient == pytest.approx(0.0, abs=CHART)
+    assert learned.innovation_std == pytest.approx(1.0, rel=CHART)
+
+
+def test_cusum_accumulates_a_sustained_shift_by_hand() -> None:
+    """The chart's recursion, with every expected value computed by hand.
+
+    With the fixture's `phi = 0`, `sigma = 1`, a sustained whitened residual of 2
+    adds `2 - k = 1.5` per hour: `0, 1.5, 3.0, ...`, reaching `1.5 · 29` at row 29.
+    Row 0 has no predecessor, so it cannot be whitened and does not update.
     """
     channel = _fitted()
-    clean_mean = channel.reference["temperature"].mean
 
-    shifted = [clean_mean + 2.0] * 30
-    output = channel.score(_frame(temperature=shifted))
+    output = channel.score(_frame(temperature=[20.0] * 30, climatology_z=[2.0] * 30))
 
-    assert output.evidence["temperature_cusum"][29] > output.evidence["temperature_cusum"][0]
+    cusum = output.evidence["temperature_cusum"].to_list()
+    assert cusum[0] == 0.0
+    assert cusum[1] == pytest.approx(1.5, rel=CHART)
+    assert cusum[2] == pytest.approx(3.0, rel=CHART)
+    assert cusum[29] == pytest.approx(43.5, rel=CHART)
     assert output.score[29] > 0.5
+
+
+def test_cusum_is_two_sided() -> None:
+    """A step down is as much a step as a step up: `0, 1.5, 3.0` again."""
+    channel = _fitted()
+
+    output = channel.score(_frame(temperature=[20.0] * 3, climatology_z=[0.0, -2.0, -2.0]))
+
+    cusum = output.evidence["temperature_cusum"].to_list()
+    assert cusum[0] == 0.0
+    assert cusum[1] == pytest.approx(1.5, rel=CHART)
+    assert cusum[2] == pytest.approx(3.0, rel=CHART)
+
+
+def test_a_missing_z_neither_updates_nor_resets_the_chart() -> None:
+    """A level shift is still in progress while the sensor is silent.
+
+    Restarting at every gap would make a drift with gaps invisible. A row whose z
+    or whose predecessor's z is missing cannot be whitened, so it carries the
+    statistic unchanged: `0, 1.5, 3.0, 3.0 (gap), 3.0 (no predecessor), 4.5`.
+    """
+    channel = _fitted()
+
+    output = channel.score(
+        _frame(temperature=[20.0] * 6, climatology_z=[0.0, 2.0, 2.0, None, 2.0, 2.0])
+    )
+
+    cusum = output.evidence["temperature_cusum"].to_list()
+    assert cusum[3] == pytest.approx(3.0, rel=CHART)
+    assert cusum[4] == pytest.approx(3.0, rel=CHART)
+    assert cusum[5] == pytest.approx(4.5, rel=CHART)
 
 
 def test_cusum_is_unmoved_by_a_single_spike() -> None:
@@ -368,15 +426,81 @@ def test_cusum_is_unmoved_by_a_single_spike() -> None:
     not simply duplicate the statistical channel on a different scale.
     """
     channel = _fitted()
-    clean_mean = channel.reference["temperature"].mean
 
-    steady = [clean_mean] * 12
-    spiked = [*steady[:5], clean_mean + 30.0, *steady[6:]]
-    output = channel.score(_frame(temperature=spiked))
+    spiked = [0.0] * 5 + [30.0] + [0.0] * 6
+    output = channel.score(_frame(temperature=[20.0] * 12, climatology_z=spiked))
 
     cusum = output.evidence["temperature_cusum"].to_list()
     # It rises once, at the spike, and then decays instead of accumulating.
     assert cusum[11] < cusum[5]
+
+
+def test_a_variable_whose_clean_z_never_varied_has_a_silent_chart() -> None:
+    """No innovation spread, no scale against which a shift could be called large.
+
+    Silent (`None`), not infinite: dividing by a zero sigma would make every later
+    wobble an unbounded shift and swamp the fusion.
+    """
+    flat = _clean().with_columns(pl.lit(0.0).alias("temperature_climatology_z"))
+    channel = PersistenceChannel()
+    channel.fit(flat)
+
+    output = channel.score(_frame(temperature=[20.0] * 5, climatology_z=[3.0] * 5))
+
+    assert output.evidence["temperature_cusum"].null_count() == 5
+
+
+def test_the_chart_does_not_track_the_season() -> None:
+    """The defect the phase-end review found, pinned exactly.
+
+    The previous chart standardised every value against the whole clean record's
+    mean and standard deviation, so months spent on one side of a four-year mean
+    accumulated without bound and the chart followed the season instead of
+    faults. The climatology z is relative to this station's own hour-of-day, month
+    expectation, so adding a **different constant to every month** leaves every z
+    -- and therefore the chart -- unchanged, to rounding. Break caught: any
+    whole-record reference, or any input not relative to the station's climatology.
+    """
+    observations = generate_series("AWS-001", days=120, seed=11)
+    offsets = {1: 0.0, 2: 12.0, 3: -9.0, 4: 20.0}
+    seasonal = observations.with_columns(
+        (
+            pl.col("temperature")
+            + pl.col("time").dt.month().replace_strict(offsets, return_dtype=pl.Float64)
+        ).alias("temperature")
+    )
+
+    plain_features = build_features(observations)
+    seasonal_features = build_features(seasonal)
+    channel = PersistenceChannel()
+    channel.fit(plain_features)
+
+    plain = channel.score(plain_features).evidence["temperature_cusum"].to_numpy()
+    shifted = channel.score(seasonal_features).evidence["temperature_cusum"].to_numpy()
+
+    np.testing.assert_allclose(shifted, plain, rtol=0.0, atol=1e-6)
+    # Vacuity guard: the raw temperatures really did move by the offsets.
+    assert seasonal["temperature"].max() > observations["temperature"].max() + 10.0
+
+
+def test_on_a_clean_record_the_chart_sits_near_zero() -> None:
+    """In control, a CUSUM of white unit-variance input spends most of its time at or
+    near zero: each step adds `u - k` with `k = 0.5`, negative more often than not,
+    and the floor at zero forgets. The generator's temperature carries AR(1)
+    synoptic noise, so its climatology z is strongly autocorrelated -- exactly what
+    whitening exists for. Without it the chart accumulates every multi-day anomaly
+    and the median runs far above `h`; with it the median sits well under one and
+    excursions past `h` are rare.
+    """
+    features = build_features(generate_series("AWS-001", days=120, seed=11))
+    channel = PersistenceChannel()
+    channel.fit(features)
+
+    cusum = channel.score(features).evidence["temperature_cusum"].drop_nulls().to_numpy()
+
+    assert cusum.size > 0
+    assert float(np.median(cusum)) < 1.0
+    assert float(np.mean(cusum > CUSUM_DECISION_INTERVAL)) < 0.1
 
 
 # ---------------------------------------------------------------------------
@@ -409,16 +533,16 @@ def test_it_never_conditions_one_variables_evidence_on_another() -> None:
     property it claimed. The fixture now gives every variable a live reference.
     """
     channel = _fitted()
-    at_rest = channel.reference["temperature"].mean
     rows = 30
-    shifted = [at_rest + 2.0] * rows
+    shifted = [2.0] * rows
 
     coherent = _frame(
-        temperature=shifted,
-        pressure=[PRESSURE_MEAN + 4.0] * rows,
-        humidity=[HUMIDITY_MEAN + 6.0] * rows,
+        temperature=[22.0] * rows,
+        climatology_z=shifted,
+        pressure_z=[4.0] * rows,
+        humidity_z=[6.0] * rows,
     )
-    incoherent = _frame(temperature=shifted)
+    incoherent = _frame(temperature=[22.0] * rows, climatology_z=shifted)
 
     from_coherent = channel.score(coherent).evidence
     from_incoherent = channel.score(incoherent).evidence
@@ -470,12 +594,12 @@ def test_the_same_frame_scores_identically_twice() -> None:
 def test_a_second_fit_replaces_the_first_rather_than_accumulating() -> None:
     """Refitting is how one channel object moves between stations."""
     channel = _fitted()
-    first_mean = channel.reference["temperature"].mean
+    first_mean = channel.reference["temperature"].z_mean
 
-    warmer = _clean().with_columns(pl.col("temperature") + 10.0)
+    warmer = _clean().with_columns(pl.col("temperature_climatology_z") + 1.0)
     channel.fit(warmer)
 
-    assert channel.reference["temperature"].mean == pytest.approx(first_mean + 10.0)
+    assert channel.reference["temperature"].z_mean == pytest.approx(first_mean + 1.0)
 
 
 def test_it_reads_the_columns_the_feature_library_actually_emits() -> None:

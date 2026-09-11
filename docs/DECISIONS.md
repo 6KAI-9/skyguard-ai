@@ -2227,3 +2227,123 @@ does, uniformly, in all twenty-seven station-variable pairs. Two consequences:
 byte-identical to the four-channel run — only `config_hash` moved. All five §10.4/§10.5 channels
 exist, are unit-tested and are benchmarked individually, which is §17.2's P4 gate; the phase-end code
 review (§22) precedes the tag. The §14.3 ladder's "Temporal residual alone" rung is now buildable.
+
+---
+
+## ADR-0029 — P4's phase-end review: a CUSUM that tracked the season, and three smaller corrections
+
+**Date:** 2026-09-11
+
+**Status:** Accepted. Resolves the four findings of P4's phase-end code review before the
+`phase-4-green` tag. **Supersedes ADR-0026 Decision 4** (Channel E's CUSUM reference) and corrects a
+claim in ADR-0024; the rest of both stands. The CUSUM redesign was decided by the human, twice: once
+to fix before tagging, and again when the first proposed design failed its check.
+
+**Context.** §22 requires a code review at every phase end. `engineering:code-review` is not installed;
+the built-in `code-review` skill ran at high effort over `phase-3-green..HEAD` as the substitute and
+reported four findings. None was accepted on the review's word: each was re-measured independently —
+the first two on `data/raw`, the fourth on the `val` suite rather than by reopening sealed `test`
+data — and all four held.
+
+**Finding 1 (high) — Channel E's CUSUM tracked the season, not faults.** The chart standardised every
+value against the mean and standard deviation of the *whole* clean record. Real temperature, pressure
+and humidity sit on one side of a four-year mean for months, so the running sum climbed into the
+hundreds on clean data, sat above `h` on nearly every row, and lifted Channel E's clean score onto a
+seasonal floor. The step it exists to catch was invisible against that, and the value depended on
+where the scored frame began. ADR-0026's fixtures were flat and season-free, so they could not show
+it — the recurring fixture trap in a form the aperiodic-noise rule does not cover: **a fixture without
+a season cannot reveal a seasonal defect.**
+
+*The first proposed fix failed its own check, and is recorded as rejected.* Running CUSUM over the
+library's `{variable}_climatology_z` — relative to the station's hour-of-day, month expectation —
+removes the season, and the recommendation was to stop there. Checked on three stations' clean
+records **before** any code was written, it did not work: weather anomalies persist for days, the
+climatology z is strongly autocorrelated at lag one, and the chart still accumulated far above `h` on
+most rows. That result went back to the human rather than being quietly replaced.
+
+*Decision.* **CUSUM on AR(1)-whitened climatology residuals** — the standard residual control chart for
+autocorrelated data. Per station and variable, `fit` estimates the clean z's mean, its lag-one
+least-squares coefficient and the standard deviation of the innovations; the chart runs on
+`u_t = ((z_t − mean) − φ·(z_{t−1} − mean)) / σ_e` with the published `k = 0.5` and `h = 5` unchanged,
+which is the input those constants assume: mean zero, unit variance, no autocorrelation. Checked on
+the same clean records, the whitened chart sits at or near zero and crosses `h` rarely. A row whose z
+or whose predecessor's z is missing neither updates nor resets the chart; a clean z that never varied
+makes it silent.
+
+*The stated price.* A sustained step of `d` in z moves the whitened residual by only
+`(1 − φ)·d / σ_e`, which on these persistent stations is below the slack for realistic offsets. The
+chart therefore sees the **onset** of a large step far more readily than a small offset's persistence.
+
+*Tests.* Seven replace ADR-0026's CUSUM tests, and the two that pin the defect are exact rather than
+statistical: adding a **different constant to every month** of a generator record leaves the chart
+unchanged to rounding (the old chart moved by hundreds), and on the generator's clean record the
+chart's median sits well under one with rare excursions past `h`. The recursion is pinned by
+hand-computed values on a fixture whose z has zero lag-one covariance, and a further test pins that
+the whitening is *learned from* the climatology z — added because a mutation fitting it on the raw
+value while scoring z first survived. Seven mutations, all killed. The CUSUM machinery moved to
+`channels/cusum.py`, because `persistence.py` crossed the 400-line cap when the model arrived.
+
+**Finding 2 (low) — the 3-hour variance-collapse window is silent on the vendored network.** Readings
+are rounded, so three identical hours are ordinary and the clean low tail of the 3-hour spread is
+exactly zero for all three variables; a zero reference silences the window by the rule `_collapse`
+already documented. **The code was right; the module's claim that the window "catches a short freeze
+while it is still happening" was not.** The docstring is corrected. The window is kept: the rule is
+correct and would work on higher-resolution data, and short exact freezes are caught by the
+identical-run view regardless.
+
+**Finding 3 (low) — the channel runner recorded a seed its channels never received.** Every
+`ChannelSpec` factory built its channel at defaults, so Channels B, C and D ran at `random_state=0`
+while the results file and `config_hash` recorded `BENCHMARK_SEED`, which the ladder's Isolation
+Forest rung does use. Fixed with `functools.partial`, and a test asserts the seed on the **fitted
+estimators themselves** — the forest, the robust covariance, and every LightGBM model — so a seed
+accepted and then not passed on also fails. Two measured consequences, both recorded:
+
+* **Channel C's numbers did not move at all.** At LightGBM's defaults there is no bagging and no feature
+  subsampling, so the seed is never consulted — the same species of inert parameter ADR-0027 proved
+  for Channel B's `contamination`. It is still passed, because a later change enabling either would
+  otherwise silently run under a different seed from the one recorded.
+* **Channel B's moderate and severe bands now detect exactly the same number of events**, where before
+  severe led by a handful. Severity ordering therefore holds for B only weakly — a tie, not an
+  inversion — and B's separation of those two bands is within the variation its own seed produces.
+
+**Finding 4 (low) — `RH > 100` does fire in the suites, contrary to ADR-0024.** ADR-0024 said Channel D's
+hard violation "cannot fire anywhere in the FaultLab suites" and contributes exactly zero, reasoning
+from ADR-0015's account of the *multivariate* injector. That reasoning covered one injector. The
+humidity calibration-offset, drift, noise and spike injectors do not clamp at saturation, and the `val`
+suite holds `RH > 100` rows inside labelled humidity faults at every station. The hard violation
+therefore does contribute to D's benchmarked result, on faults a Layer-0 range check would also catch;
+how much is not measured. `coherence.py`'s docstring is corrected, and ADR-0024's claim is superseded
+by this paragraph. The sealed suites cannot be rebuilt, so the realism question — whether an injected
+humidity fault should ever be a plain range violation — is carried to the P9 benchmark discussion.
+
+**The re-measurement, against an expectation written before it ran.** Numbers in `benchmarks/results/`
+(§14.6).
+
+1. *Channel A byte-identical* — **confirmed.**
+2. *B, C and D move only slightly, with no qualitative statement changed* — **confirmed.** C is
+   byte-identical (above); D's change is invisible at the precision anyone would quote; B moved a
+   little, and its extreme preservation now edges above C's. C still leads `MULTIVARIATE`, and B still
+   leads no fault type.
+3. *Channel E changes materially:*
+   * *its operating point moves* — **confirmed**;
+   * *it keeps its lead on `FROZEN`, `MISSING` and `COMMUNICATION`* — **confirmed, and strengthened**:
+     it now detects every `MISSING` and `COMMUNICATION` event;
+   * *`CALIBRATION_OFFSET` does not improve* — **wrong.** E's detection of calibration offsets nearly
+     tripled. The expectation reasoned about *persistence* detection and forgot that an event
+     counts as detected when any point inside it is flagged: the whitened chart's sensitivity to a
+     step's onset is exactly what event-level detection rewards;
+   * *extreme-event preservation stays high* — **wrong.** It fell substantially. Nothing added reads
+     across variables, as predicted, but genuine extremes have abrupt onsets too, and the chart sees
+     onsets. E remains the second-best preserver of real extremes after D but is no longer clearly in
+     the "preserving" family.
+
+   Overall E's recall and average precision roughly doubled and its F1 rose by about half, at a
+   false-alarm rate several times higher — still far below A, B and C's.
+4. *Severity ordering holds for every channel* — **holds strictly for A, C, D and E; weakly for B**
+   (the tie above).
+
+**Consequence for P5.** The old measurement of Channel E described a channel that no longer exists, and
+the two wrong expectations are the more useful half of the result: E's CUSUM now trades extreme
+preservation for step-onset detection, which is precisely the tension §10.5 says the guard (§11.2)
+resolves, and precisely the question the `−E` ablation will price. Channel E still emits raw evidence
+and does not resolve it. All five channels are green and benchmarked; P4 may be tagged.

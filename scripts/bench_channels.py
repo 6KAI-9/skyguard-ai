@@ -46,6 +46,7 @@ import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,12 @@ class ChannelSpec:
 
 #: All five §10.4/§10.5 channels, each benchmarked on its own. Adding or removing
 #: one changes `config_hash`, which is the point.
+#:
+#: Every channel with a stochastic estimator is built under `BENCHMARK_SEED` --
+#: the seed the results file records and the ladder's Isolation Forest rung runs
+#: under. A factory left at its default would fit under a different seed from the
+#: one the provenance block names, and changing the recorded seed would move no
+#: number at all.
 CHANNELS: tuple[ChannelSpec, ...] = (
     ChannelSpec(
         name="statistical",
@@ -104,7 +111,7 @@ CHANNELS: tuple[ChannelSpec, ...] = (
     ChannelSpec(
         name="coherence",
         label="Channel D - coherence: supersaturation, |delta e|, robust Mahalanobis (10.4)",
-        factory=CoherenceChannel,
+        factory=partial(CoherenceChannel, random_state=BENCHMARK_SEED),
     ),
     ChannelSpec(
         name="persistence",
@@ -114,12 +121,12 @@ CHANNELS: tuple[ChannelSpec, ...] = (
     ChannelSpec(
         name="isolation",
         label="Channel B - isolation forest on the clean feature matrix, ranked (10.5)",
-        factory=IsolationChannel,
+        factory=partial(IsolationChannel, random_state=BENCHMARK_SEED),
     ),
     ChannelSpec(
         name="temporal",
         label="Channel C - temporal residual: cross-fitted LightGBM per variable, sigma_r (10.5)",
-        factory=TemporalChannel,
+        factory=partial(TemporalChannel, random_state=BENCHMARK_SEED),
     ),
 )
 

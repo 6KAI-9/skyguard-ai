@@ -41,15 +41,16 @@ condition, by exact algebra: `e = e_s(T)·RH/100`, so `Td > T` iff `e > e_s(T)`
 iff `RH > 100`. `test_the_derived_dew_point_column_can_never_show_the_violation`
 holds this in place.
 
-**And a measurement note that belongs next to the code, not only in the deck:**
-this term cannot fire anywhere in the FaultLab suites. ADR-0015 records why --
-`Td > T` requires `RH > 100`, which is a plain Layer-0 range violation, and the
-multivariate injector deliberately reverses direction rather than manufacture
-one. So Channel D's benchmarked performance comes entirely from views 2 and 3.
-The hard violation earns its place against *live* data, where a humidity sensor
-really can report 105 per cent, and its measured contribution to the benchmark
-is exactly zero. Reporting it as anything else would be a claim the suites do
-not support.
+**And a measurement note that belongs next to the code, not only in the deck --
+corrected, because the first version of it was wrong** (ADR-0029). It said this
+term cannot fire anywhere in the FaultLab suites, reasoning from ADR-0015: the
+*multivariate* injector deliberately reverses direction rather than manufacture
+`RH > 100`. That reasoning covered one injector. The humidity calibration-offset,
+drift, noise and spike injectors do not clamp at saturation, and the `val` suite
+contains `RH > 100` rows inside labelled humidity faults at every station. So
+the hard violation **does** contribute to Channel D's benchmarked result, on
+faults a Layer-0 range check would also catch, and "exactly zero" was a claim the
+suites never supported. How much of D's result it accounts for is not measured.
 """
 
 from __future__ import annotations

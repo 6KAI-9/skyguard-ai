@@ -190,6 +190,41 @@ class TestTheFitSource:
         assert reference.fence_upper < 200.0
         assert reference.fence_width > 0.0
 
+    def test_every_seeded_channel_is_fitted_under_the_seed_the_results_file_records(
+        self, tmp_path: Path
+    ) -> None:
+        """§14.6: a recorded seed that the measured components never received is
+        provenance that describes nothing. The results file and `config_hash` carry
+        `BENCHMARK_SEED`, and the ladder's Isolation Forest rung runs under it, so
+        Channel B must too or the two are compared under different randomness.
+
+        Asserted on the fitted estimators themselves, not on the channel objects, so
+        a seed accepted and then not passed on also fails. A noisy generator record
+        rather than the periodic one above: an exactly periodic record makes the
+        coherence deltas rank-deficient, the robust covariance is not fitted, and
+        this assertion would pass vacuously.
+        """
+        import bench_channels
+
+        from app.engine.simulator.generator import generate_series
+        from app.eval.harness import BENCHMARK_SEED
+
+        raw = tmp_path / "raw"
+        raw.mkdir()
+        generate_series("AWS-001", days=30, seed=7).write_parquet(raw / "AWS-001.parquet")
+
+        fitted = bench_channels.fit_channels(raw, ["AWS-001"])
+        forest = fitted["isolation"]["AWS-001"].reference.forest  # type: ignore[attr-defined]
+        covariance = fitted["coherence"]["AWS-001"].reference.covariance  # type: ignore[attr-defined]
+        regressors = fitted["temporal"]["AWS-001"].reference.variables  # type: ignore[attr-defined]
+
+        assert covariance is not None
+        assert forest.random_state == BENCHMARK_SEED
+        assert covariance.random_state == BENCHMARK_SEED
+        for model in regressors.values():
+            assert model.full_model.random_state == BENCHMARK_SEED
+            assert all(fold.random_state == BENCHMARK_SEED for fold in model.fold_models)
+
 
 class TestTheRunner:
     def test_it_writes_a_results_file_with_the_provenance_block(self, benchmark_tree: Path) -> None:

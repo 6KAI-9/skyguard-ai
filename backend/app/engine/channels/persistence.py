@@ -43,10 +43,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import numpy as np
 import polars as pl
 
 from app.engine.channels.base import ChannelOutput, combine_max, saturate
+from app.engine.channels.cusum import (
+    CUSUM_DECISION_INTERVAL,
+    CUSUM_SLACK,
+    fit_whitening,
+    whitened_cusum,
+)
 from app.schemas.common import EvidenceChannel
 
 __all__ = [
@@ -65,11 +70,15 @@ __all__ = [
 #: The three measured variables (§2's locked scope), each scored independently.
 MEASURED_VARIABLES: tuple[str, ...] = ("temperature", "pressure", "humidity")
 
-#: Windows for the variance-collapse view. Three hours catches a short freeze
-#: while it is still happening; a day is the robust statement, because a working
-#: instrument's 24-hour spread is dominated by the diurnal cycle and essentially
-#: never collapses. §9.1's FROZEN ladder runs from 3 to 48 hours, so a view with
-#: only the long window would miss the bottom of it entirely.
+#: Windows for the variance-collapse view. A day is the robust statement, because
+#: a working instrument's 24-hour spread is dominated by the diurnal cycle and
+#: essentially never collapses. Three hours was meant to catch a short freeze while
+#: it is still happening, and on higher-resolution data it would. **On the vendored
+#: network it is silent** (ADR-0029): readings are rounded, so three identical hours
+#: are ordinary, the clean low tail of the 3-hour spread is exactly zero, and a zero
+#: reference silences the window by the rule `_collapse` states. It is kept because
+#: the rule is right and the data, not the window, is what cannot support it; short
+#: exact freezes are still caught by the identical-run view.
 COLLAPSE_WINDOWS_HOURS: tuple[int, ...] = (3, 24)
 
 #: Where a normalising scale is taken on the clean evidence distribution -- the
@@ -97,36 +106,24 @@ COLLAPSE_PERCENTILE = 1.0 - SCALE_PERCENTILE
 IDENTICAL_REPETITION_FLOOR = 1.0
 MISSING_RUN_FLOOR = 1.0
 
-#: CUSUM's two published constants (Page, 1954; standard SPC practice).
-#:
-#: The slack `k` is set to half the shift the chart is tuned to detect, and the
-#: chart is tuned to a one-sigma shift, so `k = 0.5`. The decision interval
-#: `h = 5` is the classic companion choice. Both are conventions with a
-#: literature behind them, not values fitted to this dataset -- §1.1 forbids the
-#: latter.
-#:
-#: `h` is used here as the *floor* under the fitted scale rather than as a hard
-#: alarm threshold: this channel emits graded evidence, and the operating point
-#: is chosen on `val` by the benchmark runner (ADR-0018 §1).
-CUSUM_SLACK = 0.5
-CUSUM_DECISION_INTERVAL = 5.0
-
 
 @dataclass(frozen=True)
 class VariableReference:
     """Everything `fit` learned about one variable at one station.
 
-    `std` is `0.0` for a variable that never moved in the clean record. CUSUM
-    standardises by it, so that case makes the CUSUM view silent rather than
-    infinite -- a variable with no clean spread supplies no scale against which a
+    `z_mean`, `ar_coefficient` and `innovation_std` whiten the variable's clean
+    climatology z as an AR(1) process for the CUSUM view (ADR-0029).
+    `innovation_std` is `0.0` when the clean z never varied, which makes the
+    CUSUM view silent rather than infinite -- no spread, no scale against which a
     shift could be called large.
 
     `collapse_reference` is `0.0` for a window whose clean low tail is itself
     zero, which silences that window's collapse view for the same reason.
     """
 
-    mean: float
-    std: float
+    z_mean: float
+    ar_coefficient: float
+    innovation_std: float
     repetition_scale: float
     missing_scale: float
     cusum_scale: float
@@ -175,15 +172,18 @@ class PersistenceChannel:
 
         reference: dict[str, VariableReference] = {}
         for variable in MEASURED_VARIABLES:
-            mean, std = _centre_and_spread(clean[variable])
+            z = clean[f"{variable}_climatology_z"]
+            z_mean, ar_coefficient, innovation_std = fit_whitening(z)
 
             reference[variable] = VariableReference(
-                mean=mean,
-                std=std,
+                z_mean=z_mean,
+                ar_coefficient=ar_coefficient,
+                innovation_std=innovation_std,
                 repetition_scale=_scale(_repetitions(clean, variable), IDENTICAL_REPETITION_FLOOR),
                 missing_scale=_scale(_missing_run(clean, variable), MISSING_RUN_FLOOR),
                 cusum_scale=_scale(
-                    _cusum(clean[variable], mean=mean, std=std), CUSUM_DECISION_INTERVAL
+                    whitened_cusum(z, mean=z_mean, ar=ar_coefficient, sigma=innovation_std),
+                    CUSUM_DECISION_INTERVAL,
                 ),
                 collapse_reference={
                     window: _low_tail(clean[f"{variable}_rollstd_{window}h"])
@@ -215,7 +215,12 @@ class PersistenceChannel:
 
             repetitions = _repetitions(frame, variable)
             missing = _missing_run(frame, variable)
-            cusum = _cusum(frame[variable], mean=learned.mean, std=learned.std)
+            cusum = whitened_cusum(
+                frame[f"{variable}_climatology_z"],
+                mean=learned.z_mean,
+                ar=learned.ar_coefficient,
+                sigma=learned.innovation_std,
+            )
 
             evidence[f"{variable}_repetitions"] = repetitions
             evidence[f"{variable}_missing_run"] = missing
@@ -241,6 +246,7 @@ class PersistenceChannel:
         columns: list[str] = []
         for variable in MEASURED_VARIABLES:
             columns.append(variable)
+            columns.append(f"{variable}_climatology_z")
             columns.append(f"{variable}_identical_run")
             columns.append(f"{variable}_missing_run")
             columns.extend(f"{variable}_rollstd_{window}h" for window in self._windows)
@@ -317,68 +323,7 @@ def _collapse(rolling_std: pl.Series, *, reference: float) -> pl.Series:
     return pl.DataFrame({"s": values}).select(expr.cast(pl.Float64).alias("collapse"))["collapse"]
 
 
-def _cusum(values: pl.Series, *, mean: float, std: float) -> pl.Series:
-    """The two-sided tabular CUSUM of standardised deviations, `max(S+, S-)`.
-
-    What this sees that a threshold does not: a **small step that never comes
-    back**. A calibration offset of half a sigma leaves every individual reading
-    unremarkable, so a z-score never fires, but the deviations all share a sign
-    and the running sum grows without bound. The slack term is what stops a
-    single spike from doing the same -- it is subtracted at every step, so an
-    isolated outlier raises the statistic once and is then bled away rather than
-    accumulating. That difference is exactly why this view sits beside Channel
-    A's rather than duplicating it.
-
-    A missing observation does not update the statistic and does not reset it:
-    the level shift is still in progress while the sensor is silent, and
-    restarting the sum at every gap would make a drift with gaps invisible. The
-    carried value is emitted, so the row is scored on what is still known.
-
-    `std <= 0` makes the view silent. A variable that never moved in the clean
-    record supplies no scale against which a shift could be called large.
-    """
-    length = values.len()
-    if not math.isfinite(std) or std <= 0.0:
-        return pl.Series("cusum", [None] * length, dtype=pl.Float64)
-
-    observed = np.asarray(values.cast(pl.Float64).to_numpy(), dtype=np.float64)
-    statistic = np.zeros(length, dtype=np.float64)
-
-    positive = 0.0
-    negative = 0.0
-    for index in range(length):
-        deviation = (observed[index] - mean) / std
-        if math.isfinite(deviation):
-            positive = max(0.0, positive + deviation - CUSUM_SLACK)
-            negative = max(0.0, negative - deviation - CUSUM_SLACK)
-        statistic[index] = max(positive, negative)
-
-    return pl.Series("cusum", statistic, dtype=pl.Float64)
-
-
 # ---------------------------------------------------------------------------
-# fitting helpers
-# ---------------------------------------------------------------------------
-
-
-def _centre_and_spread(column: pl.Series) -> tuple[float, float]:
-    """The clean mean and standard deviation CUSUM standardises against.
-
-    Mean and standard deviation rather than median and MAD, deliberately: CUSUM
-    is defined on a sum of standardised deviations, and its published constants
-    -- `k = 0.5`, `h = 5` -- are stated in units of that standard deviation.
-    Substituting a robust scale would leave the constants meaning something other
-    than what the literature says they mean. The clean record is the right place
-    to accept a non-robust estimator, because it is the one frame guaranteed to
-    contain no faults.
-    """
-    mean = column.cast(pl.Float64).mean()
-    std = column.cast(pl.Float64).std()
-    if not isinstance(mean, int | float) or not isinstance(std, int | float):
-        return 0.0, 0.0
-    if not math.isfinite(float(mean)) or not math.isfinite(float(std)):
-        return 0.0, 0.0
-    return float(mean), float(std)
 
 
 def _low_tail(column: pl.Series) -> float:
