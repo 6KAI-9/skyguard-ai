@@ -117,14 +117,29 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`df17cbb`** (§14.3's "+ Extreme-Event Guard" row) on 2026-09-12, and **re-measured
-rather than carried over** (ADR-0023: this block is only ever written from runs performed at the
-commit it describes). **`make ci-python` — exit 0** at `df17cbb`: ruff, `ruff format --check`, `mypy`
-(no issues over **28** source files), `pytest -q` (**855 passed**), provenance (10 files clean),
-`contract-verify` (`openapi.json` matches the live app, 1.0.0). That is 13 tests more than
-`81f01a1`'s 842, all of them from `df17cbb` — `dccfe84` between them is docs-only.
-**`make cov-engine` — exit 0** at `df17cbb`, re-run because the guard commit changed `guard.py` and
-`guard_tuning.py`: clear of the engine floor overall. **`guard.py` itself lands on exactly the
+Measured at **`76ab45a`** (§14.4's real-label evaluation) on 2026-09-13, and **re-measured rather
+than carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
+describes). **`make ci-python` — exit 0** at `76ab45a`: ruff, `ruff format --check`, `mypy` (no issues
+over **29** source files), `pytest -q` (**886 passed**), provenance (10 files clean),
+`contract-verify` (`openapi.json` matches the live app, 1.0.0). The real-label work contributes 31 of
+those tests and one source file (`eval/real_labels.py`). **`make cov` — exit 0** at the same tree,
+clear of the general floor; the new module clears it comfortably on its own rather than being carried.
+<!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+
+**P5's §14.4 gate at `76ab45a`: `make bench-isd` — exit 0, and it reproduces.** Re-run at `76ab45a`,
+it produced `results`, `label_set`, `source_agreement`, `protocol` and the seeded `audit_sample`
+**byte-identical** to the committed run — differing only in `generated_at` and `git_sha`, with
+`config_hash`, the dataset manifest hash and the ISD manifest hash all unchanged. The re-run repairs
+the provenance exactly as the ablation, Channel C and guard re-runs each did: the committed run names
+`79b3986`, its parent, which does not contain `scripts/bench_isd.py`; the re-run names `76ab45a`,
+which does. A seeded sample reproducing byte-for-byte is worth noting on its own — it means the
+hand-audit a human starts from is a fixed artefact, not a fresh draw each run.
+
+**At the earlier `df17cbb`** (§14.3's guard row), the same gate was exit 0 over 855 tests and 28
+source files. That is 13 tests more than `81f01a1`'s 842, all of them from `df17cbb` — `dccfe84`
+between them is docs-only.
+**`make cov-engine` — exit 0** at the earlier `df17cbb`, re-run because the guard commit changed
+`guard.py` and `guard_tuning.py`: clear of the engine floor overall. **`guard.py` itself lands on exactly the
 floor, with no margin.** It clears on its own rather than being carried by the modules around it, but
 unlike `fusion.py` it has nothing in hand — the next uncovered branch in it breaches the gate, and
 nine statements and eight partial branches are currently unexercised. Worth knowing before §11.2 is
@@ -689,8 +704,10 @@ must say it that way (ADR-0033 decision 1). And the channels are fitted on the r
 on, which can only suppress enrichment, never manufacture it, so these figures are a **lower bound**
 (decision 9).
 
-**What is owed.** A byte-for-byte reproduction at a later commit, which every other measured number on
-this record carries.
+**The debt is paid in the same breath.** Re-run at `76ab45a`, `make bench-isd` reproduced every block
+byte-identically — including the seeded `audit_sample`, which matters more than it sounds: the
+disagreement rows a human is asked to classify are a fixed artefact, not a fresh draw each run, so an
+audit and its conclusions stay attached to a reproducible sample.
 
 ### P5 progress — the ablation put every channel at risk of removal, and every one survived
 
@@ -1321,7 +1338,7 @@ repeating that with its own deadline would be the same failure twice.
    a *derived* variable rather than a bug. And measuring the join rather than assuming it exposed that
    **AWS-005's two records are not the same observations**, a second defect in that station beyond the
    missing pressure ADR-0014 §7 recorded. The protocol was not changed in response; disclosure was
-   added. **Still owed: a byte-for-byte reproduction.**
+   added. **Reproduced byte-for-byte at `76ab45a`**, seeded audit sample included.
 
 13. **§14.4's clean-data false-alarm audit has not been done.** Run the detector on unmodified real
    data with no injection, then **hand-classify 20–30 flags** into genuine pre-existing data
