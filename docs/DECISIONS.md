@@ -2799,3 +2799,115 @@ scored and the rows judged, so the restriction is visible rather than implied.
 **Consequences.** `backend/app/eval/real_labels.py` and `scripts/bench_isd.py` join the eval surface,
 with `make bench-isd` as the gate. Carried follow-up 12 closes when it exits 0 and reproduces;
 follow-up 13 gains its input but stays open until a human has classified the sample.
+---
+
+## ADR-0034 — Isotonic calibration: cross-fitted because the fusion already used `val`, and an invariant that keeps every existing table valid
+
+**Date:** 2026-09-13 (P5, ROADMAP §11.1)
+
+**Context.** §11.1 is one line — "isotonic regression on val. Only after calibration may you use the
+word *probability* in the UI. Before that, it is an *anomaly score*" — plus four display bands. That
+line is load-bearing well beyond P5: §15's payload carries `calibrated_probability` beside `score`,
+and until the calibrator exists the UI is forbidden a word its own schema already uses. Written before
+the first calibration number exists, as ADR-0030, ADR-0031 and ADR-0033 each were.
+
+### 1. Both variants are calibrated, and both are reported
+
+§11.1 says the learned fusion's "output is a probability you can calibrate", which invites calibrating
+only that one. Both get it. The fixed-weight variant's output is a weighted mean of channel scores —
+bounded in `[0, 1]` and therefore *shaped* like a probability while being nothing of the kind, which
+is precisely the confusion §11.1's "before that, it is an anomaly score" exists to prevent. Leaving it
+uncalibrated would leave the more misleading of the two numbers unlabelled.
+
+### 2. Isotonic regression, clipped at the bounds
+
+`sklearn.isotonic.IsotonicRegression`, monotone non-decreasing, `out_of_bounds="clip"`. sklearn is
+already an engine dependency (`fusion.py`, `coherence.py`, `isolation.py`), so this adds none. Isotonic
+rather than Platt scaling because §11.1 names it, and because a sigmoid assumes a parametric shape the
+fused score has no reason to take.
+
+### 3. Cross-fitted within `val`, because the learned fusion was already fitted there
+
+This is the decision that matters, and it is the one §11.1's single line does not make.
+
+The learned fusion's five coefficients are fitted on pooled `val` labels (ADR-0030). Fitting the
+calibrator on `val` scores produced by that same fusion means the calibrator learns from **in-sample**
+scores — scores that are already optimistically separated, because the model has seen those labels.
+The calibrated probabilities would then be systematically over-confident on anything new, which is the
+one failure mode a calibrator exists to remove.
+
+So the shipping calibrator is fitted on **out-of-fold** scores: `val` is split into K contiguous time
+blocks, the fusion is refitted on the other blocks for each fold, and each block is scored by a fusion
+that never saw it. The calibrator is fitted on the pooled out-of-fold scores. This is what sklearn's
+own `CalibratedClassifierCV` does, for this reason. The fixed-weight variant is fitted on nothing, so
+it has no leak and is calibrated directly — but it goes through the identical code path, so the two
+variants stay comparable.
+
+**Contiguous time blocks, not random folds**, because the rows are a time series and neighbouring
+hours share a fault window, a frozen run or a stretch of weather. Random folds would put a fault's own
+neighbours in the training half and understate the optimism.
+
+**The naive in-sample calibration is measured and reported beside the cross-fitted one.** With five
+coefficients fitted on hundreds of thousands of rows the optimism may well be negligible — but
+"probably negligible" is an assumption, and this project's rule is that such things are measured. If
+the gap is small that is a finding worth having; if it is not, the cross-fitting has earned itself.
+
+### 4. Measured on `test`, with a proper scoring rule and a reliability curve
+
+Brier score (proper — it cannot be gamed by shading probabilities toward the base rate), expected
+calibration error over fixed-width bins, and the full reliability curve as bin counts with mean
+predicted against observed frequency. Reported **before and after** calibration for both variants, so
+the improvement is visible rather than asserted. The raw fused score is treated as a probability for
+the "before" row purely to make the comparison — which is exactly the misuse §11.1 forbids in the UI,
+and it is labelled as such in the results file.
+
+### 5. §11.1's four display bands are reported as occupancy *and* observed frequency
+
+`0.00-0.30` Normal, `0.30-0.60` Watch, `0.60-0.80` Suspicious, `0.80-1.00` Critical. A band is a claim
+made to an operator, so the run reports how many rows land in each band **and what fraction of them
+were actually faulted**. A "Critical" band whose rows are faulted a third of the time is a broken
+promise, and it would be invisible in any aggregate calibration number.
+
+### 6. The invariant, corrected by the test that was written before the code
+
+**The first draft of this decision was wrong, and is recorded as written rather than quietly fixed.**
+It claimed that because isotonic regression is monotone non-decreasing it "cannot reorder rows", so
+"every ranking metric — average precision, the PR curve, precision/recall/F1 — is unchanged by
+construction". The test written against that claim failed immediately: average precision moved.
+
+**Why.** Monotone non-decreasing means isotonic never **inverts** a pair. It says nothing about
+**merging** them, and merging is most of what isotonic does — on the fixture that caught this, four
+hundred distinct scores collapsed onto sixteen distinct probabilities. Average precision and the fine
+structure of a PR curve depend on how rows *inside* a tie are resolved, so collapsing distinct scores
+into ties moves them. Order preservation is strictly weaker than metric preservation, and the draft
+conflated the two.
+
+**The accurate invariant, which is the one that matters:**
+
+1. Calibration **never inverts a pair**. Monotonicity does guarantee that much.
+2. At any single operating point the flagged row set is preserved up to ties: every row flagged at a
+   raw threshold is flagged at its transformed one.
+3. **The committed tables stay valid because they are computed on the raw fused score, and calibration
+   does not replace it.** §14.3's ablation table, the guard row and §14.4's real-label evaluation all
+   score the raw score and continue to. The calibrated probability is an *additional* output travelling
+   beside it — §15's payload carries `score` and `calibrated_probability` as separate fields for
+   exactly this reason.
+
+So nothing is re-measured and ADR-0030's frozen baseline stays frozen — but for the third reason, not
+the first. A ranking metric computed *on the calibrated values* legitimately differs from the same
+metric on the raw score, and anyone who reports one must not describe it as the other.
+
+This is what writing the test first buys. The claim was plausible, it was written into a
+pre-registration, and it was false; a test written afterwards would have been written to pass.
+
+### 7. What the word "probability" unlocks, and what it does not
+
+After this, `calibrated_probability` may be called a probability in the UI and in §15's payload. The
+raw fused score may **not**, anywhere, at any time — it stays an *anomaly score*, and the two travel
+together in the payload precisely so they cannot be confused. §11.1's three-way separation (anomaly
+score, detection confidence, correction confidence) is unaffected: this ADR defines only the first
+two's relationship, and correction confidence is P6's.
+
+**Consequences.** `backend/app/engine/calibration.py` joins the engine surface and its 90% floor;
+`scripts/bench_calibration.py` and `make bench-calibration` join the benchmark set. P5's calibration
+checkbox closes when it exits 0 and reproduces.

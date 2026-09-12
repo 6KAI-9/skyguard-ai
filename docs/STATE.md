@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 6 of 11 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 7 of 11 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -61,10 +61,10 @@ column for all planning purposes.
 
 **Where the build is, stated in sequence rather than in days.** **P4 · Channels is complete and
 tagged** — the contract, the benchmark runner, all five channels and the phase-end review. **P5
-(fusion + guard + ablation) is in progress, at 6 of 11 items** — the fusion, the significance layer,
-the ablation table, the guard, the guard's measured §14.3 row, and **§14.4's real-label evaluation
-against NOAA's ISD flags**, which is the first time anything in this build has been measured against
-labels it did not generate. P0 remains untagged on the WSL blocker, which is a
+(fusion + guard + ablation) is in progress, at 7 of 11 items** — the fusion, the significance layer,
+the ablation table, the guard, the guard's measured §14.3 row, **§14.4's real-label evaluation against
+NOAA's ISD flags** (the first time anything here has been measured against labels it did not
+generate), and **§11.1's isotonic calibration**, which is what finally lets the UI say "probability". P0 remains untagged on the WSL blocker, which is a
 deliberate deferral rather than an open blocker (`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
@@ -595,7 +595,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **6 of 11
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **7 of 11
 green.** (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
 were added as they were built without the tally being moved, which is exactly the drift this line
 exists to prevent.) §17.2 names two of this phase's items — the extreme-event guard and the ablation table —
@@ -615,8 +615,13 @@ among the three things that are never cut.
       system and all five removals, both variants, each at its own `val`-chosen operating point.
       **Exit 0**, written to `benchmarks/results/20260911T210433Z-ablation.json`. All five rows were
       registered before the first run (ADR-0030 decision 7).
-- [ ] **Isotonic calibration on `val`** (§11.1). Until it exists the output is an *anomaly score* and
-      the word "probability" may not appear in the UI. §11.1's display bands depend on it.
+- [x] **Isotonic calibration on `val`** (§11.1), `engine/calibration.py` + `scripts/bench_calibration.py`,
+      `make bench-calibration`. **Exit 0**, pre-registered in **ADR-0034**, results in
+      `benchmarks/results/20260912T215404Z-calibration.json`. The word **"probability" is now
+      unlocked** for `calibrated_probability` — and only for it; the raw fused score stays an
+      *anomaly score* everywhere, forever. §11.1's four display bands are measured for occupancy
+      *and* for what they actually contained, which turned out to be the most useful thing in the
+      run — see the progress note.
 - [x] **The extreme-event guard** (§11.2), `F* = F · (1 − λ·G)` — **built and measured.** Four of
       §11.2's five terms (`engine/guard.py`) and `λ`'s tuner (`eval/guard_tuning.py`), pre-registered
       in **ADR-0031** and corrected twice by their own benchmark in **ADR-0032**. Coherence
@@ -647,6 +652,56 @@ among the three things that are never cut.
       **This one needs a human and is deliberately not done by an agent** (ADR-0033 decision 7).
 - [ ] **The ladder's "Temporal residual alone" rung** (carried follow-up 14). Channel C exists, so it
       is buildable.
+
+### P5 progress — calibration earns the word "probability", and the display bands indict the fixed weights
+
+`make bench-calibration` exits 0; numbers are in
+`benchmarks/results/20260912T215404Z-calibration.json`, not here (§14.6). ADR-0034 fixed the protocol
+before the first number, including the control that makes the headline interpretable.
+
+**The transparent baseline was the badly-calibrated one, by a wide margin.** The fixed weighted sum's
+expected calibration error falls by roughly two orders of magnitude once calibrated; the learned
+fusion's was already small, because a logistic regression emits something probability-shaped by
+construction, and calibration improves it only modestly. §11.1's rule — "before that, it is an
+*anomaly score*" — was aimed at exactly this, and the fixed variant is the one it was protecting
+users from.
+
+**§11.1's four display bands are where the real product finding is.** On the **learned** fusion the
+bands come out monotone and meaningful: the observed fault rate climbs steadily from Normal through
+Watch and Suspicious to Critical, and Critical is faulted in the overwhelming majority of its rows.
+"Critical" means something to an operator. On the **fixed weights** the same four bands are close to
+unusable — **Critical is empty, Suspicious holds a couple of dozen rows**, and essentially the entire
+record sits in Normal. A four-band display built on that variant would show three bands that never
+light up. This is independent evidence for the learned fusion as primary, arriving from a different
+direction than ADR-0030's ablation and ADR-0032's guard, both of which also found the blueprint
+vector mispriced.
+
+**The pre-registered optimism hypothesis was refuted, and the refutation is the point.** ADR-0034
+decision 3 cross-fits the calibrator because the learned fusion is itself fitted on `val`, and said in
+advance that the optimism "may well be negligible" but that "probably negligible" is an assumption
+this project measures. Measured: **the cross-fitting removes nothing.** The fixed variant's optimism
+comes out at *exactly* zero — the control behaving as designed, since nothing is fitted there — and
+the learned variant's is very slightly **negative**, meaning the naive in-sample calibrator is
+marginally *better* on `test`. Five coefficients fitted on hundreds of thousands of rows leave no
+overfitting to remove, and folding costs each calibrator a fifth of its data.
+
+**The cross-fitted calibrator ships anyway, and that is deliberate.** Switching to the naive one now
+would be choosing a protocol after seeing which produced the nicer number — the exact move ADR-0030,
+ADR-0031 and ADR-0033 each refuse. The difference is at the fifth decimal place. Cross-fitting stays
+as the correct default for a fusion fitted on the calibration set, and the measurement stands as
+evidence that it costs nothing here.
+
+**ADR-0034's decision 6 was wrong when written, and its own test caught it.** The draft claimed that
+because isotonic regression is monotone it "cannot reorder rows", so every ranking metric is
+"unchanged by construction". Average precision moved on the first run. Monotonicity forbids
+*inverting* a pair, not *merging* one — and merging is most of what isotonic does; on the fixture that
+caught it, four hundred distinct scores collapsed onto sixteen. The ADR now records the wrong version
+alongside the correction. **What actually keeps §14.3's frozen ablation, the guard row and §14.4's
+evaluation valid is narrower**: those tables score the *raw* fused score, and calibration adds a field
+rather than replacing one. §15's payload carries `score` and `calibrated_probability` separately for
+precisely this reason.
+
+**What is owed.** A byte-for-byte reproduction at a later commit.
 
 ### P5 progress — §14.4's real-label evaluation agrees with NOAA, and the split says where
 
@@ -1143,8 +1198,8 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Continue P5 — follow-up 12 is closed; the next item needs a human, and the one after is
-calibration.** The fusion, the significance layer, §14.3's ablation table, the guard and
+**Continue P5 — calibration is closed too; what is left is one human task and three measurement
+items.** The fusion, the significance layer, §14.3's ablation table, the guard and
 its ablation row are all green and all reproduced (ADR-0030, ADR-0031, ADR-0032). §17.2's two
 never-cut items in this phase are both done. What remains is **isotonic calibration** (§11.1), the
 **XAI narrative** (§11.3), and the **four carried follow-ups** — 11, 12, 13 and 14 — every one of
@@ -1167,13 +1222,17 @@ ground truth. And the new AWS-005 finding: that station's two records are not th
 so a disagreement sampled from it may be an artefact of the join rather than a judgement about the
 detector. Both are in the results file.
 
-**Then calibration, which is the load-bearing one downstream and the next thing an agent can finish
-unaided.** Until isotonic regression on `val` exists the
-output is an *anomaly score*, and §11.1 forbids the word "probability" anywhere in the UI — its
-display bands depend on it. That makes it a P8 blocker, not just a P5 checkbox. The ladder's
-"Temporal residual alone" rung (14) is the cheapest item left and can be slotted in at any point;
-§14.1's station-holdout split (11) is the largest, and note what the audit found — **every channel is
-fitted per station, so generalisation to an unseen station is currently not merely unmeasured but
+**Calibration is done, so the P8 blocker it represented is gone** — `calibrated_probability` is a
+legitimate word now, and §11.1's display bands have measured occupancy behind them. **Do not let the
+raw fused score be called a probability anywhere**, including in the deck; the two fields travel
+together in §15's payload so they cannot be confused, and ADR-0034 decision 7 is the standing rule.
+
+**What an agent can still finish unaided**, cheapest first: the ladder's "Temporal residual alone"
+rung (follow-up 14, Channel C already exists, so this is a runner row rather than new modelling); the
+**XAI narrative generator** (§11.3, the exact decomposition is built and only the sentence and
+TreeSHAP's second layer are missing); and §14.1's **station-holdout split** (follow-up 11), which is
+the largest of the three. Note what the audit found about that last one — **every channel is fitted
+per station, so generalisation to an unseen station is currently not merely unmeasured but
 unmeasurable**, and restating §14.1's "1–10 / 11–15" as seven-fitted / two-held-out is part of the
 work, not a detail.
 
