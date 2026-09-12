@@ -240,6 +240,7 @@ def provenance(
     config_hash: str,
     generated_at: dt.datetime,
     suites: dict[str, str],
+    suite_digest: str | None = None,
 ) -> dict[str, Any]:
     """The §14.6 header every results file carries.
 
@@ -247,6 +248,13 @@ def provenance(
     originates in a file with this block on it and nowhere else. `suites` names
     which suite played which role, because that differs between runners: the
     ladder selects and scores, a channel runner also fits.
+
+    `suite_digest` overrides the sealed-suite digest for a runner that scores
+    something other than a sealed scenario suite. §14.4's real-label evaluation is
+    the case: it scores the *real* record against NOAA's flags and touches `test`
+    at no point, so recording `test`'s seal would be a provenance claim about a
+    suite the run never read. The default is unchanged, so every existing runner
+    keeps the block it already writes byte-for-byte.
     """
     return {
         "kind": kind,
@@ -256,7 +264,7 @@ def provenance(
         "seed": BENCHMARK_SEED,
         "config_hash": config_hash,
         "dataset_manifest_sha256": sha256_of(data_manifest),
-        "scenario_suite_digest": seal_digest(scoring_dir),
+        "scenario_suite_digest": suite_digest or seal_digest(scoring_dir),
         **suites,
         "stations": stations,
         "hardware": hardware(),

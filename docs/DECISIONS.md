@@ -2651,3 +2651,151 @@ reproduction yet, which every other measured number on the record has; that is o
 tagged. And `lambda` is chosen at the point where the floor binds, so the floor — not the evidence —
 is what caps the protection. Moving it is a live question, and one that needs its own
 pre-registration and its own ADR, taken before the run that would benefit from it.
+---
+
+## ADR-0033 — §14.4's real-label evaluation: an external verdict, not an external dataset, and a metric chosen before the answer
+
+**Date:** 2026-09-13 (P5, ROADMAP §14.4 item 2, carried follow-up 12)
+
+**Context.** §6.1 says NOAA ISD "must not be skipped" and §14.4 calls it "the differentiating move"
+— the prepared answer to "your faults are synthetic, so how do you know it works?". The data landed
+in P1 and its limits were recorded (ADR-0014 §7). Nothing has been evaluated against it since. This
+ADR fixes the protocol **before the first number exists**, for the same reason ADR-0030 and ADR-0031
+did: this is the one evaluation on the record whose result is quotable to a judge, and a protocol
+chosen after its answers are visible is not evidence.
+
+### 1. The flags are joined onto `data/raw` by `(station, time)`; the detector runs on the hourly record
+
+Measured first, not assumed: **every one of the ISD timestamps resolves in the Meteostat record — all
+nine stations, no misses** — and at those timestamps the two sources carry the same temperature in
+essentially every row, with pressure agreeing almost as closely. The runner re-measures this
+agreement on each run and writes it into the results file, so the join is evidenced rather than
+trusted.
+
+The rejected alternative was to run the channels on the ISD record directly. It fails on mechanics:
+ISD is a 3-hourly SYNOP product, `features_for` regularises to a **regular hourly grid** (ADR-0022),
+and two-thirds of every lag, rolling window and tendency would be null. The channels would be scoring
+a record they were never fitted for, and a null-driven silence would read as agreement.
+
+**What this costs, stated plainly because the deck must not overclaim it.** ISD contributes an
+independent **verdict**, not an independent **data stream**. These are the same observations our
+record already holds, carrying a second opinion from an operational QC system. That is precisely what
+§14.4 asks for — "real bad data with real labels", where the value is in the labels — but the claim
+is "an external judgement on our data", never "an external dataset". §20.1's refusal list is extended
+by that sentence.
+
+### 2. A row is ISD-positive if **any** of its three quality codes is `SUSPECT` or `ERRONEOUS`
+
+`ERRONEOUS` is named although ADR-0014 §7 established there is **not one such code in this network**.
+Naming it keeps the rule from silently changing meaning if a later acquisition finds one, and keeps
+the code honest about what it is looking for.
+
+The row rule hides something the per-variable breakdown must show: **dew point carries the large
+majority of this network's variable-flags**, temperature and pressure a small minority each. Dew point
+is a *derived* variable in SkyGuard (§2 — T, P, RH measured, `Td` and `e` derived), so the majority of
+NOAA's verdicts land on a quantity we compute rather than one we measure. That is not a reason to drop
+them — §10.4's coherence channel reasons about exactly the T/Td/RH relation — but a headline that
+averages over it would be hiding the most interesting part of the comparison. Both the pooled rate and
+the per-variable split are reported.
+
+### 3. Every station with at least one flagged row contributes; the rest are excluded and named
+
+AWS-008 has effectively no ISD coverage (ADR-0014 §7) and carries no flags; it enters no rate. The
+runner derives the contributing set from the data rather than hard-coding a station list, and writes
+both the included and the excluded stations into the results file — a station silently dropping out
+of a validation set is the kind of thing that is noticed three weeks later, in a deck.
+
+### 4. The operating point is the one held from the guard run. Nothing is re-optimised on ISD
+
+This is ADR-0032's lesson applied before it can be re-learned the expensive way. Choosing a threshold
+against the ISD flags would fit the detector to the very yardstick meant to judge it, and the
+resulting agreement would measure nothing but the fit. The shipping detector is evaluated exactly as
+it ships, including the guard at its tuned `lambda`.
+
+### 5. The primary quantity is **enrichment**, not precision, and certainly not F1
+
+Registered before the run, with the reasoning, so it cannot be mistaken for a rescue after a
+disappointing number:
+
+* ISD flags a **very small fraction of a percent** of rows. The operating point was chosen to maximise
+  F1 against FaultLab's injected fault rate, which is far higher by construction.
+* Precision against ISD-suspect is therefore **near zero by arithmetic**, whatever the detector does,
+  and F1 inherits that. Reporting either as the headline would be a misleading answer to the judge
+  question this evaluation exists to answer.
+* The quantity that carries information is whether SkyGuard's flags are **enriched** among the rows
+  NOAA called suspect: the detection rate on ISD-suspect rows, against the detector's own overall flag
+  rate **on the same record**. A detector flagging one row in twelve overall but one ISD-suspect row in
+  three is agreeing with NOAA, and says so honestly without pretending to a precision it cannot have.
+* Significance is a **one-sided Fisher exact test** on the 2x2 table, computed in exact integers by
+  the same hypergeometric-tail method `mcnemar_drop` already uses for its binomial. No new dependency;
+  scipy is not in this project and is not being added for one test.
+
+**Both outcomes are registered as acceptable now.** Enrichment meaningfully above 1 with a small
+p-value is real, reportable agreement between an unsupervised physics-led detector and an operational
+QC system that has never seen it. Enrichment at or below 1 means the two are judging different things,
+and **that is reported as the result** — §14.4's own text anticipates it by saying the audit of
+disagreements matters more than the headline. Neither outcome may be renarrated after the fact.
+
+### 6. All four shipping configurations are reported
+
+Fixed and learned fusion, ungated and guarded, exactly as §14.3's guard row reports them. The guard is
+refused outright on the fixed variant (ADR-0032), so that pair is expected to coincide; reporting it
+anyway keeps the table honest rather than quietly dropping a column whose two halves match.
+
+### 7. The run emits a disagreement sample for §14.4's hand-audit, and does not classify it itself
+
+Both directions — NOAA-suspect and SkyGuard-silent, SkyGuard-flagged and NOAA-clean — sampled under
+`BENCHMARK_SEED` and written beside the metrics. §14.4 wants these hand-classified, and §14.4 is right
+that some will be cases where SkyGuard is correct and NOAA's flag is conservative. **An agent must not
+adjudicate that**: it is the one item in §14 that deliberately requires human judgement, and an agent
+grading its own detector's disagreements against its own yardstick is worth nothing. The runner
+prepares the sample; a human classifies it; carried follow-up 13 is where that lands.
+
+### 8. There is no time-based holdout, because this project has no chronological split to honour
+
+§14.4 says "a held-out ISD subset". The phrase does not map onto this build: `dev`, `val` and `test`
+differ by **injection seed**, not by period — all three span the same four years of the same record.
+Manufacturing a date cut here would invent a split the rest of the evaluation does not use and make
+this table incomparable with every other one.
+
+The holdout that does exist is the one that matters, and it is total: **no ISD flag has informed any
+fitted parameter, any threshold, any `lambda`, or any design decision anywhere in this build.** The
+channels fit unsupervised on `data/raw`; thresholds and `lambda` were chosen on FaultLab's `val`. The
+label set has been sealed by disuse since P1, which is a stronger guarantee than a date boundary and
+is verifiable by grep rather than by trust.
+
+### 9. The detector scores the record it was fitted on, and that biases the result downward
+
+Stated before the run because it is the first thing a careful reader will ask. The channels are
+fitted per station on `data/raw`, and this evaluation scores `data/raw` -- the same rows. There is no
+label leakage (the fit is unsupervised and no ISD flag has been read by anything), but the rows NOAA
+called suspect are inside each channel's own fitted reference distribution, and an unsupervised
+detector fitted on a record is pulled toward calling that record normal.
+
+The direction matters and it is the safe one: this can only **suppress** enrichment, never manufacture
+it. A detector that has partly absorbed the suspect rows into its notion of normal will flag fewer of
+them, so any enrichment measured here is a **lower bound** on what a cleanly-fitted detector would
+show. Reported as a limitation rather than a confound, and it is not to be "corrected" by refitting on
+a record with the flagged rows removed -- that would use the labels, and the whole value of this
+evaluation is that they have never been used.
+
+### 10. Features are computed on the full hourly grid; the comparison runs only on rows NOAA examined
+
+These are two different row sets and conflating them would quietly wreck the table.
+
+ISD is a 3-hourly SYNOP product and `data/raw` is hourly, so roughly two rows in three carry **no NOAA
+verdict at all**. Such a row has not been called clean -- it has not been looked at. Counting it as a
+negative would put rows NOAA never examined into the denominator of an agreement rate, which is
+comparing SkyGuard against silence and would drag the base rate toward the detector's behaviour on
+unexamined rows.
+
+So: **scoring** uses features built on the complete hourly grid, because every lag, rolling window and
+tendency is defined by a row's neighbours and scoring a sparse grid would change the meaning of every
+feature (ADR-0022). **Evaluation** is then restricted to the rows that carry a quality code, so both
+the detection rate and the base rate are conditional on the same row set -- which is what the 2x2
+table requires and what makes the Fisher test valid. The results file reports both counts, the rows
+scored and the rows judged, so the restriction is visible rather than implied.
+
+**Consequences.** `backend/app/eval/real_labels.py` and `scripts/bench_isd.py` join the eval surface,
+with `make bench-isd` as the gate. Carried follow-up 12 closes when it exits 0 and reproduces;
+follow-up 13 gains its input but stays open until a human has classified the sample.

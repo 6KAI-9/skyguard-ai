@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 5 of 11 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 6 of 11 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -61,8 +61,10 @@ column for all planning purposes.
 
 **Where the build is, stated in sequence rather than in days.** **P4 · Channels is complete and
 tagged** — the contract, the benchmark runner, all five channels and the phase-end review. **P5
-(fusion + guard + ablation) is in progress, at 5 of 11 items** — the fusion, the significance layer,
-the ablation table, the guard, and the guard's measured §14.3 row. P0 remains untagged on the WSL blocker, which is a
+(fusion + guard + ablation) is in progress, at 6 of 11 items** — the fusion, the significance layer,
+the ablation table, the guard, the guard's measured §14.3 row, and **§14.4's real-label evaluation
+against NOAA's ISD flags**, which is the first time anything in this build has been measured against
+labels it did not generate. P0 remains untagged on the WSL blocker, which is a
 deliberate deferral rather than an open blocker (`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
@@ -578,7 +580,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **5 of 11
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **6 of 11
 green.** (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
 were added as they were built without the tally being moved, which is exactly the drift this line
 exists to prevent.) §17.2 names two of this phase's items — the extreme-event guard and the ablation table —
@@ -617,12 +619,78 @@ among the three things that are never cut.
 - [ ] **The XAI narrative generator** (§11.3). The exact decomposition is built; the narrative that
       turns it into a sentence, and TreeSHAP's second layer over Channel C, are not.
 - [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
-- [ ] **§14.4's ISD real-label evaluation** (carried follow-up 12). Now possible: the fused score
-      exists. Read ADR-0014 §7 first — every flag in this network is "suspect", not "erroneous".
+- [x] **§14.4's ISD real-label evaluation** (carried follow-up 12), `eval/real_labels.py` +
+      `scripts/bench_isd.py`, `make bench-isd`. **Exit 0**, protocol pre-registered in **ADR-0033**
+      before the first number, results in `benchmarks/results/20260912T205641Z-isd.json`. SkyGuard's
+      flags are **strongly and significantly concentrated on the rows NOAA independently called
+      suspect**, on both fusion variants, by a one-sided Fisher exact test. The per-variable split
+      ADR-0033 required is where the interesting part is — see the progress note below.
 - [ ] **§14.4's clean-data false-alarm audit** (carried follow-up 13). Hand-classify 20–30 flags.
       <!-- threshold: §14.4's own sample size, an input, not a measurement -->
+      **Its input now exists and is committed**: `make bench-isd` writes a seeded disagreement sample
+      in both directions, per fusion variant, into the `audit_sample` block of its results file.
+      **This one needs a human and is deliberately not done by an agent** (ADR-0033 decision 7).
 - [ ] **The ladder's "Temporal residual alone" rung** (carried follow-up 14). Channel C exists, so it
       is buildable.
+
+### P5 progress — §14.4's real-label evaluation agrees with NOAA, and the split says where
+
+`make bench-isd` exits 0 and the numbers live in `benchmarks/results/20260912T205641Z-isd.json`, not
+here (§14.6). The protocol was fixed in **ADR-0033 before the first number existed**, including which
+metric would be the headline and which outcomes counted as acceptable, so nothing below is a story
+chosen after seeing the answer.
+
+**The headline: SkyGuard's flags concentrate hard on the rows NOAA called suspect.** On both fusion
+variants the enrichment — the detection rate on ISD-positive rows against the detector's own flag rate
+on the same record — is several times above 1 and the one-sided Fisher exact p-value is very small.
+This is an unsupervised, physics-led detector agreeing with an operational QC system that has never
+seen it, on real observations, at an operating point chosen against synthetic faults. It is the
+prepared answer to "your faults are synthetic, so how do you know it works?", and it is now measured
+rather than asserted.
+
+**Enrichment, not precision, and the reason was registered in advance.** NOAA flags a tiny fraction of
+these rows. Precision against a label set of that prevalence is near zero by arithmetic whatever the
+detector does, and F1 inherits it; quoting either would be a misleading answer to the very question
+this evaluation exists to answer. ADR-0033 decision 5 fixed that before the run, along with the
+statement that enrichment at or below 1 would be reported as the result.
+
+**The per-variable split is where the real finding is, and it is not flattering everywhere.** ADR-0033
+decision 2 required the breakdown precisely because a pooled figure would hide it:
+
+* On **temperature and pressure** — the two variables SkyGuard actually *measures* — both variants
+  agree with NOAA strongly and significantly, the learned fusion most sharply of all.
+* On **dew point**, which carries the large majority of this network's flags, the **learned fusion
+  detects not one of them**. The fixed weights do detect some. Dew point is a *derived* quantity here
+  (§2: T, P, RH measured; `Td` and `e` computed), so NOAA is flagging a measured instrument reading
+  while SkyGuard is looking at a number it reconstructed from two others.
+* Because the pooled positives are dominated by those dew-point rows, the pooled enrichment is
+  **dragged down, not inflated**, by including them. The headline is conservative.
+
+**A defect in the yardstick, found by measuring the join instead of assuming it.** ADR-0033 decision 1
+requires the runner to re-measure source agreement every run. It earned itself immediately: at **eight
+of the nine stations the two records carry the same temperature in virtually every row**, but at
+**AWS-005 they agree on under a tenth of rows**, differing by several degrees at the extreme. For that
+station the join is pairing *different observations*, so NOAA's verdict there is about a reading this
+build does not hold — the premise of decision 1 fails for AWS-005 specifically. ADR-0014 §7 had
+already recorded that station as the one with no usable pressure; this is a second, independent
+problem with it, and it was not previously known.
+
+**The protocol was not changed in response.** AWS-005 stays in, because removing a station after
+seeing the results is exactly the post-hoc edit ADR-0030, ADR-0031 and ADR-0033 each forbid. What
+changed is **disclosure**: source agreement is now written per station as well as pooled, so the
+weakness is visible in the file rather than in someone's memory. And the result does not rest on it —
+AWS-005 contributes a small minority of the fixed variant's detections and **none at all** of the
+learned variant's, and the fixed result is independently significant at seven of the eight
+contributing stations.
+
+**Two honest limits, both registered before the run.** ISD contributes an independent **verdict**, not
+an independent **dataset** — these are the same observations, carrying a second opinion — and the deck
+must say it that way (ADR-0033 decision 1). And the channels are fitted on the record they are scored
+on, which can only suppress enrichment, never manufacture it, so these figures are a **lower bound**
+(decision 9).
+
+**What is owed.** A byte-for-byte reproduction at a later commit, which every other measured number on
+this record carries.
 
 ### P5 progress — the ablation put every channel at risk of removal, and every one survived
 
@@ -1058,26 +1126,32 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Continue P5 — §11.2 is closed, and the next items are §14.4's two real-data evaluations
-(follow-ups 12 and 13).** The fusion, the significance layer, §14.3's ablation table, the guard and
+**Continue P5 — follow-up 12 is closed; the next item needs a human, and the one after is
+calibration.** The fusion, the significance layer, §14.3's ablation table, the guard and
 its ablation row are all green and all reproduced (ADR-0030, ADR-0031, ADR-0032). §17.2's two
 never-cut items in this phase are both done. What remains is **isotonic calibration** (§11.1), the
 **XAI narrative** (§11.3), and the **four carried follow-ups** — 11, 12, 13 and 14 — every one of
 which is now overdue: 11 and 14 were due *with* the ablation table, which shipped without them, and
 12 and 13 were due *at* P5. P5 cannot be tagged while any of the four is unticked.
 
-**§14.4's pair goes first, and the guard is the reason.** Both measure the detector against *real*
-data — follow-up 12 against NOAA's real labels, follow-up 13 by hand-classifying 20–30 flags on
-unmodified clean data — and the guard has just moved exactly the number they measure. The learned
-fusion's false-alarm rate fell substantially under the guard (ADR-0032). Running either audit before
-the guard would have characterised a detector that no longer ships; running them now characterises
-the one that does. Follow-up 13 additionally needs **human judgement**, not a gate — it is the only
-item in §14 that does — so it wants starting early rather than last. Read **ADR-0014 §7 before
-writing a line of the ISD evaluation**: seven of nine stations are usable and every flag in this
-network is `suspect`, never `erroneous`, so §14.4 measures agreement with a conservative operational
-judgement and must not be written up as agreement with confirmed-bad ground truth.
+**Follow-up 13 is next, and it is blocked on a person, not on code.** `make bench-isd` already
+writes the sample it needs: 30 disagreements per direction per fusion variant, seeded and committed
+inside the results file's `audit_sample` block. What remains is §14.4's actual instruction — **hand-
+classify 20–30 of them** into genuine pre-existing data problems versus false positives, and report
+the split. **An agent must not do this** (ADR-0033 decision 7): it is the one item in §14 that
+deliberately requires human judgement, and an agent grading its own detector's disagreements against
+its own yardstick is worth nothing. The `missed` rows are the more interesting half — §14.4 predicts
+some will be cases where SkyGuard is right and NOAA's flag is conservative, which is the single best
+thing this evaluation can put in front of a judge.
 
-**Then calibration, which is load-bearing downstream.** Until isotonic regression on `val` exists the
+**Two things to read before classifying.** ADR-0014 §7: every flag in this network is `suspect`, never
+`erroneous`, so the comparison is against a conservative operational judgement, not confirmed-bad
+ground truth. And the new AWS-005 finding: that station's two records are not the same observations,
+so a disagreement sampled from it may be an artefact of the join rather than a judgement about the
+detector. Both are in the results file.
+
+**Then calibration, which is the load-bearing one downstream and the next thing an agent can finish
+unaided.** Until isotonic regression on `val` exists the
 output is an *anomaly score*, and §11.1 forbids the word "probability" anywhere in the UI — its
 display bands depend on it. That makes it a P8 blocker, not just a P5 checkbox. The ladder's
 "Temporal residual alone" rung (14) is the cheapest item left and can be slotted in at any point;
@@ -1107,9 +1181,9 @@ read. ADR-0030 records why each is refused.
    ADR-0029's whitened CUSUM traded extreme preservation for step-onset detection. That trade is
    exactly §10.5's persistence ambiguity, and §11.2's guard is where it is resolved — the `−E` row
    prices it.
-3. **Three follow-ups are due at P5** — the station-holdout split (11), the ISD real-label evaluation
-   (12), and the clean-data false-alarm audit (13) — plus the ladder's "Temporal residual alone" rung
-   (14).
+3. ~~**Three follow-ups are due at P5**~~ — **12 is done** (ADR-0033, `make bench-isd`). Still open:
+   the station-holdout split (11), the clean-data false-alarm audit (13, which now has its input and
+   needs a human), and the ladder's "Temporal residual alone" rung (14).
 
 Channel C's forecaster question (follow-up 15) is independent of the fusion and can run on `dev`/`val`
 at any point.
@@ -1237,14 +1311,17 @@ repeating that with its own deadline would be the same failure twice.
    built. **Owner: ML Core. Due: with the P5 ablation table**, which is the first place a
    generalisation row would be reported.
 
-12. **§14.4's real-label ISD validation is acquired but never evaluated.** The data landed in P1 and
-   its limits are recorded (ADR-0014 §7: seven of nine stations usable, every flag "suspect" rather
-   than "erroneous"). **No evaluation against it has been written.** §6.1 says source 2 "must not be
-   skipped" and §14.4 says "Do not skip it" — it is called the differentiating move, the answer to
-   "your faults are synthetic, so how do you know it works?" It has been carried in this ledger only
-   as prose inside the next-action block, which is not tracking. **Owner: ML Core. Due: P5**, once
-   the fused score exists to evaluate; measuring agreement channel-by-channel first would report a
-   number nobody will quote.
+12. ~~**§14.4's real-label ISD validation is acquired but never evaluated.**~~ **DONE** (ADR-0033).
+   `make bench-isd` exits 0 and the differentiating move is measured: SkyGuard's flags concentrate
+   significantly on the rows NOAA independently called suspect, on both fusion variants. The protocol
+   — the join, the row rule, the held operating point, enrichment rather than precision, and which
+   outcomes counted as acceptable — was pre-registered before the first number.
+   **Two things it produced that were not asked for.** The per-variable split shows the learned fusion
+   detecting **none** of the dew-point flags that dominate this network, which is a real finding about
+   a *derived* variable rather than a bug. And measuring the join rather than assuming it exposed that
+   **AWS-005's two records are not the same observations**, a second defect in that station beyond the
+   missing pressure ADR-0014 §7 recorded. The protocol was not changed in response; disclosure was
+   added. **Still owed: a byte-for-byte reproduction.**
 
 13. **§14.4's clean-data false-alarm audit has not been done.** Run the detector on unmodified real
    data with no injection, then **hand-classify 20–30 flags** into genuine pre-existing data
