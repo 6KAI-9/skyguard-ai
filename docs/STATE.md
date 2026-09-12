@@ -115,13 +115,31 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`81f01a1`** (the extreme-event guard) on 2026-09-12, and **re-measured rather than
-carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
-describes). **`make ci-python` — exit 0**, run **at** `81f01a1` on a clean tree rather than on the
-tree about to become it: ruff, `ruff format --check`, `mypy` (no issues over **28** source files),
-`pytest -q` (**842 passed**), provenance (10 files clean), `contract-verify` (`openapi.json` matches
-the live app, 1.0.0). The guard contributes 48 of those tests and **no benchmark**: §11.2's code is
-green, and §14.3's "+ Extreme-Event Guard" row does not exist yet.
+Measured at **`df17cbb`** (§14.3's "+ Extreme-Event Guard" row) on 2026-09-12, and **re-measured
+rather than carried over** (ADR-0023: this block is only ever written from runs performed at the
+commit it describes). **`make ci-python` — exit 0** at `df17cbb`: ruff, `ruff format --check`, `mypy`
+(no issues over **28** source files), `pytest -q` (**855 passed**), provenance (10 files clean),
+`contract-verify` (`openapi.json` matches the live app, 1.0.0). That is 13 tests more than
+`81f01a1`'s 842, all of them from `df17cbb` — `dccfe84` between them is docs-only.
+**`make cov-engine` — exit 0** at `df17cbb`, re-run because the guard commit changed `guard.py` and
+`guard_tuning.py`: clear of the engine floor overall. **`guard.py` itself lands on exactly the
+floor, with no margin.** It clears on its own rather than being carried by the modules around it, but
+unlike `fusion.py` it has nothing in hand — the next uncovered branch in it breaches the gate, and
+nine statements and eight partial branches are currently unexercised. Worth knowing before §11.2 is
+touched again.
+<!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+
+**P5's gate at `df17cbb`: `make bench-guard` — exit 0, and the row reproduces twice.** The debt
+logged in the checkbox above is paid, and the re-runs repair the run's provenance as the ablation and
+Channel C re-runs each did before it: the committed run `20260911T222900Z` names `dccfe84`, its
+parent, which does **not** contain `scripts/bench_guard.py`. Two re-runs at `df17cbb`, which does,
+produced `results`, `protocol`, `lambda`, both selection blocks and every digest **byte-identical** to
+it — differing only in `generated_at` and `git_sha`, `config_hash` unchanged. The second was run on
+2026-09-12, a day after the committed run, and was **observed rather than inherited**; the first was
+found already on disk, unlanded, from the session that produced it. All three files are committed.
+`λ` resolves identically every time: **0.35** on the learned fusion, and **refused outright** on the
+fixed weights, where all twenty positive candidates break the recall floor. A negative result that
+reproduces is still a negative result.
 
 **At the earlier `0e72b89`** (the fusion and the ablation table), the same gate was exit 0 over 794
 tests and 26 source files. **P5's gate at `0e72b89`: `make bench-ablation` — exit 0**, writing the full system and
@@ -560,8 +578,10 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **3 of 10
-green.** §17.2 names two of this phase's items — the extreme-event guard and the ablation table —
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **5 of 11
+green.** (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
+were added as they were built without the tally being moved, which is exactly the drift this line
+exists to prevent.) §17.2 names two of this phase's items — the extreme-event guard and the ablation table —
 among the three things that are never cut.
 
 - [x] **The fusion** (`engine/fusion.py`). Both §11.1 variants: fixed weights over the blueprint
@@ -591,8 +611,9 @@ among the three things that are never cut.
       rows for both fusion variants, at one held operating point, with `λ`'s full refusal list beside
       the choice. A separate runner from the ablation deliberately — the ablation is the guard's
       frozen baseline, and a test asserts this runner's ungated row reproduces the ablation's `full`
-      row exactly, so a drift in either is a failure rather than a silent inconsistency. **Owed: a
-      byte-for-byte reproduction**, which every other measured number on this record carries.
+      row exactly, so a drift in either is a failure rather than a silent inconsistency. **The owed
+      byte-for-byte reproduction is paid** — twice, at `df17cbb`, one of them observed a day later
+      rather than inherited from the session that produced it.
 - [ ] **The XAI narrative generator** (§11.3). The exact decomposition is built; the narrative that
       turns it into a sentence, and TreeSHAP's second layer over Channel C, are not.
 - [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
@@ -1037,19 +1058,33 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Continue P5 — the next item is §11.2's extreme-event guard.** The fusion, the significance layer
-and §14.3's ablation table are green (ADR-0030); calibration, the guard, the XAI narrative and four
-carried follow-ups remain. §17.2 fixes that the guard and the ablation table are two of the three
-things never cut, and the ablation half of that is now done.
+**Continue P5 — §11.2 is closed, and the next items are §14.4's two real-data evaluations
+(follow-ups 12 and 13).** The fusion, the significance layer, §14.3's ablation table, the guard and
+its ablation row are all green and all reproduced (ADR-0030, ADR-0031, ADR-0032). §17.2's two
+never-cut items in this phase are both done. What remains is **isotonic calibration** (§11.1), the
+**XAI narrative** (§11.3), and the **four carried follow-ups** — 11, 12, 13 and 14 — every one of
+which is now overdue: 11 and 14 were due *with* the ablation table, which shipped without them, and
+12 and 13 were due *at* P5. P5 cannot be tagged while any of the four is unticked.
 
-**The guard is next because the ablation made its case concrete.** Extreme-event preservation for the
-full learned system is far below what §11.2 exists to reach, and the `−E` row prices exactly the trade
-ADR-0029 introduced: Channel E's whitened CUSUM is the fusion's *largest* contributor and a channel
-whose own extreme preservation fell. §11.2 is where that is resolved. Build `G` from §11.2's five
-terms (the third, thermodynamic coherence intact, is named decisive), tune `λ` on `val` to maximise
-EEPR subject to a recall floor on the fault suite, and **report both effects** — a guard that preserves
-extremes by going blind to faults is worthless, and §14.3's "+ Extreme-Event Guard" row is where that
-is proven against the pre-guard table just measured.
+**§14.4's pair goes first, and the guard is the reason.** Both measure the detector against *real*
+data — follow-up 12 against NOAA's real labels, follow-up 13 by hand-classifying 20–30 flags on
+unmodified clean data — and the guard has just moved exactly the number they measure. The learned
+fusion's false-alarm rate fell substantially under the guard (ADR-0032). Running either audit before
+the guard would have characterised a detector that no longer ships; running them now characterises
+the one that does. Follow-up 13 additionally needs **human judgement**, not a gate — it is the only
+item in §14 that does — so it wants starting early rather than last. Read **ADR-0014 §7 before
+writing a line of the ISD evaluation**: seven of nine stations are usable and every flag in this
+network is `suspect`, never `erroneous`, so §14.4 measures agreement with a conservative operational
+judgement and must not be written up as agreement with confirmed-bad ground truth.
+
+**Then calibration, which is load-bearing downstream.** Until isotonic regression on `val` exists the
+output is an *anomaly score*, and §11.1 forbids the word "probability" anywhere in the UI — its
+display bands depend on it. That makes it a P8 blocker, not just a P5 checkbox. The ladder's
+"Temporal residual alone" rung (14) is the cheapest item left and can be slotted in at any point;
+§14.1's station-holdout split (11) is the largest, and note what the audit found — **every channel is
+fitted per station, so generalisation to an unseen station is currently not merely unmeasured but
+unmeasurable**, and restating §14.1's "1–10 / 11–15" as seven-fitted / two-held-out is part of the
+work, not a detail.
 
 **Do not re-tune the fixed-weight vector, and do not reopen Channel A or B without a new ADR.** Both
 temptations are live now that the numbers exist, and both would be fitting to a test set that has been
@@ -1057,10 +1092,17 @@ read. ADR-0030 records why each is refused.
 
 **The single-channel table has already set P5's questions:**
 
-1. **Does `−B` cost the fusion anything?** Channel B leads on no fault type (ADR-0027, ADR-0028), and
-   its moderate and severe bands now tie (ADR-0029). The ablation, not the single-channel table,
-   decides whether it ships.
-2. **Can the guard rescue the sensitive channels on real extremes?** A, B and C preserve almost none
+1. ~~**Does `−B` cost the fusion anything?**~~ **Answered by the ablation (ADR-0030): yes, and it
+   ships.** Every one of the five removals was registered before the run and every channel survived
+   it, Channel B included — the single-channel table's verdict that B "leads on no fault type" did
+   not translate into it being free to remove.
+2. ~~**Can the guard rescue the sensitive channels on real extremes?**~~ **Answered, and the answer
+   splits by variant (ADR-0032): yes on the learned fusion, no on the fixed weights.** At `λ = 0.35`
+   the learned fusion buys higher extreme preservation, higher precision and a lower false-alarm rate
+   for a small loss of recall, F1 essentially unchanged; on the blueprint's fixed weights every
+   candidate `λ` breaks the recall floor and the guard is refused outright — which agrees with
+   ADR-0030's independent finding that that vector is mispriced. The original framing follows.
+   A, B and C preserve almost none
    of the holdout's real extreme events; D preserves most. **E is no longer clearly a preserver**:
    ADR-0029's whitened CUSUM traded extreme preservation for step-onset detection. That trade is
    exactly §10.5's persistence ambiguity, and §11.2's guard is where it is resolved — the `−E` row
