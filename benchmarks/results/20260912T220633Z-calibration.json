@@ -1,0 +1,699 @@
+{
+  "kind": "calibration",
+  "roadmap_section": "11.1",
+  "generated_at": "2026-09-12T22:06:33.751983+00:00",
+  "git_sha": "e56fa7ed296cdd6e92b721366d328e7e7a8066bf",
+  "seed": 20260903,
+  "config_hash": "e1e541280df69e22f9fc27ce55c0c8d0d5486aa56243f2d627fe1e01a8603936",
+  "dataset_manifest_sha256": "92f4c0bed5fcc5e1905b98549c7df875adc70dce51b81ce4f9b5888fe1f02040",
+  "scenario_suite_digest": "09c5ba9e6334daf8966923395bf97cff38718ec71da903e6ecea6cdbfd106ddc",
+  "fit_source": "data/raw (un-injected record)",
+  "selection_suite": "val",
+  "scoring_suite": "test",
+  "stations": [
+    "AWS-001",
+    "AWS-002",
+    "AWS-003",
+    "AWS-004",
+    "AWS-005",
+    "AWS-006",
+    "AWS-007",
+    "AWS-008",
+    "AWS-009"
+  ],
+  "hardware": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel | Windows-11-10.0.26200-SP0",
+  "python": "3.12.6",
+  "protocol": {
+    "calibrator": "isotonic regression on val, increasing, clipped to [0, 1]",
+    "crossfit": "5 contiguous time blocks over val; the fusion is refitted per fold",
+    "why_crossfit": "the learned fusion is itself fitted on val, so calibrating on its in-sample scores would ship over-confident probabilities",
+    "uncalibrated_row_is_a_misuse": "the raw fused score is scored as if it were a probability, purely to give the improvement a baseline; section 11.1 forbids calling it one in the UI",
+    "bands": [
+      0.0,
+      0.3,
+      0.6,
+      0.8,
+      1.0
+    ],
+    "bins": 10,
+    "ranking_note": "isotonic never inverts a pair but does merge many, so a ranking metric computed on calibrated values differs from the same metric on the raw score; the detection tables score the raw score and are unaffected (ADR-0034 decision 6)"
+  },
+  "results": {
+    "fixed": {
+      "uncalibrated": {
+        "calibration": {
+          "rows": 315576,
+          "positives": 11922,
+          "base_rate": 0.037778538291885315,
+          "brier": 0.07679442676559733,
+          "expected_calibration_error": 0.19303804690159068,
+          "bins": [
+            {
+              "lower": 0.0,
+              "upper": 0.1,
+              "count": 19408,
+              "mean_predicted": 0.08090798384031614,
+              "observed_frequency": 0.033233718054410555
+            },
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "count": 109740,
+              "mean_predicted": 0.15341532002822272,
+              "observed_frequency": 0.025332604337525058
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.30000000000000004,
+              "count": 115258,
+              "mean_predicted": 0.24883072637356127,
+              "observed_frequency": 0.028961113328358986
+            },
+            {
+              "lower": 0.30000000000000004,
+              "upper": 0.4,
+              "count": 59216,
+              "mean_predicted": 0.3386656199617486,
+              "observed_frequency": 0.038148473385571466
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.5,
+              "count": 9857,
+              "mean_predicted": 0.4347351530198143,
+              "observed_frequency": 0.16617632139596225
+            },
+            {
+              "lower": 0.5,
+              "upper": 0.6000000000000001,
+              "count": 1966,
+              "mean_predicted": 0.5316562600005232,
+              "observed_frequency": 0.603763987792472
+            },
+            {
+              "lower": 0.6000000000000001,
+              "upper": 0.7000000000000001,
+              "count": 116,
+              "mean_predicted": 0.6296358953745053,
+              "observed_frequency": 0.5431034482758621
+            },
+            {
+              "lower": 0.7000000000000001,
+              "upper": 0.8,
+              "count": 15,
+              "mean_predicted": 0.7350568860790957,
+              "observed_frequency": 0.8
+            },
+            {
+              "lower": 0.8,
+              "upper": 0.9,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            },
+            {
+              "lower": 0.9,
+              "upper": 1.0,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            }
+          ]
+        },
+        "bands": {
+          "Normal": {
+            "lower": 0.0,
+            "upper": 0.3,
+            "count": 244406,
+            "observed_frequency": 0.027671170102206984
+          },
+          "Watch": {
+            "lower": 0.3,
+            "upper": 0.6,
+            "count": 71039,
+            "observed_frequency": 0.07156632272413745
+          },
+          "Suspicious": {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 131,
+            "observed_frequency": 0.5725190839694656
+          },
+          "Critical": {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 0,
+            "observed_frequency": null
+          }
+        }
+      },
+      "crossfit": {
+        "calibration": {
+          "rows": 315576,
+          "positives": 11922,
+          "base_rate": 0.037778538291885315,
+          "brier": 0.033405118838556395,
+          "expected_calibration_error": 0.0017258169404088324,
+          "bins": [
+            {
+              "lower": 0.0,
+              "upper": 0.1,
+              "count": 306241,
+              "mean_predicted": 0.030071085634486787,
+              "observed_frequency": 0.030185376876381672
+            },
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "count": 4558,
+              "mean_predicted": 0.14115688822160327,
+              "observed_frequency": 0.11605967529618254
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.30000000000000004,
+              "count": 2216,
+              "mean_predicted": 0.25822912811818616,
+              "observed_frequency": 0.2901624548736462
+            },
+            {
+              "lower": 0.30000000000000004,
+              "upper": 0.4,
+              "count": 1004,
+              "mean_predicted": 0.3554509851499663,
+              "observed_frequency": 0.5398406374501992
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.5,
+              "count": 494,
+              "mean_predicted": 0.4595707851898585,
+              "observed_frequency": 0.6255060728744939
+            },
+            {
+              "lower": 0.5,
+              "upper": 0.6000000000000001,
+              "count": 1048,
+              "mean_predicted": 0.5595237109279434,
+              "observed_frequency": 0.6135496183206107
+            },
+            {
+              "lower": 0.6000000000000001,
+              "upper": 0.7000000000000001,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            },
+            {
+              "lower": 0.7000000000000001,
+              "upper": 0.8,
+              "count": 15,
+              "mean_predicted": 0.75,
+              "observed_frequency": 0.8
+            },
+            {
+              "lower": 0.8,
+              "upper": 0.9,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            },
+            {
+              "lower": 0.9,
+              "upper": 1.0,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            }
+          ]
+        },
+        "bands": {
+          "Normal": {
+            "lower": 0.0,
+            "upper": 0.3,
+            "count": 313015,
+            "observed_frequency": 0.03327636055780074
+          },
+          "Watch": {
+            "lower": 0.3,
+            "upper": 0.6,
+            "count": 2540,
+            "observed_frequency": 0.587007874015748
+          },
+          "Suspicious": {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 21,
+            "observed_frequency": 0.7142857142857143
+          },
+          "Critical": {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 0,
+            "observed_frequency": null
+          }
+        }
+      },
+      "in_sample": {
+        "calibration": {
+          "rows": 315576,
+          "positives": 11922,
+          "base_rate": 0.037778538291885315,
+          "brier": 0.033405118838556395,
+          "expected_calibration_error": 0.0017258169404088324,
+          "bins": [
+            {
+              "lower": 0.0,
+              "upper": 0.1,
+              "count": 306241,
+              "mean_predicted": 0.030071085634486787,
+              "observed_frequency": 0.030185376876381672
+            },
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "count": 4558,
+              "mean_predicted": 0.14115688822160327,
+              "observed_frequency": 0.11605967529618254
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.30000000000000004,
+              "count": 2216,
+              "mean_predicted": 0.25822912811818616,
+              "observed_frequency": 0.2901624548736462
+            },
+            {
+              "lower": 0.30000000000000004,
+              "upper": 0.4,
+              "count": 1004,
+              "mean_predicted": 0.3554509851499663,
+              "observed_frequency": 0.5398406374501992
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.5,
+              "count": 494,
+              "mean_predicted": 0.4595707851898585,
+              "observed_frequency": 0.6255060728744939
+            },
+            {
+              "lower": 0.5,
+              "upper": 0.6000000000000001,
+              "count": 1048,
+              "mean_predicted": 0.5595237109279434,
+              "observed_frequency": 0.6135496183206107
+            },
+            {
+              "lower": 0.6000000000000001,
+              "upper": 0.7000000000000001,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            },
+            {
+              "lower": 0.7000000000000001,
+              "upper": 0.8,
+              "count": 15,
+              "mean_predicted": 0.75,
+              "observed_frequency": 0.8
+            },
+            {
+              "lower": 0.8,
+              "upper": 0.9,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            },
+            {
+              "lower": 0.9,
+              "upper": 1.0,
+              "count": 0,
+              "mean_predicted": null,
+              "observed_frequency": null
+            }
+          ]
+        },
+        "bands": {
+          "Normal": {
+            "lower": 0.0,
+            "upper": 0.3,
+            "count": 313015,
+            "observed_frequency": 0.03327636055780074
+          },
+          "Watch": {
+            "lower": 0.3,
+            "upper": 0.6,
+            "count": 2540,
+            "observed_frequency": 0.587007874015748
+          },
+          "Suspicious": {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 21,
+            "observed_frequency": 0.7142857142857143
+          },
+          "Critical": {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 0,
+            "observed_frequency": null
+          }
+        }
+      },
+      "optimism": {
+        "brier_in_sample_minus_crossfit": 0.0,
+        "ece_in_sample_minus_crossfit": 0.0,
+        "note": "positive means the naive calibrator is worse on test and the cross-fitting removed real optimism; zero is expected for the fixed variant, which fits nothing and is therefore the control"
+      }
+    },
+    "learned": {
+      "uncalibrated": {
+        "calibration": {
+          "rows": 315576,
+          "positives": 11922,
+          "base_rate": 0.037778538291885315,
+          "brier": 0.02580755837021816,
+          "expected_calibration_error": 0.00514817081632694,
+          "bins": [
+            {
+              "lower": 0.0,
+              "upper": 0.1,
+              "count": 299162,
+              "mean_predicted": 0.022796875891716938,
+              "observed_frequency": 0.022472773948562987
+            },
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "count": 9809,
+              "mean_predicted": 0.13548538413672612,
+              "observed_frequency": 0.06962993169538179
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.30000000000000004,
+              "count": 1909,
+              "mean_predicted": 0.23858003612481618,
+              "observed_frequency": 0.19434258774227345
+            },
+            {
+              "lower": 0.30000000000000004,
+              "upper": 0.4,
+              "count": 720,
+              "mean_predicted": 0.34367885947019844,
+              "observed_frequency": 0.49583333333333335
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.5,
+              "count": 435,
+              "mean_predicted": 0.4480033024923245,
+              "observed_frequency": 0.8137931034482758
+            },
+            {
+              "lower": 0.5,
+              "upper": 0.6000000000000001,
+              "count": 381,
+              "mean_predicted": 0.5547999080841295,
+              "observed_frequency": 0.916010498687664
+            },
+            {
+              "lower": 0.6000000000000001,
+              "upper": 0.7000000000000001,
+              "count": 530,
+              "mean_predicted": 0.6527873923598154,
+              "observed_frequency": 0.930188679245283
+            },
+            {
+              "lower": 0.7000000000000001,
+              "upper": 0.8,
+              "count": 641,
+              "mean_predicted": 0.7517610471585647,
+              "observed_frequency": 0.9516380655226209
+            },
+            {
+              "lower": 0.8,
+              "upper": 0.9,
+              "count": 451,
+              "mean_predicted": 0.8463430246508173,
+              "observed_frequency": 0.9889135254988913
+            },
+            {
+              "lower": 0.9,
+              "upper": 1.0,
+              "count": 1538,
+              "mean_predicted": 0.9652011835269407,
+              "observed_frequency": 0.9986996098829649
+            }
+          ]
+        },
+        "bands": {
+          "Normal": {
+            "lower": 0.0,
+            "upper": 0.3,
+            "count": 310880,
+            "observed_frequency": 0.025016083376222336
+          },
+          "Watch": {
+            "lower": 0.3,
+            "upper": 0.6,
+            "count": 1536,
+            "observed_frequency": 0.6901041666666666
+          },
+          "Suspicious": {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 1171,
+            "observed_frequency": 0.941929974380871
+          },
+          "Critical": {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 1989,
+            "observed_frequency": 0.9964806435394671
+          }
+        }
+      },
+      "crossfit": {
+        "calibration": {
+          "rows": 315576,
+          "positives": 11922,
+          "base_rate": 0.037778538291885315,
+          "brier": 0.0248368081204228,
+          "expected_calibration_error": 0.0010904760069120163,
+          "bins": [
+            {
+              "lower": 0.0,
+              "upper": 0.1,
+              "count": 308075,
+              "mean_predicted": 0.024481525880915872,
+              "observed_frequency": 0.02377667775703968
+            },
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "count": 2222,
+              "mean_predicted": 0.12884466353667207,
+              "observed_frequency": 0.12466246624662466
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.30000000000000004,
+              "count": 571,
+              "mean_predicted": 0.23924393225949464,
+              "observed_frequency": 0.29597197898423816
+            },
+            {
+              "lower": 0.30000000000000004,
+              "upper": 0.4,
+              "count": 288,
+              "mean_predicted": 0.3534761679292929,
+              "observed_frequency": 0.4027777777777778
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.5,
+              "count": 83,
+              "mean_predicted": 0.4741574918035002,
+              "observed_frequency": 0.46987951807228917
+            },
+            {
+              "lower": 0.5,
+              "upper": 0.6000000000000001,
+              "count": 301,
+              "mean_predicted": 0.5118527809792587,
+              "observed_frequency": 0.574750830564784
+            },
+            {
+              "lower": 0.6000000000000001,
+              "upper": 0.7000000000000001,
+              "count": 348,
+              "mean_predicted": 0.6639848946139869,
+              "observed_frequency": 0.7528735632183908
+            },
+            {
+              "lower": 0.7000000000000001,
+              "upper": 0.8,
+              "count": 1,
+              "mean_predicted": 0.7014179659672145,
+              "observed_frequency": 0.0
+            },
+            {
+              "lower": 0.8,
+              "upper": 0.9,
+              "count": 177,
+              "mean_predicted": 0.827512774093377,
+              "observed_frequency": 0.864406779661017
+            },
+            {
+              "lower": 0.9,
+              "upper": 1.0,
+              "count": 3510,
+              "mean_predicted": 0.9670523499918161,
+              "observed_frequency": 0.9709401709401709
+            }
+          ]
+        },
+        "bands": {
+          "Normal": {
+            "lower": 0.0,
+            "upper": 0.3,
+            "count": 310868,
+            "observed_frequency": 0.02499774824041072
+          },
+          "Watch": {
+            "lower": 0.3,
+            "upper": 0.6,
+            "count": 672,
+            "observed_frequency": 0.4880952380952381
+          },
+          "Suspicious": {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 349,
+            "observed_frequency": 0.7507163323782235
+          },
+          "Critical": {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 3687,
+            "observed_frequency": 0.9658258746948739
+          }
+        }
+      },
+      "in_sample": {
+        "calibration": {
+          "rows": 315576,
+          "positives": 11922,
+          "base_rate": 0.037778538291885315,
+          "brier": 0.02481378847821086,
+          "expected_calibration_error": 0.000882076172165265,
+          "bins": [
+            {
+              "lower": 0.0,
+              "upper": 0.1,
+              "count": 304310,
+              "mean_predicted": 0.022826952427133285,
+              "observed_frequency": 0.023039006276494363
+            },
+            {
+              "lower": 0.1,
+              "upper": 0.2,
+              "count": 5743,
+              "mean_predicted": 0.12314245337135747,
+              "observed_frequency": 0.09437576179697023
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.30000000000000004,
+              "count": 645,
+              "mean_predicted": 0.2523962721539199,
+              "observed_frequency": 0.2589147286821705
+            },
+            {
+              "lower": 0.30000000000000004,
+              "upper": 0.4,
+              "count": 293,
+              "mean_predicted": 0.34938231392570407,
+              "observed_frequency": 0.29692832764505117
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.5,
+              "count": 348,
+              "mean_predicted": 0.4958624531693637,
+              "observed_frequency": 0.47126436781609193
+            },
+            {
+              "lower": 0.5,
+              "upper": 0.6000000000000001,
+              "count": 82,
+              "mean_predicted": 0.5445073742108186,
+              "observed_frequency": 0.5365853658536586
+            },
+            {
+              "lower": 0.6000000000000001,
+              "upper": 0.7000000000000001,
+              "count": 219,
+              "mean_predicted": 0.672204875100725,
+              "observed_frequency": 0.6712328767123288
+            },
+            {
+              "lower": 0.7000000000000001,
+              "upper": 0.8,
+              "count": 149,
+              "mean_predicted": 0.76123222454379,
+              "observed_frequency": 0.8187919463087249
+            },
+            {
+              "lower": 0.8,
+              "upper": 0.9,
+              "count": 279,
+              "mean_predicted": 0.8677070267206086,
+              "observed_frequency": 0.8315412186379928
+            },
+            {
+              "lower": 0.9,
+              "upper": 1.0,
+              "count": 3508,
+              "mean_predicted": 0.9706493255352944,
+              "observed_frequency": 0.9709236031927024
+            }
+          ]
+        },
+        "bands": {
+          "Normal": {
+            "lower": 0.0,
+            "upper": 0.3,
+            "count": 310648,
+            "observed_frequency": 0.024783677989235406
+          },
+          "Watch": {
+            "lower": 0.3,
+            "upper": 0.6,
+            "count": 773,
+            "observed_frequency": 0.4087968952134541
+          },
+          "Suspicious": {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 368,
+            "observed_frequency": 0.7309782608695652
+          },
+          "Critical": {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 3787,
+            "observed_frequency": 0.9606548719302879
+          }
+        }
+      },
+      "optimism": {
+        "brier_in_sample_minus_crossfit": -2.3019642211939e-05,
+        "ece_in_sample_minus_crossfit": -0.00020839983474675128,
+        "note": "positive means the naive calibrator is worse on test and the cross-fitting removed real optimism; zero is expected for the fixed variant, which fits nothing and is therefore the control"
+      }
+    }
+  }
+}
