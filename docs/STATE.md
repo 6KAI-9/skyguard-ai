@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 7 of 11 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 8 of 11 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -605,7 +605,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **7 of 11
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **8 of 11
 green.** (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
 were added as they were built without the tally being moved, which is exactly the drift this line
 exists to prevent.) §17.2 names two of this phase's items — the extreme-event guard and the ablation table —
@@ -660,8 +660,60 @@ among the three things that are never cut.
       **Its input now exists and is committed**: `make bench-isd` writes a seeded disagreement sample
       in both directions, per fusion variant, into the `audit_sample` block of its results file.
       **This one needs a human and is deliberately not done by an agent** (ADR-0033 decision 7).
-- [ ] **The ladder's "Temporal residual alone" rung** (carried follow-up 14). Channel C exists, so it
-      is buildable.
+- [x] **The ladder's "Temporal residual alone" rung** (carried follow-up 14), `eval/baselines.py`,
+      **ADR-0035**. §14.3's baseline ladder is now **complete at all six pure rungs**, measured in
+      `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
+      **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
+      rather than an expectation.
+
+### P5 progress — the ladder is complete, and the fixed-weight hybrid loses to a plain range check
+
+`make bench-baselines` exits 0 over all six of §14.3's pure rungs; numbers live in
+`benchmarks/results/20260913T011435Z-baselines.json` (§14.6). ADR-0035 fixed what the rung is before
+it was measured.
+
+**It is a baseline, not Channel C, and the ladder itself settled that.** Rung 5 is a plain
+`IsolationForest` fitted on the frame it scores — it is not Channel B as it ships. Every rung is
+self-contained by construction, because the ladder's question is "can a simple standard method do
+this?" while the *component's* contribution is already priced by the ablation's `−C` row. Answering
+the ablation's question twice and the ladder's not at all would have been the easy mistake.
+
+**The rung differences at 24 hours, deliberately making itself hard to beat.** A lag-1 residual on
+hourly weather is dominated by time of day and would flag dawn and dusk on every clean day; seasonal
+persistence cancels that. It also makes the baseline *strong* — ADR-0028 had already measured seasonal
+persistence as tighter than Channel C's own LightGBM forecaster. A ladder exists to be beaten, and
+beating a straw man proves nothing.
+
+**The headline the completed ladder now supports.** The **learned** hybrid beats every one of the six
+baselines on F1, average precision and false-alarm rate, and by a wide margin rather than a
+whisker — which is exactly the claim §14.3 was built to let the deck make, now resting on six measured
+rows instead of five.
+
+**And the finding nobody asked for: the fixed-weight hybrid is beaten by the simplest rung on the
+ladder.** `Fixed threshold` — a plain physical-plausibility range check — scores a higher pointwise F1
+than the blueprint's fixed-weight fusion, at perfect precision, zero false alarms per station-day and
+**complete extreme-event preservation**, because it only ever fires on values that are physically
+impossible and so never touches real weather. That is a **fourth independent indictment of the
+blueprint weight vector**, arriving from a direction none of the first three came from: ADR-0030's
+ablation found it mispriced, ADR-0032's guard could not be applied to it at all, ADR-0034's display
+bands came out empty on it, and now it loses to a range check. The learned variant remains primary and
+this is more evidence for that, not a new decision.
+
+**The new rung itself is mid-pack and preserves almost no extreme events**, which is the honest and
+expected result: a genuine extreme *is* a large departure from the same hour yesterday, so a seasonal
+persistence detector cannot tell one from a fault. That is §11.2's entire reason for existing, stated
+by a baseline rather than argued.
+
+**A defect the tests caught, and the second time this project has hit it.** The first implementation
+guarded a degenerate spread with `<= 0.0`. An exactly-24-periodic series differences to floating-point
+dust — residuals near `1e-15` — and dividing dust by dust produced scores around 11 on a perfectly
+clean daily cycle. **ADR-0017 §4 records this project doing precisely this before**, when a fixture
+built from exactly-24-periodic sinusoids drove FaultLab's `sigma_r` to about `1e-13`. The guard is now
+a floor relative to the variable's own magnitude, and two of the tests that found it had themselves
+been written with flat and exactly-periodic fixtures — repeating the same mistake in the test layer.
+Both now carry seeded aperiodic noise, which is the fix ADR-0017 §4 also landed on.
+
+**What is owed.** A byte-for-byte reproduction at a later commit.
 
 ### P5 progress — calibration earns the word "probability", and the display bands indict the fixed weights
 
@@ -1238,11 +1290,9 @@ legitimate word now, and §11.1's display bands have measured occupancy behind t
 raw fused score be called a probability anywhere**, including in the deck; the two fields travel
 together in §15's payload so they cannot be confused, and ADR-0034 decision 7 is the standing rule.
 
-**What an agent can still finish unaided**, cheapest first: the ladder's "Temporal residual alone"
-rung (follow-up 14, Channel C already exists, so this is a runner row rather than new modelling); the
-**XAI narrative generator** (§11.3, the exact decomposition is built and only the sentence and
-TreeSHAP's second layer are missing); and §14.1's **station-holdout split** (follow-up 11), which is
-the largest of the three. Note what the audit found about that last one — **every channel is fitted
+**What an agent can still finish unaided**, cheapest first: the **XAI narrative generator** (§11.3,
+the exact decomposition is built and only the sentence and TreeSHAP's second layer are missing), and
+§14.1's **station-holdout split** (follow-up 11), which is the larger of the two. Note what the audit found about that last one — **every channel is fitted
 per station, so generalisation to an unseen station is currently not merely unmeasured but
 unmeasurable**, and restating §14.1's "1–10 / 11–15" as seven-fitted / two-held-out is part of the
 work, not a detail.
@@ -1416,10 +1466,13 @@ repeating that with its own deadline would be the same failure twice.
    the FAR metric exist — and it is the only item in §14 that deliberately requires human judgement
    rather than a gate. **Owner: ML Core + QA. Due: P5.**
 
-14. **The §14.3 ladder is missing its "Temporal residual alone" rung.** Five of the six pure-baseline
-   rows are measured. Its dependency, Channel C, now exists (ADR-0028), so the rung is **buildable**;
-   it is not yet built. Recorded so the ladder is not mistaken for complete when §14.3's table is
-   filled in. **Owner: ML Core. Due: with the P5 ablation table.**
+14. ~~**The §14.3 ladder is missing its "Temporal residual alone" rung.**~~ **DONE** (ADR-0035). All
+   six pure-baseline rows are measured and the five prior rungs reproduced identically under the new
+   `config_hash`. The rung is a self-contained seasonal-persistence baseline, not Channel C — rung 5
+   set that precedent by being a plain `IsolationForest` rather than Channel B. It also surfaced a
+   defect the project had hit once before: a `<= 0.0` degeneracy guard let an exactly-periodic series
+   divide floating-point dust by dust (ADR-0017 §4's trap), now floored relative to the variable's own
+   magnitude. **Still owed: a byte-for-byte reproduction.**
 
 15. **Channel C's forecaster is looser than seasonal persistence, and that comparison is not yet in a
    generated file** (ADR-0028). Measured ad hoc this session: Channel C's out-of-fold `σ_r` exceeds

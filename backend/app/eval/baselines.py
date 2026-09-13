@@ -262,6 +262,100 @@ def isolation_forest(
     return pl.Series("score", filled, dtype=pl.Float64)
 
 
+#: Below this fraction of a variable's own magnitude, a residual spread is
+#: floating-point dust rather than variability (ADR-0017 §4's trap).
+#: <!-- threshold: double-precision noise margin, an input, not a measurement -->
+_NOISE_FLOOR = 1e-9
+
+#: The lag the temporal rung differences at. One full day, so the diurnal cycle
+#: cancels rather than dominating the residual (ADR-0035 decision 2).
+#: <!-- threshold: the diurnal period of the data, a property of it, not a measurement -->
+_SEASONAL_LAG_HOURS = 24
+
+
+def temporal_residual(frame: pl.DataFrame, *, lag_hours: int = _SEASONAL_LAG_HOURS) -> pl.Series:
+    """Rung 6 — how far this hour departs from the same hour yesterday.
+
+    §14.3's "Temporal residual alone". **This is a baseline, not Channel C**, in
+    exactly the way rung 5 is a plain `IsolationForest` and not Channel B: one
+    self-contained function, fitted on nothing external, scoring the frame it is
+    given (ADR-0035 decision 1). Channel C's contribution to the *system* is priced
+    by the ablation table's `-C` row, which is a different question.
+
+    **Seasonal persistence rather than lag-1** (ADR-0035 decision 2). These are
+    hourly weather series with a strong daily cycle: a one-hour residual is
+    dominated by time of day and would flag dawn and dusk on every clean day.
+    Differencing at 24 hours cancels that term, and it makes the rung *strong* --
+    ADR-0028 measured seasonal persistence as tighter than Channel C's own
+    forecaster. A ladder exists to be beaten by the hybrid, and beating a straw man
+    proves nothing.
+
+    The residual is scaled by its own robust spread, per variable, so the three
+    are commensurable. The first `lag_hours` rows have nothing to compare against
+    and come back `None`: silence, not a clean bill of health.
+    """
+    per_variable = []
+    for variable in MEASURED_VARIABLES:
+        residual = frame.select((pl.col(variable) - pl.col(variable).shift(lag_hours)).alias("r"))[
+            "r"
+        ]
+        spread = _robust_spread(residual, reference=frame[variable])
+        per_variable.append(
+            pl.DataFrame({"r": residual}).select(
+                pl.when(pl.col("r").is_null())
+                .then(None)
+                .when(pl.lit(spread) <= 0.0)
+                .then(0.0)
+                .otherwise(pl.col("r").abs() / pl.lit(spread))
+                .alias(variable)
+            )[variable]
+        )
+    return combine_max(per_variable)
+
+
+def _robust_spread(residual: pl.Series, *, reference: pl.Series) -> float:
+    """MAD of the residual as a sigma, or zero when the residual is only noise.
+
+    Robust rather than a standard deviation for rung 4's stated reason: the
+    dispersion must not be inflated by the very excursions being scored.
+
+    **Why the floor is relative rather than `> 0.0`.** A series that repeats
+    exactly every `lag_hours` differences to floating-point dust -- residuals
+    around `1e-15` -- and dividing dust by dust produces enormous scores out of
+    nothing. That is not hypothetical here: **ADR-0017 §4 records this project
+    doing exactly that**, when a shared fixture built from exactly-24-periodic
+    sinusoids drove FaultLab's `sigma_r` to about `1e-13`. A spread below a part
+    per billion of the variable's own magnitude is representational noise rather
+    than variability, and the rung must score it zero -- no evidence -- instead of
+    calling a clean daily cycle the most anomalous thing on the record.
+    """
+    present = residual.drop_nulls()
+    median = _median(present)
+    if median is None:
+        return 0.0
+    deviation = _median((present - median).abs())
+    if deviation is None:
+        return 0.0
+
+    spread = deviation * MAD_TO_SIGMA
+    magnitude = _median(reference.drop_nulls().abs()) or 0.0
+    return spread if spread > _NOISE_FLOOR * max(magnitude, 1.0) else 0.0
+
+
+def _median(series: pl.Series) -> float | None:
+    """The median as a plain float, or `None` when there is nothing to take one of.
+
+    polars types `Series.median()` as a union wide enough to include dates and
+    strings, which is correct for the general case and useless here. Narrowing it
+    once keeps the numeric path honest instead of scattering casts that would
+    silence a real type error along with the noise.
+    """
+    if series.len() == 0:
+        return None
+    value = series.median()
+    return float(value) if isinstance(value, (int, float)) else None
+
+
 def select_threshold(scores: pl.Series, truth: pl.Series) -> float:
     """The operating point that maximises F1 on the series it is given.
 
@@ -334,7 +428,7 @@ class Rung:
     score: Callable[[pl.DataFrame, int], pl.Series]
 
 
-#: §14.3's first five rows, in the order it lists them.
+#: §14.3's six pure-baseline rows, in the order it lists them.
 BASELINE_LADDER: tuple[Rung, ...] = (
     Rung("fixed_threshold", "Fixed threshold", lambda frame, seed: fixed_threshold(frame)),
     Rung("zscore", "Z-score", lambda frame, seed: zscore(frame)),
@@ -344,5 +438,8 @@ BASELINE_LADDER: tuple[Rung, ...] = (
         "isolation_forest",
         "Isolation Forest alone",
         lambda frame, seed: isolation_forest(frame, seed=seed),
+    ),
+    Rung(
+        "temporal_residual", "Temporal residual alone", lambda frame, seed: temporal_residual(frame)
     ),
 )

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import random
 
 import polars as pl
 import pytest
@@ -36,6 +37,7 @@ from app.eval.baselines import (
     isolation_forest,
     rolling_mad,
     select_threshold,
+    temporal_residual,
     zscore,
 )
 
@@ -284,9 +286,11 @@ class TestSelectThreshold:
 
 
 class TestTheLadder:
-    def test_the_ladder_is_the_five_rungs_section_14_3_names(self) -> None:
+    def test_the_ladder_is_the_six_rungs_section_14_3_names(self) -> None:
         """§14.3's table is the results slide. If a rung silently disappears,
         the table is missing a row nobody will notice is missing.
+
+        Six since ADR-0035 closed carried follow-up 14. The order is §14.3's own.
         """
         assert [rung.name for rung in BASELINE_LADDER] == [
             "fixed_threshold",
@@ -294,4 +298,91 @@ class TestTheLadder:
             "iqr_fence",
             "rolling_mad",
             "isolation_forest",
+            "temporal_residual",
         ]
+
+
+# ---------------------------------------------------------------------------
+# Rung 6 — Temporal residual alone (ROADMAP §14.3, ADR-0035)
+# ---------------------------------------------------------------------------
+
+
+def test_the_first_day_is_silent_rather_than_calm() -> None:
+    """A row with no value 24 hours behind it cannot be scored at all.
+
+    Scoring it 0.0 would be the rung claiming those rows are *normal* on evidence
+    it does not have — and rung 4 already established that a warm-up is silence,
+    not a finding.
+    """
+    scores = temporal_residual(_frame([20.0 + index % 5 for index in range(60)]))
+    assert scores[:24].to_list() == [None] * 24
+    assert scores[24] is not None
+
+
+def test_a_spike_scores_far_above_the_quiet_rows() -> None:
+    """The fixture carries seeded aperiodic noise for ADR-0017 §4's reason: an
+    exactly-periodic series differences to nothing, the spread is zero, and the
+    rung correctly scores everything 0.0 -- which would make this test pass or
+    fail for reasons having nothing to do with the spike."""
+    rng = random.Random(11)
+    values = [20.0 + math.sin(index * math.pi / 12) + rng.gauss(0.0, 0.4) for index in range(120)]
+    values[80] = 60.0
+    scores = temporal_residual(_frame(values))
+
+    quiet = [
+        value
+        for index, value in enumerate(scores.to_list())
+        if value is not None and index not in {80, 104}
+    ]
+    assert scores[80] is not None
+    assert float(scores[80]) > max(quiet)
+
+
+def test_the_echo_one_day_later_is_inherent_and_pinned() -> None:
+    """Differencing at 24 hours means a spike is seen twice: once when it arrives
+    and once when it becomes the comparison value. That is a property of the
+    baseline, not a defect, and §14.3 compares rungs as they are rather than as
+    they would be after tuning. Pinned so nobody "fixes" it into something that is
+    no longer a persistence baseline."""
+    rng = random.Random(3)
+    values = [20.0 + rng.gauss(0.0, 0.4) for index in range(120)]
+    values[80] = 60.0
+    scores = temporal_residual(_frame(values))
+    assert scores[80] is not None
+    assert scores[104] is not None
+    assert float(scores[104]) > 0.0
+
+
+def test_a_diurnal_series_without_a_fault_stays_quiet() -> None:
+    """The whole reason ADR-0035 differences at 24 hours rather than 1: a clean
+    daily cycle must not look anomalous."""
+    values = [20.0 + 8.0 * math.sin(index * math.pi / 12) for index in range(240)]
+    scores = [value for value in temporal_residual(_frame(values)).to_list() if value is not None]
+    assert max(scores) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_missing_value_silences_its_own_variable_not_the_whole_row() -> None:
+    """`combine_max` is a max over variables that ignores nulls, which every rung
+    shares. A gap in temperature leaves pressure and humidity still entitled to an
+    opinion; only a row where *nothing* is comparable is unscored."""
+    values: list[float | None] = [20.0 + index % 3 for index in range(60)]
+    values[30] = None
+    scores = temporal_residual(_frame(values))
+    assert scores[30] == 0.0  # the two flat channels still say "nothing unusual"
+
+    blank: list[float | None] = [None] * 60
+    silent = temporal_residual(_frame(blank, pressure=list(blank), humidity=list(blank)))
+    assert silent.to_list() == [None] * 60
+
+
+def test_a_flat_series_scores_zero_rather_than_dividing_by_it() -> None:
+    scores = temporal_residual(_frame([20.0] * 60))
+    measured = [value for value in scores.to_list() if value is not None]
+    assert measured
+    assert all(value == 0.0 for value in measured)
+
+
+def test_the_rung_is_in_the_ladder_in_the_order_the_roadmap_lists_it() -> None:
+    names = [rung.name for rung in BASELINE_LADDER]
+    assert names.index("temporal_residual") == names.index("isolation_forest") + 1
+    assert len(names) == len(set(names))

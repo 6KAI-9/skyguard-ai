@@ -2911,3 +2911,64 @@ two's relationship, and correction confidence is P6's.
 **Consequences.** `backend/app/engine/calibration.py` joins the engine surface and its 90% floor;
 `scripts/bench_calibration.py` and `make bench-calibration` join the benchmark set. P5's calibration
 checkbox closes when it exits 0 and reproduces.
+---
+
+## ADR-0035 — The ladder's sixth rung: a deliberately strong temporal baseline, not the shipping channel
+
+**Date:** 2026-09-13 (P5, ROADMAP §14.3, carried follow-up 14)
+
+**Context.** §14.3 lists six pure baselines before the hybrid rows. Five are measured and reproduced;
+"Temporal residual alone" has never been built. It was due *with* the P5 ablation table and slipped,
+which is recorded in `docs/STATE.md` rather than quietly carried. This ADR fixes what the rung is
+before it is measured.
+
+### 1. It is a self-contained baseline, not Channel C
+
+The obvious reading — "Temporal residual alone means run Channel C by itself" — is wrong, and the
+ladder itself says so. **Rung 5, "Isolation Forest alone", is not Channel B.** Channel B ships fitted
+per station on the clean record with `base.py`'s machinery around it; rung 5 is a plain
+`IsolationForest` fitted on the very frame it scores, in `baselines.py`, with a fixed seed. Every rung
+in this ladder is self-contained by construction: one function, `(frame, seed) -> scores`, fitted on
+nothing external.
+
+That is what makes the ladder mean anything. Its job is "can a simple, standard method do this?" — the
+question a judge asks — and the *component's* contribution is already priced by §14.3's ablation
+table, where `-C` removes the fitted Channel C from the fusion. Putting the shipping channel in the
+baseline half would answer the ablation's question twice and the ladder's question not at all.
+
+So the rung is a temporal-residual detector written in `baselines.py`'s own idiom: per-variable score,
+`combine_max` across the three measured variables, `None` where the row cannot be scored, `0.0` where
+the scale is degenerate.
+
+### 2. Seasonal (lag-24) persistence, not lag-1 — the baseline is made as strong as is honest
+
+The residual is `r(t) = x(t) - x(t - 24h)`, scored as `|r(t)|` over the robust spread of `r` for that
+variable. Lag-1 persistence was the other candidate and is rejected for two reasons.
+
+**The weaker reason is technical.** These are hourly weather series with a strong diurnal cycle. A
+lag-1 residual is dominated by time of day — it is systematically large near dawn and dusk and small
+overnight — so a single global spread over-flags the fast-changing hours and under-flags the calm
+ones. Differencing at 24 hours removes the diurnal term almost entirely.
+
+**The stronger reason is that a ladder must not be rigged.** §14.3 exists to prove the hybrid beats
+the baselines, and a baseline chosen for being easy to beat proves nothing. ADR-0028 already measured
+that **seasonal persistence is tighter than Channel C's own LightGBM forecaster** on every station and
+variable — so this rung is not a straw man but the strongest simple temporal detector available here,
+and one already known to outperform part of the shipping system on its own terms. If the hybrid rows
+beat it, that is worth something. If this rung beats a hybrid row on some metric, **that is reported,
+not re-specified** — the same rule ADR-0030 applied when every channel was put at risk of removal.
+
+The 24-hour warm-up is scored as silence (`None`), not as "found nothing", consistently with rung 4's
+window warm-up. Silence is not a flag.
+
+### 3. Adding a rung re-runs the whole ladder, and the other five must not move
+
+The ladder's `config_hash` includes its rung list, so a sixth rung changes the hash and the whole
+table is re-measured. The five existing rungs are deterministic functions of the same sealed suite, so
+**their metrics must come back identical to the committed run.** That is registered here as a check
+the run is compared against, not as an expectation. If any of the five moves, the new rung has
+perturbed something it has no business touching, and the run is a failure rather than a new table.
+
+**Consequences.** `temporal_residual` joins `backend/app/eval/baselines.py` and `BASELINE_LADDER`
+gains a sixth entry. `make bench-baselines` continues to be the gate. Carried follow-up 14 closes when
+it exits 0, the five prior rungs reproduce, and the table carries a byte-for-byte reproduction.
