@@ -2972,3 +2972,71 @@ perturbed something it has no business touching, and the run is a failure rather
 **Consequences.** `temporal_residual` joins `backend/app/eval/baselines.py` and `BASELINE_LADDER`
 gains a sixth entry. `make bench-baselines` continues to be the gate. Carried follow-up 14 closes when
 it exits 0, the five prior rungs reproduce, and the table carries a byte-for-byte reproduction.
+---
+
+## ADR-0036 — §11.3's narrative: a paragraph that may only say what the evidence already proved
+
+**Date:** 2026-09-13 (P5, ROADMAP §11.3 third layer)
+
+**Context.** §11.3 has three layers. The first — the exact decomposition `w_i·s_i / Σ w_j·s_j` —
+shipped with the fusion. The third is the plain-language paragraph §11.3 calls "what wins the judging
+round", carrying the instruction that matters most: **"Generate it from the evidence, never hardcode
+it."** This ADR fixes what the generator may and may not say, before it says anything.
+
+The architecture anticipated this. `ChannelOutput.evidence` exists to carry "the intermediate terms
+the XAI narrative names", and `ExtremeEventGuard.terms()` documents itself as "what §11.3's narrative
+quotes". This is assembly, not invention — and the discipline is all in the refusals.
+
+### 1. A pure, deterministic function of one evidence bundle
+
+`narrate(evidence) -> Narrative`. No model, no language model, no network, no clock. The same bundle
+must produce the same string byte-for-byte, because this paragraph is transcribed into a deck (§18)
+and a sentence that drifts between runs is a sentence nobody can check.
+
+### 2. It never asserts a root cause it was not handed
+
+§11.3's worked example ends "Assessment: temperature sensor spike, not a weather event." That clause
+comes from §12.1's root-cause rule tree, which is **P6 and does not exist**. The generator therefore
+takes `root_cause` and `faulty_variable` as optional inputs, and when they are absent it **says they
+are absent** rather than inferring a fault type from channel contributions.
+
+This is the central refusal. Contributions say *which evidence fired*, never *what broke*: a high
+coherence share is consistent with a temperature spike, a humidity sensor failure, or a genuine
+micro-front. An XAI layer that guesses a diagnosis and states it in fluent English is strictly worse
+than one that declines — it is wrong in exactly the register a reader is least able to challenge.
+
+### 3. Every clause must cite a number that is present; a missing term drops its clause
+
+No sentence is emitted whose supporting evidence is `None`. A dropped clause is recorded in the
+`Narrative.omitted` list with the key that was missing, so the omission is visible to a caller rather
+than being an invisible hole in a paragraph. Substituting a default and describing it in prose — "the
+pressure reading is normal" when pressure was never scored — is the failure this prevents.
+
+### 4. "Physically impossible" is reserved for an actual physical impossibility
+
+§11.3's example contains the strongest sentence in the product: "which would require atmospheric water
+vapour to have tripled in one minute — physically impossible." The generator emits language of that
+strength **only** when the coherence channel's `supersaturation` evidence records a genuine violation
+of the `Td <= T` constraint. Every weaker signal — a large `delta_e`, a high Mahalanobis distance,
+absent corroboration — gets correspondingly weaker language: "inconsistent with", "not corroborated
+by".
+
+The strongest claim rests on the strictest evidence, or the paragraph is rhetoric.
+
+### 5. The vocabulary rules already on the record are enforced here, not re-decided
+
+The raw fused score is an **anomaly score** and never a probability (ADR-0034 decision 7); only a
+calibrated value may be called one, and only when it is present. §20.1's refusal list applies in full:
+no "WMO-compliant", no predicted failure date, no claim that the system is a scientific standard. The
+narrative is the surface where these are most likely to be violated, because it is the only place the
+system writes sentences.
+
+### 6. Contributions arrive pre-computed, and the variant is the caller's business
+
+`narrate` takes `contributions` as a mapping of channel to share. It does not choose between the fixed
+and learned decomposition, because that choice belongs to whatever is scoring — and baking it in would
+put a fusion-variant decision inside a text formatter, where nobody would look for it.
+
+**Consequences.** `backend/app/engine/narrative.py` joins the engine surface and its 90% floor.
+§11.3's second layer, TreeSHAP over Channel C's LightGBM, is **not** in this ADR and remains open; the
+P5 checkbox covers both and does not close until it lands.

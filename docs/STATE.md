@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 8 of 11 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 9 of 12 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -614,8 +614,10 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **8 of 11
-green.** (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **9 of 12
+green.** (Eleven until 2026-09-13: the single "XAI narrative generator" line covered *two* of §11.3's
+three layers, so finishing one of them could not be recorded honestly against one checkbox. Split
+rather than fudged — the same drift the tally correction under ADR-0035 was about.) (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
 were added as they were built without the tally being moved, which is exactly the drift this line
 exists to prevent.) §17.2 names two of this phase's items — the extreme-event guard and the ablation table —
 among the three things that are never cut.
@@ -655,8 +657,14 @@ among the three things that are never cut.
       row exactly, so a drift in either is a failure rather than a silent inconsistency. **The owed
       byte-for-byte reproduction is paid** — twice, at `df17cbb`, one of them observed a day later
       rather than inherited from the session that produced it.
-- [ ] **The XAI narrative generator** (§11.3). The exact decomposition is built; the narrative that
-      turns it into a sentence, and TreeSHAP's second layer over Channel C, are not.
+- [x] **§11.3's narrative generator — layer three** (`engine/narrative.py`), **ADR-0036**. The
+      paragraph §11.3 calls "what wins the judging round", generated from the evidence bundle and
+      never hardcoded. Mostly refusals by design: it will not name a fault type §12 has not supplied,
+      it drops any clause whose evidence is missing and names the gap in `Narrative.omitted`, and
+      "physically impossible" is reserved for an actual `Td <= T` violation.
+- [ ] **§11.3's TreeSHAP — layer two.** Which *features* drove Channel C's residual (lag-1,
+      hour-of-day, pressure tendency). Exact and fast on trees, and §11.3 is explicit that
+      KernelSHAP on the Isolation Forest is **not** to be built. Not started.
 - [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
 - [x] **§14.4's ISD real-label evaluation** (carried follow-up 12), `eval/real_labels.py` +
       `scripts/bench_isd.py`, `make bench-isd`. **Exit 0**, protocol pre-registered in **ADR-0033**
@@ -674,6 +682,52 @@ among the three things that are never cut.
       `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
       **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
       rather than an expectation.
+
+### P5 progress — §11.3's paragraph, and the sentence it refused to write
+
+`engine/narrative.py` turns the evidence bundle into the plain-language paragraph §11.3 calls "what
+wins the judging round", under ADR-0036 and §11.3's own instruction: **generate it from the evidence,
+never hardcode it.** No model, no language model, no clock — the same bundle produces the same string
+byte-for-byte, because §18 transcribes this into a deck and a sentence that drifts between runs is one
+nobody can check.
+
+**The architecture had already been built for it, which is worth noting because it was not luck.**
+`ChannelOutput.evidence` was documented from the start as carrying "the intermediate terms the XAI
+narrative names", and `ExtremeEventGuard.terms()` describes itself as "what §11.3's narrative quotes".
+Channel C publishes its prediction and standardised residual per variable, Channel D its
+supersaturation, `Δe` and Mahalanobis distance, and the guard its four terms. Assembly, not invention.
+
+**Most of the module is refusals, and that is the design.** A fluent paragraph is the easiest place in
+the system to assert something the evidence does not support and the hardest place for a reader to
+catch it. So it **will not name a fault type it was not handed** — §12.1's root-cause tree is P6, and
+contributions say which *evidence* fired, never what *broke*; a high coherence share is equally
+consistent with a temperature spike, a humidity sensor failure and a genuine micro-front. Absent a
+root cause it says so in the assessment sentence rather than guessing one. Any clause whose evidence
+is missing is **dropped and named** in `Narrative.omitted`, so a short paragraph is visibly short for
+a reason. And "physically impossible" — the strongest sentence in the product — fires only on a
+genuine `Td <= T` violation.
+
+**A defect the first draft shipped, caught by reading the output rather than the tests.** With all
+twenty-two tests passing, rendering a *real heat extreme* produced a paragraph asserting that vapour
+pressure had moved "inconsistent with a change of this size in the air itself" — on an observation
+where the guard reported coherence and corroboration both high and the calibrated band Normal. The
+clause fired on `Δe` merely being **present**. But vapour pressure moves during real weather too:
+presence is a magnitude, not a verdict. The verdict now has to come from the verdict-bearing term, and
+when the guard says the thermodynamic relationship holds, the paragraph agrees with it instead of
+talking over it. Two tests pin it, and a third pins the case where a magnitude arrives with no verdict
+at all — the number is reported and nothing is concluded from it.
+
+That is ADR-0036 decision 4 one level down from where it was written. The decision anticipated the
+strongest claim; the defect was in the second-strongest, which nobody had thought to gate.
+
+**Layer two is not built and the checkbox was split to say so.** §11.3 has three layers: the exact
+decomposition (shipped with the fusion), TreeSHAP over Channel C's LightGBM, and this paragraph. One
+checkbox covered two of them, so finishing one could not be recorded honestly. §11.3 is also explicit
+that KernelSHAP on the Isolation Forest is **not** to be built — "slow, approximate, and adds nothing
+you don't already get exactly."
+
+**No reproduction is owed.** This item produces no benchmark and no results file; it is code, tests
+and a contract about what may be said.
 
 ### P5 progress — the ladder is complete, and the fixed-weight hybrid loses to a plain range check
 
@@ -1301,9 +1355,10 @@ legitimate word now, and §11.1's display bands have measured occupancy behind t
 raw fused score be called a probability anywhere**, including in the deck; the two fields travel
 together in §15's payload so they cannot be confused, and ADR-0034 decision 7 is the standing rule.
 
-**What an agent can still finish unaided**, cheapest first: the **XAI narrative generator** (§11.3,
-the exact decomposition is built and only the sentence and TreeSHAP's second layer are missing), and
-§14.1's **station-holdout split** (follow-up 11), which is the larger of the two. Note what the audit found about that last one — **every channel is fitted
+**What an agent can still finish unaided**, cheapest first: **§11.3's TreeSHAP layer** over Channel
+C's LightGBM — exact and fast on trees, and §11.3 forbids KernelSHAP on the Isolation Forest, so the
+scope is narrow — and §14.1's **station-holdout split** (follow-up 11), which is much the larger and
+is the one a judge is most likely to probe. Note what the audit found about that last one — **every channel is fitted
 per station, so generalisation to an unseen station is currently not merely unmeasured but
 unmeasurable**, and restating §14.1's "1–10 / 11–15" as seven-fitted / two-held-out is part of the
 work, not a detail.
