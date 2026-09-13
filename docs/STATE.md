@@ -117,14 +117,21 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`e56fa7e`** (§11.1's isotonic calibration) on 2026-09-13, and **re-measured rather than
+Measured at **`01997da`** (§14.3's sixth ladder rung) on 2026-09-13, and **re-measured rather than
 carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
-describes). **`make ci-python` — exit 0** at `e56fa7e`: ruff, `ruff format --check`, `mypy` (no issues
-over **30** source files), `pytest -q` (**916 passed**), provenance (10 files clean),
-`contract-verify` (`openapi.json` matches the live app, 1.0.0). Calibration contributes 30 of those
-tests and one source file (`engine/calibration.py`). **`make cov-engine` — exit 0** at the same tree,
-re-run because calibration lands *inside* the engine: `calibration.py` clears the stricter engine
-floor on its own, with margin, unlike `guard.py` below.
+describes). **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **30**
+source files), `pytest -q` (**923 passed**), provenance (10 files clean), `contract-verify`
+(`openapi.json` matches the live app, 1.0.0). The rung contributes 7 of those tests and no new module
+— it lives in `eval/baselines.py` beside the other five. **`make cov-engine` — exit 0** at the same
+tree, clear of the engine floor.
+
+**One caveat about this block's own scope, stated rather than glossed.** The tree measured is
+`01997da` **plus** the line-ending fix landed in the same commit as this text — `bench_baselines.py`
+and `bench_channels.py` now write their results with `newline="
+"` like the four newer runners, which
+is why the ladder's own results file tripped the `mixed-line-ending` hook on its first commit attempt.
+That fix changes how a file is encoded and **no measured number**; the ladder reproduced byte-identically
+across it. The next feat commit re-measures from scratch regardless.
 <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
 
 **P5's §11.1 gate at `e56fa7e`: `make bench-calibration` — exit 0, and it reproduces.** Re-run at
@@ -133,8 +140,10 @@ floor on its own, with margin, unlike `guard.py` below.
 way its four predecessors did: the committed run names `28f5b95`, its parent, which does not contain
 `scripts/bench_calibration.py`.
 
-**At the earlier `76ab45a`** (§14.4's real-label evaluation), the same gate was exit 0 over 886 tests
-and 29 source files, and **`make cov` — exit 0** against the general floor.
+**At the earlier `e56fa7e`** (§11.1's calibration), the same gate was exit 0 over 916 tests and 30
+source files, with `make cov-engine` clear and `calibration.py` clearing the engine floor on its own
+with margin — unlike `guard.py` below. **At `76ab45a`** (§14.4's real-label evaluation) it was exit 0
+over 886 tests and 29 source files, with **`make cov` — exit 0** against the general floor.
 
 **P5's §14.4 gate at `76ab45a`: `make bench-isd` — exit 0, and it reproduces.** Re-run at `76ab45a`,
 it produced `results`, `label_set`, `source_agreement`, `protocol` and the seeded `audit_sample`
@@ -713,7 +722,9 @@ a floor relative to the variable's own magnitude, and two of the tests that foun
 been written with flat and exactly-periodic fixtures — repeating the same mistake in the test layer.
 Both now carry seeded aperiodic noise, which is the fix ADR-0017 §4 also landed on.
 
-**What is owed.** A byte-for-byte reproduction at a later commit.
+**Reproduced.** Re-run at `01997da`, `make bench-baselines` returned every block byte-identically,
+`config_hash` unchanged, all six rungs — and the re-run repairs the provenance the way its five
+predecessors did: the committed run names `4da51e9`, its parent, which does not contain the rung.
 
 ### P5 progress — calibration earns the word "probability", and the display bands indict the fixed weights
 
@@ -1472,7 +1483,7 @@ repeating that with its own deadline would be the same failure twice.
    set that precedent by being a plain `IsolationForest` rather than Channel B. It also surfaced a
    defect the project had hit once before: a `<= 0.0` degeneracy guard let an exactly-periodic series
    divide floating-point dust by dust (ADR-0017 §4's trap), now floored relative to the variable's own
-   magnitude. **Still owed: a byte-for-byte reproduction.**
+   magnitude. **Reproduced byte-for-byte at `01997da`.**
 
 15. **Channel C's forecaster is looser than seasonal persistence, and that comparison is not yet in a
    generated file** (ADR-0028). Measured ad hoc this session: Channel C's out-of-fold `σ_r` exceeds

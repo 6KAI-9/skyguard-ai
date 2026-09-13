@@ -149,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     destination = out_dir / f"{finished_at.strftime('%Y%m%dT%H%M%SZ')}-baselines.json"
-    destination.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    destination.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
     logger.info("wrote %s", destination)
     return 0
 
