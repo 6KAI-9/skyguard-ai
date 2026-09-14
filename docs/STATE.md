@@ -117,13 +117,19 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`01997da`** (§14.3's sixth ladder rung) on 2026-09-13, and **re-measured rather than
+Measured at **`2ad937d`** (§14.1's station holdout) on 2026-09-14, and **re-measured rather than
 carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
-describes). **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **30**
-source files), `pytest -q` (**923 passed**), provenance (10 files clean), `contract-verify`
-(`openapi.json` matches the live app, 1.0.0). The rung contributes 7 of those tests and no new module
-— it lives in `eval/baselines.py` beside the other five. **`make cov-engine` — exit 0** at the same
-tree, clear of the engine floor.
+describes). **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **31**
+source files), `pytest -q` (**960 passed**), provenance (10 files clean), `contract-verify`
+(`openapi.json` matches the live app, 1.0.0).
+
+**P5's §14.1 gate at `2ad937d`: `make bench-holdout` — exit 0, and it reproduces.** Re-run at
+`2ad937d`, every block came back **byte-identical** — differing only in `generated_at` and `git_sha`,
+`config_hash` unchanged — and the re-run repairs the provenance as its six predecessors did: the
+committed run names `7a1f428`, its parent, which does not contain `scripts/bench_holdout.py`.
+
+**At the earlier `01997da`** (§14.3's sixth ladder rung) the same gate was exit 0 over 923 tests and
+30 source files, with `make cov-engine` clear of the engine floor.
 
 **One caveat about this block's own scope, stated rather than glossed.** The tree measured is
 `01997da` **plus** the line-ending fix landed in the same commit as this text — `bench_baselines.py`
@@ -731,7 +737,8 @@ calibration are untouched; this adds a table rather than revising one, and the s
 remains the all-station fit — a model that deliberately ignored eight ninths of its evidence would be
 worse on every station.
 
-**What is owed.** A byte-for-byte reproduction at a later commit.
+**Reproduced.** Re-run at `2ad937d`, `make bench-holdout` returned every block byte-identically,
+`config_hash` unchanged, all nine folds.
 
 ### P5 progress — §11.3 is complete, and the attribution explains the forecast rather than the fault
 
