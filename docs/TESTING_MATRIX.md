@@ -20,8 +20,8 @@ never move from `RED` to `GREEN` by weakening the test (§1.1).
 | TM-02 | Temperature spike, all severity bands | `SPIKE`, `faulty_variable = temperature`, every band | `integration/test_faultlab_roundtrip.py` | P6 | TODO |
 | TM-03 | Pressure spike | Detected, attributed to pressure | `integration/test_faultlab_roundtrip.py` | P6 | TODO |
 | TM-04 | Humidity spike | Detected, attributed to humidity | `integration/test_faultlab_roundtrip.py` | P6 | TODO |
-| TM-05 | Frozen value for N or more intervals | `FROZEN`, maintenance recommendation raised | `unit/test_root_cause.py` | P6 | PARTIAL — `FROZEN` GREEN (ADR-0039); the maintenance recommendation is §12.3's health index, not yet built |
-| TM-06 | Gradual drift | `DRIFT`, degradation risk rises, drift slope CI excludes zero | `unit/test_health.py` | P6 | TODO |
+| TM-05 | Frozen value for N or more intervals | `FROZEN`, maintenance recommendation raised | `unit/test_root_cause.py` + `unit/test_health.py` | P6 | GREEN — `FROZEN` from the rule tree (ADR-0039), the recommendation from §12.3's health index and degradation risk (ADR-0041) |
+| TM-06 | Gradual drift | `DRIFT`, degradation risk rises, drift slope CI excludes zero | `unit/test_health.py` | P6 | GREEN |
 | TM-07 | Calibration step offset | `CALIBRATION_OFFSET`, **not** `SPIKE` | `unit/test_root_cause.py` | P6 | GREEN |
 | TM-08 | Missing block | `MISSING` | `unit/test_qc_layer0.py` | P1 | GREEN |
 | TM-09 | All variables absent | `COMMUNICATION` — one alert, not three | `unit/test_root_cause.py` | P6 | GREEN |

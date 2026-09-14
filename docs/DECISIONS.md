@@ -3365,3 +3365,81 @@ itself in front of a judge.
 emitting `{faulty_variable, confidence, signature}` per row. §11.3's narrative needs no change — it
 already takes `faulty_variable` as an optional field and states it when supplied. The P6 checkbox for
 §12.2 closes with it.
+---
+
+## ADR-0041 — §12.3's health index: per variable, Theil–Sen with a real interval, and no failure date by construction
+
+**Date:** 2026-09-15 (P6, ROADMAP §12.3)
+
+**Context.** §12.3 gives the formula, the estimator and one prohibition:
+
+```
+health = 100 - w1*anomaly - w2*drift - w3*missing - w4*instability
+```
+
+with each penalty "an EWMA over a rolling window, bounded, so health moves smoothly and recovers",
+clamped to `[0, 100]`; drift by **Theil–Sen, not OLS**, "robust to the outliers that are, by
+definition, everywhere in this data, and it yields a confidence interval for free"; and a **hard
+honesty rule** that gets its own bold paragraph: report "*time to threshold under a
+linear-continuation assumption, with a confidence interval*, and label it as exactly that. **Never
+output a predicted failure date.** You have no failure-history data to validate one, and a MoES judge
+will ask what it was validated against."
+
+### 1. Per variable, because a station is not one instrument
+
+§12.3 is explicit — "per **variable**, not just per station — a station can have a healthy barometer
+and a dying hygrometer" — and it is the operational point. A single station-health figure averages a
+failing hygrometer against two working sensors and produces a number that says "somewhat fine", which
+is the least actionable thing the system could emit. Aggregation to station level is §12.4's trust
+score, a separate item with its own weighting question.
+
+### 2. Theil–Sen with Sen's distribution-free interval, computed here rather than imported
+
+scipy is **not a dependency of this project** and is not being added for one estimator, exactly as
+ADR-0033 declined to add it for one exact test and ADR-0037 declined to add `shap` for a TreeSHAP that
+LightGBM already computes. The median of pairwise slopes and Sen's order-statistic interval are a few
+lines of numpy, and implementing them here keeps §3's zero-runtime-budget constraint intact.
+
+The interval is the reason §12.3 names this estimator, and it is load-bearing downstream: TM-06
+requires "drift slope CI excludes zero" before a drift is called real. An estimator without an
+interval could not express that at all, which is why OLS is refused rather than merely discouraged.
+
+### 3. The penalties are EWMAs so that health *recovers*
+
+A sensor that misbehaved last week and has been clean since must climb back. A cumulative count cannot
+express that; an EWMA can, and §12.3 asks for one. Each penalty is bounded before weighting, so no
+single term can drive health negative on its own, and the total is clamped to `[0, 100]` after. Health
+is therefore a trajectory rather than a ratchet, which is what makes "health trajectory" a usable
+input to the risk level at all.
+
+### 4. There is no failure date, and the type makes it impossible rather than discouraged
+
+This is the decision with teeth. `DegradationOutlook` carries `hours_to_threshold` with a low and a
+high bound and a `basis` string naming the assumption; it has **no date field and no constructor that
+could produce one**. The prohibition appears in §12.3, in §20.1's refusal list and in `CLAUDE.md`'s
+binding constraints — three places, which is a fair measure of how easily it gets violated by someone
+trying to be helpful in a UI.
+
+A test asserts the output exposes nothing date-shaped. Keeping the rule as prose in three documents
+while a dataclass carries a `predicted_failure_date` field is how this fails.
+
+`hours_to_threshold` is `None` when the slope's interval spans zero: there is no trend to extrapolate,
+and extrapolating one anyway is precisely the overclaim the rule exists to stop.
+
+### 5. `DegradationRisk` stays in the engine, not in `schemas/common.py`
+
+`app.schemas.common` feeds the OpenAPI document frozen at P0, and `make contract-verify` gates on it
+byte-for-byte. A new enum there risks changing the published schema as a side effect of an engine
+item — a contract change arriving through the back door. It lives in `app.engine.health` until P7
+deliberately exposes it through the API surface, with an ADR.
+
+### 6. Risk is `LOW / MEDIUM / HIGH`, and the interval is what promotes it
+
+Per §12.3: drift slope **and its CI**, anomaly frequency trend, and health trajectory. A slope whose
+interval includes zero cannot raise risk on its own however large the point estimate — the same
+discipline as decision 4, one level up. TM-06 is the test.
+
+**Consequences.** `backend/app/engine/health.py` joins the engine surface and its 90% floor, emitting
+per-variable health, its penalty decomposition, the Theil–Sen slope with interval, a risk level and a
+labelled outlook. `docs/TESTING_MATRIX.md` TM-06 moves to GREEN and TM-05's outstanding maintenance
+half is satisfied. §12.4's trust score, which aggregates this to station level, is a later item.

@@ -4,9 +4,9 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 2 of 6
-items** — §12.1's stage-1 rule tree (ADR-0039) and §12.2's faulty-variable attribution (ADR-0040) are
-built and green.
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 3 of 6
+items** — §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040) and
+§12.3's sensor health index (ADR-0041) are built and green. **All of §12 except stage 2 now ships.**
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -641,7 +641,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
-Gate for the phase: §17.2's P6 row. **2 of 6 green.**
+Gate for the phase: §17.2's P6 row. **3 of 6 green.**
 
 - [x] **§12.1 stage 1 — the interpretable rule tree** (`engine/root_cause.py`), **ADR-0039**. Nine
       rules as an **ordered cascade, first match wins**, in §12.1's written order, emitting the
@@ -659,7 +659,14 @@ Gate for the phase: §17.2's P6 row. **2 of 6 green.**
       table and is reached only by the residual route, which is what §12.2's "plus per-variable
       residual magnitudes" is for. `attribution_confidence` is a **margin, not a probability**, and
       §15 keeps it a separate field from `calibrated_probability` for exactly that reason.
-- [ ] **§12.3 — the sensor health index**, and with it TM-05's maintenance recommendation.
+- [x] **§12.3 — the sensor health index** (`engine/health.py`), **ADR-0041**. Per **variable**, not
+      per station, because "a station can have a healthy barometer and a dying hygrometer". Penalties
+      are EWMAs so health **recovers** rather than ratchets. Drift by **Theil-Sen with Sen's
+      distribution-free interval**, computed in numpy — scipy is still not a dependency. **There is
+      no failure date and the type cannot express one** (§12.3's hard honesty rule, §20.1, and
+      `CLAUDE.md` all forbid it): the outlook carries hours-to-threshold with an interval and a
+      `basis` naming the linear-continuation assumption, and is `None` when the slope's CI spans
+      zero. Turns **TM-05 and TM-06 GREEN**.
 - [ ] **§13 — the corrector**, with §13.4's benchmark against the five named baselines. §2 already
       fixes that MICE and KNN are **baselines to beat**, not the core method.
 - [ ] **A generalisation answer for the corrector.** §14.1's holdout covers detection only; ADR-0038
@@ -742,6 +749,47 @@ among the three things that are never cut.
       `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
       **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
       rather than an expectation.
+
+### P6 progress — §12.3's health index, and the failure date that cannot be written
+
+`engine/health.py` closes §12.3 under ADR-0041, so **all of §12 ships except stage 2's optional
+classifier**. TM-05 and TM-06 are both GREEN.
+
+**Per variable, because a station is not one instrument.** §12.3's own emphasis — "a station can have
+a healthy barometer and a dying hygrometer" — and averaging those produces a number that says
+"somewhat fine", which is the least actionable thing the system could emit. Station-level aggregation
+is §12.4's trust score and is a separate question.
+
+**Theil-Sen with Sen's interval, in numpy.** §12.3 refuses OLS and asks for the estimator that "yields
+a confidence interval for free", and the interval is load-bearing rather than decorative: TM-06
+requires the slope's CI to **exclude zero** before a drift counts as real, and an estimator without one
+could not express that at all. scipy is still not a dependency — the same refusal ADR-0033 made for an
+exact test and ADR-0037 for TreeSHAP.
+
+**The prohibition is structural, not advisory.** §12.3's hard honesty rule — "**Never output a
+predicted failure date**" — appears in the roadmap, in §20.1's refusal list and in `CLAUDE.md`, which
+is a fair measure of how easily a UI-minded change breaks it. `DegradationOutlook` therefore has **no
+date field and no way to construct one**; it carries hours-to-threshold with an interval and a `basis`
+string naming the linear-continuation assumption, and is `None` whenever the slope's CI spans zero —
+there is no trend to extrapolate, and extrapolating one anyway is the overclaim. A test asserts the
+output exposes nothing date-shaped, because keeping the rule in three documents while a dataclass
+carries the field is exactly how it would fail.
+
+**A defect of a kind this phase has now produced twice.** The instability penalty first measured the
+*level* of step size rather than its **excess** over the typical step, so a perfectly healthy sensor
+paid a standing charge for the crime of changing at all and could never reach full health. That is the
+same mistake §12.1's NOISE rule made — measuring a level where the specification means an excess — and
+it was caught the same way, by a test asserting the obvious property rather than by reading the code.
+
+**And a fixture that was wrong rather than the code.** Once the penalty was corrected, a "clean"
+sensor still scored below 100, because the fixture was a sawtooth whose reset step is several times its
+own median — real instability. The fixture now uses regular steps. Worth recording because the first
+instinct was to weaken the penalty further, which would have been fixing the code to match a bad test.
+
+**One thing deliberately not done.** `DegradationRisk` lives in `app.engine.health`, **not** in
+`app.schemas.common`, because that module feeds the OpenAPI document frozen at P0 and gated
+byte-for-byte by `make contract-verify`. A new enum there would be a contract change arriving as a side
+effect of an engine item. `contract-verify` is green, which is the evidence it worked.
 
 ### P6 progress — §12.2 attributes a sensor, and two of §10.4's four rows attribute none
 
@@ -1494,19 +1542,29 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**P6 is under way — §12.1's rule tree is green; §12.2's faulty-variable attribution is next.**
+**P6 is under way — all of §12 ships except stage 2's optional classifier. §13's corrector is next,
+and it is the largest single item left in the build.**
 
-**Why attribution and not stage 2.** §12.1's stage 2 is explicitly "if time", and ADR-0039 decision 5
-already fixed that the tree is the incumbent and the classifier must beat it on the sealed test set to
-replace it. §12.2 has no such competitor and is worth more: it is what turns "an anomaly occurred at
-AWS-042" into "AWS-042's temperature sensor is faulty; pressure and humidity remain trustworthy",
-which §12.2 itself calls the difference between an alert and an *actionable* one. It also completes
-the pair §11.3's narrative already accepts — it takes `root_cause` and `faulty_variable` as two
-independent optional fields, and only one of them can now be filled.
+**Why §13 and not stage 2.** §12.1's stage 2 is explicitly "if time", and ADR-0039 decision 5 already
+fixed that the tree is the incumbent and a classifier must beat it on the sealed test set to replace
+it — so it is optional work guarded by a published comparison, not a gap. §13 is neither optional nor
+small: it is the *correct value* half of the problem statement, and §13.4 requires it to be
+benchmarked against five named baselines, with §2 already fixing that MICE and KNN are **baselines to
+beat, not the method**.
 
-**Wire the tree into the narrative at the same time.** Every paragraph §11.3 currently produces ends
-by refusing its own assessment sentence for want of a root cause. That refusal was correct while §12
-did not exist; now it is merely stale on any row the tree can classify.
+**Two things §13 will owe that detection did not.** ADR-0038 §5 states plainly that §14.1's holdout
+covers detection only, so the corrector needs its own generalisation answer rather than inheriting
+one. And §13.4 asks for **prediction-interval coverage** — does a nominal interval actually contain
+the truth as often as it claims — which §13.4 itself calls "a calibration check most teams never
+think to run". That
+is the same discipline ADR-0034 applied to the fused score, and it will want a pre-registered protocol
+before the first number, like everything else measured here.
+
+**Also outstanding, and cheap: wire §12 into the narrative.** §11.3's paragraphs still end by refusing
+their own assessment sentence for want of a root cause. That refusal was correct while §12 did not
+exist; with §12.1 and §12.2 both green it is merely stale on any row the tree can classify. The
+narrative needs no change — it already accepts both fields — so this is a caller-side wiring job at
+P7, not an engine one.
 
 **Why the rule tree and not the classifier.** §12.1 ships in two stages and is explicit about the
 order: stage 1 is an **interpretable rule tree** needing no labels and fully auditable; stage 2 is a
