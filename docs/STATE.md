@@ -124,11 +124,20 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`2ad937d`** (§14.1's station holdout) on 2026-09-14, and **re-measured rather than
-carried over** (ADR-0023: this block is only ever written from runs performed at the commit it
-describes). **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **31**
-source files), `pytest -q` (**960 passed**), provenance (10 files clean), `contract-verify`
-(`openapi.json` matches the live app, 1.0.0).
+Measured at **`6244c34`** (§12.2's attribution) on 2026-09-15, and **re-measured rather than carried
+over** (ADR-0023: this block is only ever written from runs performed at the commit it describes).
+**`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **33** source
+files), `pytest -q` (**988 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
+matches the live app, 1.0.0). **`make cov-engine` — exit 0** at the same tree, clear of the engine
+floor; `root_cause.py` and `attribution.py` each clear it on their own rather than being carried.
+<!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+
+P6 has no benchmark of its own yet, so this phase carries **no owed reproduction**: §12.1 and §12.2
+are code, tests and two pre-registered ADRs. The first P6 number will arrive with §12.1's stage-1
+versus stage-2 confusion matrices, and that runner will owe one like every other.
+
+**At the earlier `2ad937d`** (§14.1's station holdout) the same gate was exit 0 over 960 tests and 31
+source files.
 
 **§17.2's P5 phase gate, at the closing commit: `make bench-ablation` — exit 0**, the full system and
 all five removals in both fusion variants, and it returned the committed table **byte-identical** with
