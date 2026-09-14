@@ -43,7 +43,12 @@ import polars as pl
 import pytest
 from polars.testing import assert_series_equal
 
-from app.engine.channels.temporal import FOLDS, TemporalChannel
+from app.engine.channels.temporal import (
+    CYCLIC_COLUMNS,
+    FOLDS,
+    TemporalChannel,
+    model_inputs,
+)
 from app.engine.features import build_features
 from app.engine.simulator.generator import generate_series
 from app.faultlab.residual_scale import MAD_TO_SIGMA
@@ -427,3 +432,81 @@ def test_a_variable_that_never_varied_in_the_clean_record_carries_no_evidence(
     z = channel.score(moved).evidence["pressure_residual_z"].drop_nulls()
     assert z.len() > 0
     assert bool((z == 0.0).all())
+
+
+# ---------------------------------------------------------------------------
+# §11.3's second layer — TreeSHAP over the forecaster (ADR-0037)
+# ---------------------------------------------------------------------------
+
+
+def test_the_attribution_is_exact_not_approximate(
+    fitted: TemporalChannel, clean_features: pl.DataFrame
+) -> None:
+    """Contributions plus the base value must reconstruct the prediction.
+
+    This identity is what "exact, not approximate" means, and asserting it is
+    cheaper than trusting it. It is also, for free, the **routing** test: the
+    prediction it reconstructs came through `_route`, so if the attribution had
+    quietly explained a row with `full_model` while `_route` used a fold model,
+    the two would not agree (ADR-0037 decision 2).
+    """
+    frame = clean_features.head(600)
+    predicted = fitted.predict(frame)
+    attributed = fitted.attribute(frame)
+
+    for variable, attribution in attributed.items():
+        expected = predicted[variable]
+        checked = 0
+        for index in range(frame.height):
+            if expected[index] is None:
+                continue
+            contributions = attribution.contributions[index]
+            assert contributions is not None
+            total = sum(contributions.values()) + attribution.base_value
+            assert total == pytest.approx(float(expected[index]), abs=1e-6)
+            checked += 1
+        assert checked > 0
+
+
+def test_every_feature_is_named_in_the_order_the_matrix_uses(
+    fitted: TemporalChannel, clean_features: pl.DataFrame
+) -> None:
+    """A names/columns mismatch would mislabel every attribution in the product
+    while remaining perfectly self-consistent, so the two are pinned together."""
+    frame = clean_features.head(300)
+    for variable, attribution in fitted.attribute(frame).items():
+        lags, rolling = model_inputs(variable)
+        assert attribution.features == (*lags, *rolling, *CYCLIC_COLUMNS)
+        scored = next(c for c in attribution.contributions if c is not None)
+        assert tuple(scored) == attribution.features
+
+
+def test_a_row_without_history_is_unattributed_rather_than_zeroed(
+    fitted: TemporalChannel, clean_features: pl.DataFrame
+) -> None:
+    """A zero contribution is a measurement; an absent one is silence."""
+    frame = clean_features.head(600)
+    predicted = fitted.predict(frame)
+    attributed = fitted.attribute(frame)
+
+    for variable, attribution in attributed.items():
+        silent = [i for i in range(frame.height) if predicted[variable][i] is None]
+        assert silent, "the opening rows have no history and must be unscored"
+        for index in silent:
+            assert attribution.contributions[index] is None
+
+
+def test_attribution_before_fit_is_refused(clean_features: pl.DataFrame) -> None:
+    with pytest.raises(RuntimeError, match="has not been fitted"):
+        TemporalChannel().attribute(clean_features.head(50))
+
+
+def test_the_attribution_is_deterministic(
+    fitted: TemporalChannel, clean_features: pl.DataFrame
+) -> None:
+    frame = clean_features.head(200)
+    first = fitted.attribute(frame)
+    second = fitted.attribute(frame)
+    for variable in first:
+        assert first[variable].contributions == second[variable].contributions
+        assert first[variable].base_value == second[variable].base_value

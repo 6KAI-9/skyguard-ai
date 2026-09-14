@@ -144,6 +144,40 @@ def test_delta_e_without_a_coherence_verdict_is_stated_without_one() -> None:
     assert "inconsistent" not in text
 
 
+def test_the_feature_clause_explains_the_expectation_not_the_anomaly() -> None:
+    """ADR-0037 decision 3. TreeSHAP attributes the *forecast*; `s_C` is built from
+    the residual. "lag_1 caused the anomaly" is the precise opposite of the truth,
+    and it is the reading a judge would take from careless wording."""
+    text = narrate(
+        _evidence(
+            feature_attribution={
+                "temperature_lag_1h": 4.2,
+                "hour_sin": -1.1,
+                "temperature_rollmean_24h": 0.3,
+            }
+        )
+    ).text.lower()
+    assert "expect" in text
+    assert "caused" not in text
+    assert "temperature_lag_1h".lower() in text
+
+
+def test_the_feature_clause_names_the_largest_movers_first() -> None:
+    narrative = narrate(
+        _evidence(
+            feature_attribution={"small": 0.1, "largest": 9.9, "middle": -3.3},
+        )
+    )
+    text = narrative.text
+    assert text.index("largest") < text.index("middle")
+    assert "small" not in text
+
+
+def test_an_absent_feature_attribution_is_recorded_not_invented() -> None:
+    narrative = narrate(_evidence())
+    assert "feature_attribution" in narrative.omitted
+
+
 def test_a_missing_term_drops_its_clause_rather_than_inventing_one() -> None:
     narrative = narrate(_evidence(channel_evidence={}, guard_terms={}))
     assert "expected" not in narrative.text.lower()

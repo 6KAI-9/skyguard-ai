@@ -60,6 +60,7 @@ __all__ = [
     "FOLDS",
     "MEASURED_VARIABLES",
     "PURGE_HOURS",
+    "FeatureAttribution",
     "TemporalChannel",
     "TemporalReference",
     "VariableModel",
@@ -116,6 +117,27 @@ class VariableModel:
     full_model: Any
     sigma_r: float
     scale: float
+
+
+@dataclass(frozen=True)
+class FeatureAttribution:
+    """§11.3's second layer for one variable -- what shaped the **expectation**.
+
+    `contributions[i]` maps each feature to its exact TreeSHAP contribution to the
+    predicted value for row `i`, or is `None` where the channel had no prediction
+    to explain. `base_value` is the model's expected output before any feature
+    moves it, so `sum(contributions) + base_value` reconstructs the prediction.
+
+    **This explains the forecast, not the anomaly** (ADR-0037 decision 3). `s_C`
+    is built from the residual, observed minus predicted, so a large `lag_1`
+    contribution means "yesterday is why we expected 31.8", never "lag_1 caused
+    the anomaly". The two readings are near opposites and only one is true.
+    """
+
+    variable: str
+    features: tuple[str, ...]
+    contributions: tuple[Mapping[str, float] | None, ...]
+    base_value: float
 
 
 @dataclass(frozen=True)
@@ -236,6 +258,53 @@ class TemporalChannel:
             for variable in MEASURED_VARIABLES
         }
 
+    def attribute(self, frame: pl.DataFrame) -> dict[str, FeatureAttribution]:
+        """§11.3's TreeSHAP layer: which features drove each forecast.
+
+        Exact, via LightGBM's own `pred_contrib`, which returns the contributions
+        and a trailing base value. No `shap` dependency is added for something the
+        model computes itself (ADR-0037 decision 1).
+
+        **Routed exactly as `predict` routes** (decision 2). Channel C is
+        cross-fitted, so a row is predicted by the one model that never trained on
+        it; explaining it with a different model would be an exact explanation of a
+        prediction that was never made.
+        """
+        reference = self.reference
+        _require_columns(frame)
+        return {
+            variable: self._attribute_one(frame, variable, reference)
+            for variable in reference.variables
+        }
+
+    def _attribute_one(
+        self, frame: pl.DataFrame, variable: str, reference: TemporalReference
+    ) -> FeatureAttribution:
+        learned = reference.variables[variable]
+        lags, rolling = model_inputs(variable)
+        names = (*lags, *rolling, *CYCLIC_COLUMNS)
+
+        design = _design(frame, variable)
+        history = _has_history(frame, variable)
+        rows: list[Mapping[str, float] | None] = [None] * frame.height
+        base: float | None = None
+
+        for model, window in zip(learned.fold_models, reference.folds, strict=True):
+            selected = (~_outside(frame, *window)) & history
+            base = _attribute_rows(model, design, selected, names, rows, base)
+
+        assigned = np.zeros(frame.height, dtype=np.bool_)
+        for window in reference.folds:
+            assigned |= ~_outside(frame, *window)
+        base = _attribute_rows(learned.full_model, design, (~assigned) & history, names, rows, base)
+
+        return FeatureAttribution(
+            variable=variable,
+            features=names,
+            contributions=tuple(rows),
+            base_value=base if base is not None else 0.0,
+        )
+
     def score(self, frame: pl.DataFrame) -> ChannelOutput:
         """Score every row, one `s_C` per observation.
 
@@ -348,6 +417,30 @@ def _folds(times: pl.Series) -> tuple[tuple[dt.datetime, dt.datetime], ...]:
             f"TemporalChannel cannot cross-fit a record of {times.len()} rows into {FOLDS} blocks."
         )
     return tuple((times[int(chunk[0])], times[int(chunk[-1])] + _ONE_HOUR) for chunk in chunks)
+
+
+def _attribute_rows(
+    model: Any,
+    design: FloatArray,
+    selected: BoolArray,
+    names: tuple[str, ...],
+    rows: list[Mapping[str, float] | None],
+    base: float | None,
+) -> float | None:
+    """Fill `rows` for the selected rows from one model's exact contributions.
+
+    LightGBM returns `n_features + 1` columns, the last being the base value --
+    the model's expected output before any feature moves it. It is constant per
+    model, so it is read once and checked to be consistent rather than stored per
+    row.
+    """
+    if not bool(selected.any()):
+        return base
+
+    contributions = np.asarray(model.predict(design[selected], pred_contrib=True), dtype=np.float64)
+    for position, index in enumerate(np.flatnonzero(selected)):
+        rows[int(index)] = dict(zip(names, contributions[position, :-1].tolist(), strict=True))
+    return float(contributions[0, -1]) if base is None else base
 
 
 def _route(

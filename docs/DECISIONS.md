@@ -3040,3 +3040,67 @@ put a fusion-variant decision inside a text formatter, where nobody would look f
 **Consequences.** `backend/app/engine/narrative.py` joins the engine surface and its 90% floor.
 §11.3's second layer, TreeSHAP over Channel C's LightGBM, is **not** in this ADR and remains open; the
 P5 checkbox covers both and does not close until it lands.
+---
+
+## ADR-0037 — §11.3's TreeSHAP layer: the model that predicted the row is the model that explains it
+
+**Date:** 2026-09-14 (P5, ROADMAP §11.3 second layer)
+
+**Context.** §11.3's second layer: "TreeSHAP on the LightGBM temporal model tells you *which features*
+drove the residual (lag-1, hour-of-day, pressure tendency...). TreeSHAP on trees is exact and fast."
+Layers one and three ship; this closes the set.
+
+### 1. LightGBM's own `pred_contrib`, not the `shap` package
+
+`booster.predict(X, pred_contrib=True)` returns exact TreeSHAP contributions plus a base value, from a
+library already in `pyproject.toml`. The `shap` package would be a **new dependency** for something the
+model computes itself, against §3's zero-runtime-budget and CPU-only constraints. §11.3 says TreeSHAP
+on trees is exact; it does not say it must come from a particular package.
+
+The exactness is **testable and is tested**: contributions summed with the base value must reproduce
+the model's own prediction to floating-point tolerance. That identity is what separates "exact" from
+"approximate", and asserting it is cheaper than trusting it.
+
+### 2. The attribution must come from the model that actually made the prediction
+
+This is the decision that matters, and getting it wrong would be invisible.
+
+Channel C is **cross-fitted** (ADR-0028). `_route` sends a row inside block `i` of the fitted record to
+`fold_models[i]` — the one model that never trained on it — and rows outside every block to
+`full_model`. There are therefore several models in play, and they disagree, which is the entire point
+of cross-fitting.
+
+Explaining a row with `full_model` while `_route` predicted it with `fold_models[i]` would produce a
+fluent, exact, *wrong* attribution: an exact explanation of a prediction that was never made. The
+attribution reuses the identical routing, so the explanation is always of the number the system
+actually produced.
+
+### 3. It explains the **forecast**, not the anomaly score, and the wording must say so
+
+The subtle one. TreeSHAP here attributes the model's *predicted value* — what the station was expected
+to read. The anomaly evidence `s_C` is built from the **residual**, observed minus predicted. So a
+large `lag_1` contribution means "yesterday's value is why we expected 31.8", **not** "lag_1 caused the
+anomaly".
+
+Conflating the two would put a confident causal claim in front of a judge that is precisely backwards.
+The field is therefore named for what it holds, and §11.3's narrative clause introduces it as what
+shaped the *expectation*. A feature attribution described as explaining the anomaly is worse than
+none, for the same reason ADR-0036 refuses to name a fault type.
+
+### 4. A row with no attribution gets none
+
+Rows the channel could not score — no history, missing inputs — carry `None`, not a vector of zeros. A
+zero contribution is a measurement ("this feature did not matter"); an absent one is silence. The
+distinction is the same one `flag_at`, `contributions` and the calibrator all already make.
+
+### 5. KernelSHAP on the Isolation Forest is refused, in code as well as in prose
+
+§11.3 is explicit: "Explicitly **do not** put KernelSHAP on the Isolation Forest. It is slow,
+approximate, and adds nothing you don't already get exactly." Channel B's contribution to the fused
+score is already exact via §11.3's decomposition. Recorded here so that a later "explainability
+improvement" has to argue against a decision rather than fill a perceived gap.
+
+**Consequences.** `TemporalChannel.attribute()` joins Channel C, returning per-variable feature
+contributions with their base value, and `NarrativeEvidence` gains an optional `feature_attribution`
+whose clause names the top features that shaped the expectation. §11.3's three layers are then
+complete and the split P5 checkbox closes.

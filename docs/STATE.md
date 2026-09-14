@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 9 of 12 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 10 of 12 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -614,7 +614,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **9 of 12
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **10 of 12
 green.** (Eleven until 2026-09-13: the single "XAI narrative generator" line covered *two* of §11.3's
 three layers, so finishing one of them could not be recorded honestly against one checkbox. Split
 rather than fudged — the same drift the tally correction under ADR-0035 was about.) (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
@@ -662,9 +662,11 @@ among the three things that are never cut.
       never hardcoded. Mostly refusals by design: it will not name a fault type §12 has not supplied,
       it drops any clause whose evidence is missing and names the gap in `Narrative.omitted`, and
       "physically impossible" is reserved for an actual `Td <= T` violation.
-- [ ] **§11.3's TreeSHAP — layer two.** Which *features* drove Channel C's residual (lag-1,
-      hour-of-day, pressure tendency). Exact and fast on trees, and §11.3 is explicit that
-      KernelSHAP on the Isolation Forest is **not** to be built. Not started.
+- [x] **§11.3's TreeSHAP — layer two** (`TemporalChannel.attribute`), **ADR-0037**. Exact, via
+      LightGBM's own `pred_contrib`, so no `shap` dependency was added for something the model
+      computes itself. **All three of §11.3's layers now ship**, and the narrative's feature clause
+      says what TreeSHAP actually attributes: the *expectation*, never the anomaly. KernelSHAP on the
+      Isolation Forest stays refused (§11.3's own words, recorded in ADR-0037 decision 5).
 - [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
 - [x] **§14.4's ISD real-label evaluation** (carried follow-up 12), `eval/real_labels.py` +
       `scripts/bench_isd.py`, `make bench-isd`. **Exit 0**, protocol pre-registered in **ADR-0033**
@@ -682,6 +684,38 @@ among the three things that are never cut.
       `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
       **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
       rather than an expectation.
+
+### P5 progress — §11.3 is complete, and the attribution explains the forecast rather than the fault
+
+`TemporalChannel.attribute()` closes §11.3's second layer, so all three now ship: the exact
+decomposition (with the fusion), TreeSHAP over Channel C's LightGBM, and the paragraph.
+
+**No new dependency.** LightGBM's own `pred_contrib=True` returns exact TreeSHAP contributions plus a
+trailing base value. Adding the `shap` package for something the model computes itself would have cost
+a dependency against §3's zero-budget, CPU-only constraint, and §11.3 asks for TreeSHAP rather than
+for a particular library.
+
+**The correctness decision was routing, and it would have been invisible if wrong.** Channel C is
+cross-fitted (ADR-0028): a row inside block `i` is predicted by `fold_models[i]`, the one model that
+never trained on it, and rows outside every block by the full model. Attributing with the full model
+while `_route` had used a fold model would produce a fluent, exact, **wrong** explanation — an exact
+account of a prediction that was never made. The attribution reuses the identical routing, and the
+test that proves it is the same one that proves exactness: contributions plus base value must
+reconstruct what `predict()` returned, which is only true if the same model produced both.
+
+**The wording decision matters as much as the routing.** TreeSHAP here attributes the *predicted
+value*, and `s_C` is built from the residual around it. So a large `lag_1` contribution means
+"yesterday is why we expected 31.8" — **not** "lag-1 caused the anomaly". Those are near opposites, and
+the second is the reading careless phrasing invites in front of a judge. The narrative clause therefore
+introduces these features as what shaped the *expectation*, and a test asserts the paragraph never uses
+causal language about them.
+
+**§11.3's explicit refusal is now recorded in code, not only in the roadmap.** KernelSHAP on the
+Isolation Forest is "slow, approximate, and adds nothing you don't already get exactly"; Channel B's
+share is already exact through layer one. ADR-0037 decision 5 exists so a future "explainability
+improvement" has to argue against a decision rather than fill an apparent gap.
+
+**No reproduction is owed** — this produces no benchmark and no results file.
 
 ### P5 progress — §11.3's paragraph, and the sentence it refused to write
 
@@ -1355,10 +1389,16 @@ legitimate word now, and §11.1's display bands have measured occupancy behind t
 raw fused score be called a probability anywhere**, including in the deck; the two fields travel
 together in §15's payload so they cannot be confused, and ADR-0034 decision 7 is the standing rule.
 
-**What an agent can still finish unaided**, cheapest first: **§11.3's TreeSHAP layer** over Channel
-C's LightGBM — exact and fast on trees, and §11.3 forbids KernelSHAP on the Isolation Forest, so the
-scope is narrow — and §14.1's **station-holdout split** (follow-up 11), which is much the larger and
-is the one a judge is most likely to probe. Note what the audit found about that last one — **every channel is fitted
+**One item is left that an agent can finish unaided: §14.1's station-holdout split** (follow-up 11).
+It is much the largest of the remaining work and the one a judge is most likely to probe, because
+**every channel is fitted per station, so generalisation to an unseen station is not merely unmeasured
+but currently unmeasurable**. §14.1's literal "stations 1–10 / 11–15" assumes fifteen stations; the
+vendored network has nine (§6.2 permits 8–15), so restating it in proportion — seven fitted, two held
+out — is part of the work rather than a detail. Expect it to need a protocol ADR before any number,
+like every measured item in this phase.
+
+**The other open item needs a person, not an agent**: §14.4's clean-data false-alarm audit
+(follow-up 13). Its input is committed and seeded. Note what the audit found about that last one — **every channel is fitted
 per station, so generalisation to an unseen station is currently not merely unmeasured but
 unmeasurable**, and restating §14.1's "1–10 / 11–15" as seven-fitted / two-held-out is part of the
 work, not a detail.

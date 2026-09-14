@@ -81,6 +81,7 @@ class NarrativeEvidence:
     guard_terms: Mapping[str, float | None] = field(default_factory=dict)
     gate: float | None = None
     calibrated_probability: float | None = None
+    feature_attribution: Mapping[str, float] | None = None
     root_cause: str | None = None
     faulty_variable: str | None = None
 
@@ -237,6 +238,24 @@ def _contribution_clause(evidence: NarrativeEvidence, omitted: list[str]) -> str
     return f"{opening} {named}."
 
 
+def _attribution_clause(evidence: NarrativeEvidence, omitted: list[str]) -> str | None:
+    """§11.3's second layer in words -- what shaped the **expectation**.
+
+    ADR-0037 decision 3: TreeSHAP attributes the forecast, and `s_C` is built from
+    the residual around it. So these features explain why the model expected what
+    it expected; saying they "caused the anomaly" would be the precise opposite of
+    what was computed, and it is the reading careless wording invites.
+    """
+    attribution = evidence.feature_attribution
+    if not attribution:
+        omitted.append("feature_attribution")
+        return None
+
+    ranked = sorted(attribution.items(), key=lambda pair: (-abs(pair[1]), pair[0]))[:2]
+    named = " and ".join(feature for feature, _ in ranked)
+    return f"That expectation was shaped mainly by {named}."
+
+
 def _assessment_clause(evidence: NarrativeEvidence, omitted: list[str]) -> str:
     """The refusal that matters most (ADR-0036 decision 2)."""
     if evidence.root_cause is None:
@@ -275,6 +294,7 @@ def narrate(evidence: NarrativeEvidence) -> Narrative:
         _coherence_clause(evidence, omitted),
         _corroboration_clause(evidence, omitted),
         _persistence_clause(evidence, omitted),
+        _attribution_clause(evidence, omitted),
         _contribution_clause(evidence, omitted),
         _confidence_clause(evidence, omitted),
         _assessment_clause(evidence, omitted),
