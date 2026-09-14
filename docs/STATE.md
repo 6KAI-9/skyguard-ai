@@ -124,12 +124,15 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`6244c34`** (§12.2's attribution) on 2026-09-15, and **re-measured rather than carried
+Measured at **`60aa010`** (§12.3's health index) on 2026-09-15, and **re-measured rather than carried
 over** (ADR-0023: this block is only ever written from runs performed at the commit it describes).
-**`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **33** source
-files), `pytest -q` (**988 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
-matches the live app, 1.0.0). **`make cov-engine` — exit 0** at the same tree, clear of the engine
-floor; `root_cause.py` and `attribution.py` each clear it on their own rather than being carried.
+**`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **34** source
+files), `pytest -q` (**1007 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
+matches the live app, 1.0.0). That last one is doing real work this phase rather than sitting green by
+default: ADR-0041 kept `DegradationRisk` out of `app.schemas.common` precisely so an engine item could
+not change the frozen schema as a side effect, and this is the check that would have caught it.
+**`make cov-engine` — exit 0** at the same tree; `root_cause.py`, `attribution.py` and `health.py`
+each clear the stricter engine floor on their own rather than being carried.
 <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
 
 P6 has no benchmark of its own yet, so this phase carries **no owed reproduction**: §12.1 and §12.2
