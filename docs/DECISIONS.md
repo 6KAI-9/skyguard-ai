@@ -3280,3 +3280,88 @@ emitting `RootCause` per row. `docs/TESTING_MATRIX.md` rows TM-05, TM-07 and TM-
 TM-10's P6 half is satisfied. §11.3's narrative gains a root cause to state in place of the refusal it
 currently prints. The stage-1 versus stage-2 comparison carries its own runner and results file later
 in P6.
+---
+
+## ADR-0040 — §12.2's attribution: §10.4's table decides, and two of its four rows name no sensor
+
+**Date:** 2026-09-15 (P6, ROADMAP §12.2)
+
+**Context.** §12.2 asks for *which sensor*, not just *what kind of fault*: "Use the `dT / dRH / de`
+decision table in §10.4 plus per-variable residual magnitudes. Output:
+`{"faulty_variable": "temperature", "attribution_confidence": 0.91}`." §10.4 calls that table "your
+fault-attribution engine, your extreme-event guard, and your XAI narrative all at once" and says to
+feature it on a slide. §12.1's rule tree shipped first; this is the other half of the pair §11.3's
+narrative already accepts as two independent optional fields.
+
+### 1. The table has four rows and only two of them name a sensor
+
+The easy mistake is to read §10.4's table as a classifier over three variables. It is not. Two of its
+four conclusions are **"Real event — preserve"**:
+
+| `dT` | `dRH` | `de` | conclusion |
+|---|---|---|---|
+| large | ~0 | **large** | temperature is faulty |
+| ~0 | large | **large** | humidity is faulty |
+| large | large, opposite sign | **small** | real — warm-air advection |
+| moderate | moderate | moderate but smooth and sustained | real — air-mass change |
+
+So `faulty_variable` is **optional by construction**, and returning nothing is a first-class answer
+rather than a failure to decide. An attribution layer that always names a sensor would convert every
+genuine heat surge into a maintenance ticket — the precise failure §11.2's guard exists to prevent,
+committed in the one field an operator is most likely to act on.
+
+### 2. Pressure is not in the table, and the residual route is how it is reached
+
+§10.4's table is about the `T`/`RH`/`e` relation; pressure appears nowhere in it. Pressure is
+nonetheless a measured variable that fails. That is what §12.2's "**plus per-variable residual
+magnitudes**" covers, and it is why the clause is there rather than being a second opinion on the same
+question.
+
+So attribution has two routes, in order: the **thermodynamic signature** when the table matches, and
+the **largest standardised residual** otherwise. Pressure is only ever reached by the second. Stated
+because a reader comparing the code against §10.4 would otherwise conclude the pressure path is
+unimplemented rather than deliberately routed.
+
+### 3. `attribution_confidence` is a margin, and it is **not** a probability
+
+The confidence is the separation between the winning variable's evidence and the runner-up's,
+normalised to `[0, 1]`. It answers "how much more does this look like the temperature sensor than the
+next candidate", which is what an operator deciding where to send an engineer actually needs.
+
+It is **not calibrated and must never be called a probability**, in the UI or the deck. ADR-0034 spent
+an entire P5 item earning that word for `calibrated_probability` by fitting isotonic regression on
+`val`; nothing of the sort has been done here, and §15's payload keeps `attribution_confidence` as its
+own field precisely so the two cannot be confused. A calibrated attribution confidence would need its
+own labelled fit and its own ADR.
+
+### 3a. The margin scale is §9.1's gross rung, because the first choice made the field useless
+
+Recorded because it was caught by a test rather than by reasoning. The confidence saturates at 1 once
+the winning margin reaches a set size, and that size was first set at 6 standardised units — barely
+above §9.1's **mild** rung of 3. Every fault above trivial therefore reported `1.00`, including a
+modest temperature spike, which is a field that looks certain while carrying no information. §15's own
+example payload shows `0.91`, not `1.00`, which should have been the clue.
+
+It is now §9.1's **gross** multiple, so the field spans the severity range the system is actually
+built for: a mild spike earns a modest confidence and only a textbook case — §10.4's own worked
+example, `T` 31 to 55 at unchanged `RH` — reaches 1.
+
+### 4. No labels, same as stage 1
+
+§12.1's tree reads the frame and nothing else, so it can run on real observations where no label
+exists. Attribution inherits that constraint for the same reason: §11.3's narrative wants a faulty
+variable on real alerts, and §14.4's audit has no labels at all. The cut points for "large" and
+"small" are declared inputs scaled from the clean record, never swept against a suite.
+
+### 5. It does not re-decide what the guard decides
+
+Rows 3 and 4 overlap with §11.2's extreme-event guard, which already prices whether an excursion is
+real. Attribution does not re-litigate that: it reports **no faulty variable** when the signature is
+the advection one, and leaves the keep-or-flag decision to the guard and the fusion. Two components
+quietly voting on the same question with different thresholds is how a system starts disagreeing with
+itself in front of a judge.
+
+**Consequences.** `backend/app/engine/attribution.py` joins the engine surface and its 90% floor,
+emitting `{faulty_variable, confidence, signature}` per row. §11.3's narrative needs no change — it
+already takes `faulty_variable` as an optional field and states it when supplied. The P6 checkbox for
+§12.2 closes with it.

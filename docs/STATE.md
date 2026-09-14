@@ -4,8 +4,9 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 1 of 6
-items** — §12.1's stage-1 rule tree is built and green (ADR-0039).
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 2 of 6
+items** — §12.1's stage-1 rule tree (ADR-0039) and §12.2's faulty-variable attribution (ADR-0040) are
+built and green.
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -631,7 +632,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
-Gate for the phase: §17.2's P6 row. **1 of 6 green.**
+Gate for the phase: §17.2's P6 row. **2 of 6 green.**
 
 - [x] **§12.1 stage 1 — the interpretable rule tree** (`engine/root_cause.py`), **ADR-0039**. Nine
       rules as an **ordered cascade, first match wins**, in §12.1's written order, emitting the
@@ -642,9 +643,13 @@ Gate for the phase: §17.2's P6 row. **1 of 6 green.**
       incumbent**: stage 2 ships only if it measurably beats it on the sealed test set, with a
       confusion matrix for both, and if it does not, §12.1 says ship the tree *and say that it was
       measured* (ADR-0039 decision 5, registered before stage 2 exists).
-- [ ] **§12.2 — faulty-variable attribution.** The `ΔT / ΔRH / Δe` decision table from §10.4 plus
-      per-variable residual magnitudes, emitting `{faulty_variable, attribution_confidence}`. Needs
-      its own ADR. §11.3's narrative already takes it as an optional field.
+- [x] **§12.2 — faulty-variable attribution** (`engine/attribution.py`), **ADR-0040**. §10.4's
+      `ΔT / ΔRH / Δe` table first, per-variable residual magnitude second. **Two of the table's four
+      rows name no sensor**, so `faulty_variable` is optional by construction — a layer that always
+      answers turns every heat surge into a maintenance ticket. Pressure appears nowhere in §10.4's
+      table and is reached only by the residual route, which is what §12.2's "plus per-variable
+      residual magnitudes" is for. `attribution_confidence` is a **margin, not a probability**, and
+      §15 keeps it a separate field from `calibrated_probability` for exactly that reason.
 - [ ] **§12.3 — the sensor health index**, and with it TM-05's maintenance recommendation.
 - [ ] **§13 — the corrector**, with §13.4's benchmark against the five named baselines. §2 already
       fixes that MICE and KNN are **baselines to beat**, not the core method.
@@ -728,6 +733,38 @@ among the three things that are never cut.
       `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
       **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
       rather than an expectation.
+
+### P6 progress — §12.2 attributes a sensor, and two of §10.4's four rows attribute none
+
+`engine/attribution.py` closes §12.2 under ADR-0040. §10.4's decision table is the specification, and
+§10.4 is right that it is "your fault-attribution engine, your extreme-event guard, and your XAI
+narrative all at once".
+
+**The shape of the module is the table's two silent rows.** Rows three and four conclude "real event —
+preserve": a genuine warm-air advection raises `T` while `e` holds, so `RH` falls to compensate. An
+attribution layer that always names a sensor would convert every heatwave into a maintenance ticket,
+in the single field an operator is most likely to act on. On §10.4's own worked example — `T` 31 to 55
+at unchanged `RH`, which implies vapour pressure tripled — it names temperature at full confidence; on
+the advection case it names **nothing** and says why.
+
+**Pressure is not in §10.4's table at all**, which is easy to read as an unimplemented branch. It is
+not: §12.2's "plus per-variable residual magnitudes" is the second route, and pressure is reached only
+through it. Both routes report which one fired, so the verdict is auditable rather than merely stated.
+
+**A constant that a test caught before it reached anyone.** The confidence saturates at 1 once the
+winning margin reaches a set size, first set at six standardised units — barely above §9.1's *mild*
+rung of three. Every fault above trivial therefore reported `1.00`, which is a field that looks
+certain while carrying nothing. It is now §9.1's **gross** multiple, so a mild spike earns a modest
+confidence and only a textbook case reaches 1. §15's example payload shows `0.91`, which should have
+been the clue and was not.
+
+**And the word it does not get.** `attribution_confidence` is a margin between the leading candidate
+and the runner-up. It is **not calibrated and is never a probability** — ADR-0034 spent a whole P5
+item earning that word for a field that was, and §15 keeps the two apart so they cannot be confused.
+
+**§11.3's narrative needed no change.** It has always taken `root_cause` and `faulty_variable` as two
+independent optional fields, so with §12.1 and §12.2 both green it can now state a full assessment
+instead of the refusal it printed throughout P5.
 
 ### P5 progress — the unseen-station question is answered, and the "unmeasurable" note was wrong
 
