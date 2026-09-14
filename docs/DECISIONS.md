@@ -3104,3 +3104,90 @@ improvement" has to argue against a decision rather than fill a perceived gap.
 contributions with their base value, and `NarrativeEvidence` gains an optional `feature_attribution`
 whose clause names the top features that shaped the expectation. §11.3's three layers are then
 complete and the split P5 checkbox closes.
+---
+
+## ADR-0038 — §14.1's station holdout: what "an unseen station" means when every channel is fitted per station
+
+**Date:** 2026-09-14 (P5, ROADMAP §14.1, carried follow-up 11)
+
+**Context.** §14.1 asks for a second split beside the chronological one — "train on stations 1-10, test
+on stations 11-15, to measure generalisation to an unseen station. This directly answers *does it work
+on a station you didn't train on?*" It has never been built, and `docs/STATE.md` has carried the claim
+that it is **unmeasurable**, because every channel is fitted per station.
+
+That claim is wrong, and this ADR is where it is corrected. It was imprecise about *which layer*
+learns what.
+
+### 1. Only the supervised layer can leak across stations, and that is what is held out
+
+Two kinds of fitting happen here and they have different exposure:
+
+* **The five channels are fitted per station on that station's own clean record, with no labels at
+  all** (`fit_channels` reads `data/raw`). Nothing about station B reaches station A's channels, and
+  no FaultLab label reaches any of them. A channel meeting a new station simply fits itself to that
+  station's climatology, which is what a per-station unsupervised detector is *supposed* to do. This
+  is **not leakage and is not held out** — holding it out would measure a system nobody proposes to
+  ship.
+* **The learned fusion's coefficients, the operating point, and the guard's `lambda` are fitted or
+  tuned on pooled `val` labels across all nine stations** (ADR-0030, ADR-0032). These have genuinely
+  seen every station. If they encode station-specific quirks rather than transferable structure, a
+  station whose labels were never used will do worse — and *that* is the question §14.1 asks.
+
+So the holdout is on the **supervised and tuned layer**: fusion coefficients, threshold and `lambda`
+are re-derived from the training stations only, then applied unchanged to the held-out station.
+
+The earlier "unmeasurable" note conflated the two kinds of fitting. It is corrected here rather than
+quietly dropped, because it drove a follow-up for two phases.
+
+### 2. Leave-one-station-out, not §14.1's literal 7/2 — a deviation, with its reason
+
+§14.1's "1-10 / 11-15" assumes fifteen stations. The vendored network has **nine** (§6.2 permits
+8-15), so the split needs restating in proportion regardless, and the obvious restatement — seven
+fitted, two held out — has a defect: the answer then depends on *which two* were picked, and there are
+thirty-six such pairs. Picking one and reporting it invites exactly the question the split exists to
+foreclose.
+
+**Leave-one-station-out across all nine** removes the choice. Every station is the unseen station
+exactly once, every station's result is reported, and there is no pair to defend. It is also cheap
+here for a structural reason: the channels are per-station and unsupervised, so they are fitted
+**once** and reused across all nine folds; only the logistic regression, the threshold and `lambda`
+are re-derived per fold, and those are seconds rather than minutes.
+
+This is a deliberate departure from §14.1's literal text and is logged as one. The question §14.1 asks
+is answered more completely, not less.
+
+### 3. The comparison is against the same station under the all-station fit
+
+A held-out number on its own says nothing — stations differ, and AWS-003 is not AWS-007. The reported
+quantity is the **delta**: each station scored with a supervised layer that never saw it, against the
+same station scored with the shipping all-station layer. That isolates the cost of being unseen from
+the station simply being harder.
+
+Both rows are reported per station and pooled, on the same sealed `test` suite and with the same
+metrics as every other table here.
+
+### 4. Registered in advance, all outcomes acceptable
+
+**Some degradation is expected** and would be unremarkable: nine stations is a small pool from which
+to learn five coefficients, and a held-out fold fits on eight.
+
+**A large degradation would be a real finding** and must be reported as one: it would mean the fusion
+encodes station-specific structure rather than the physics §4 claims it learns, and it would put a
+caveat on every generalisation claim in the deck.
+
+**No degradation at all is also a finding** — evidence that the five coefficients carry transferable
+structure, which is the strongest version of §14.1's answer.
+
+None of these may be renarrated afterwards, and the operating point is **not** re-tuned on the
+held-out station under any of them: that would be fitting to the thing being measured, which
+ADR-0032 already had to learn once.
+
+### 5. It changes nothing that is already measured
+
+The all-station tables — §14.3's ablation, the guard row, §14.4's real-label evaluation, §11.1's
+calibration — are untouched. This runner adds a table; it does not revise one. The shipping
+configuration remains the all-station fit, because shipping a model that deliberately ignores eight
+ninths of its evidence would be worse on every station.
+
+**Consequences.** `scripts/bench_holdout.py` and `make bench-holdout` join the benchmark set. Carried
+follow-up 11 closes when it exits 0 and reproduces byte-for-byte.

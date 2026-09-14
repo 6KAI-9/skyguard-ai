@@ -5,7 +5,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 ## Current phase
 
 **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 10 of 12 items.** The fusion itself (`engine/fusion.py`, both
+§17.2's P5 row) is **in progress, at 11 of 12 items.** The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -614,7 +614,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **10 of 12
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **11 of 12
 green.** (Eleven until 2026-09-13: the single "XAI narrative generator" line covered *two* of §11.3's
 three layers, so finishing one of them could not be recorded honestly against one checkbox. Split
 rather than fudged — the same drift the tally correction under ADR-0035 was about.) (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
@@ -667,7 +667,12 @@ among the three things that are never cut.
       computes itself. **All three of §11.3's layers now ship**, and the narrative's feature clause
       says what TreeSHAP actually attributes: the *expectation*, never the anomaly. KernelSHAP on the
       Isolation Forest stays refused (§11.3's own words, recorded in ADR-0037 decision 5).
-- [ ] **§14.1's station-holdout split** (carried follow-up 11). Seven fitted, two held out.
+- [x] **§14.1's station-holdout split** (carried follow-up 11), `scripts/bench_holdout.py`,
+      `make bench-holdout`, **ADR-0038**. **Exit 0**, results in
+      `benchmarks/results/20260914T125650Z-holdout.json`. Leave-one-station-out rather than the
+      literal seven/two, because nine stations make the answer depend on which two of thirty-six
+      pairs were picked. **The answer is that generalisation to an unseen station costs essentially
+      nothing** on the learned fusion — see the progress note, including what was *not* held out.
 - [x] **§14.4's ISD real-label evaluation** (carried follow-up 12), `eval/real_labels.py` +
       `scripts/bench_isd.py`, `make bench-isd`. **Exit 0**, protocol pre-registered in **ADR-0033**
       before the first number, results in `benchmarks/results/20260912T205641Z-isd.json`. SkyGuard's
@@ -684,6 +689,49 @@ among the three things that are never cut.
       `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
       **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
       rather than an expectation.
+
+### P5 progress — the unseen-station question is answered, and the "unmeasurable" note was wrong
+
+`make bench-holdout` exits 0; numbers live in `benchmarks/results/20260914T125650Z-holdout.json`
+(§14.6). ADR-0038 fixed the protocol before the first number.
+
+**This ledger was wrong for two phases and the correction is the first thing to record.** Follow-up 11
+carried the claim that §14.1 was not merely unmeasured but **unmeasurable**, because every channel is
+fitted per station. That conflated two kinds of fitting with very different exposure. The five
+channels are fitted on each station's **own clean record with no labels at all**, so nothing crosses
+between stations and no FaultLab label reaches them — that is not leakage, it is what a per-station
+unsupervised detector is supposed to do. What *has* seen every station is the **supervised and tuned
+layer**: the learned fusion's coefficients, the operating point and the guard's `λ`, all fitted on
+pooled `val` labels. That layer is exactly what can leak, and it is exactly what is measurable.
+
+**Leave-one-station-out, not §14.1's literal seven/two** — a logged deviation. §14.1's "1–10 / 11–15"
+assumes fifteen stations; with nine, a seven/two split makes the answer depend on which two of
+thirty-six pairs were chosen. Every station is instead the unseen one exactly once. It is affordable
+for a structural reason: the channels are per-station and unsupervised, so they are fitted **once** and
+reused by all nine folds, and only the logistic regression, the threshold and `λ` are re-derived.
+
+**The answer: on the learned fusion, being unseen costs almost nothing.** Across all nine folds the
+mean change in pointwise F1 is a few ten-thousandths, the worst single station loses about one F1
+point, and several stations come out marginally *better* held out than in the shipping fit. That is
+the outcome ADR-0038 registered as the strongest version of §14.1's answer — evidence that the five
+coefficients carry transferable structure rather than station-specific quirks, which is what §4 claims
+the physics-led design buys. The fixed-weight variant has only a threshold to transfer and most of its
+stations move by exactly zero, which is the expected behaviour of a single scalar chosen on pooled
+data.
+
+**Two things this does not say, and the results file says so in its own protocol block.** It does not
+say the system works on a station with **no data** — every channel still fits itself to the unseen
+station's own clean record, and a station with no history has nothing to fit. And it does not say
+§14.1's question is closed for the *correction* stage, which is P6 and has no holdout yet. The claim
+is precise: the fusion, the operating point and `λ` transfer to a station whose **labels** were never
+seen.
+
+**Nothing already measured changes.** The ablation, the guard row, §14.4's evaluation and §11.1's
+calibration are untouched; this adds a table rather than revising one, and the shipping configuration
+remains the all-station fit — a model that deliberately ignored eight ninths of its evidence would be
+worse on every station.
+
+**What is owed.** A byte-for-byte reproduction at a later commit.
 
 ### P5 progress — §11.3 is complete, and the attribution explains the forecast rather than the fault
 
@@ -1389,16 +1437,22 @@ legitimate word now, and §11.1's display bands have measured occupancy behind t
 raw fused score be called a probability anywhere**, including in the deck; the two fields travel
 together in §15's payload so they cannot be confused, and ADR-0034 decision 7 is the standing rule.
 
-**One item is left that an agent can finish unaided: §14.1's station-holdout split** (follow-up 11).
-It is much the largest of the remaining work and the one a judge is most likely to probe, because
-**every channel is fitted per station, so generalisation to an unseen station is not merely unmeasured
-but currently unmeasurable**. §14.1's literal "stations 1–10 / 11–15" assumes fifteen stations; the
-vendored network has nine (§6.2 permits 8–15), so restating it in proportion — seven fitted, two held
-out — is part of the work rather than a detail. Expect it to need a protocol ADR before any number,
-like every measured item in this phase.
+**P5 has one item left, and it is not an agent's to do: §14.4's clean-data false-alarm audit**
+(follow-up 13). `make bench-isd` already writes its input — thirty disagreements per direction per
+fusion variant, seeded and committed inside the results file's `audit_sample` block. What remains is
+§14.4's own instruction: **hand-classify 20–30 of them** into genuine pre-existing data problems
+versus false positives, and report the split. ADR-0033 decision 7 is why an agent must not: it is the
+one item in §14 that deliberately requires human judgement, and an agent grading its own detector's
+disagreements against its own yardstick is worth nothing.
 
-**The other open item needs a person, not an agent**: §14.4's clean-data false-alarm audit
-(follow-up 13). Its input is committed and seeded. Note what the audit found about that last one — **every channel is fitted
+Read **ADR-0014 §7** first (every flag in this network is `suspect`, never `erroneous`) and the
+**AWS-005 finding** (that station's two records are not the same observations, so a disagreement drawn
+from it may be an artefact of the join rather than a judgement about the detector).
+
+**After that, P5 can be tagged** and P6 — §12's root-cause tree and §13's corrector — is next. Two
+things already built are waiting on it: §11.3's narrative has an assessment sentence that currently
+refuses itself for want of a root cause, and §14.1's holdout covers detection only, so the corrector
+will need its own generalisation answer. Note what the audit found about that last one — **every channel is fitted
 per station, so generalisation to an unseen station is currently not merely unmeasured but
 unmeasurable**, and restating §14.1's "1–10 / 11–15" as seven-fitted / two-held-out is part of the
 work, not a detail.
@@ -1543,7 +1597,14 @@ repeating that with its own deadline would be the same failure twice.
    the single P9 benchmark run**, when everything is re-measured once anyway, and say so in
    `docs/BENCHMARKS.md`.
 
-11. **§14.1's station-holdout split does not exist anywhere.** §14.1 requires a second split beside
+11. ~~**§14.1's station-holdout split does not exist anywhere.**~~ **DONE** (ADR-0038), and the
+   entry below is **wrong where it calls generalisation unmeasurable** — it conflated the unsupervised
+   per-station channel fits (no labels, no cross-station flow) with the supervised layer fitted on
+   pooled `val` labels. Only the second can leak, and it measured cleanly: leave-one-station-out shows
+   the learned fusion loses almost nothing on a station whose labels it never saw. The original text
+   is kept below as written, because it drove a follow-up for two phases.
+
+   **§14.1's station-holdout split does not exist anywhere.** §14.1 requires a second split beside
    the chronological one — hold out whole stations, train on the rest — to answer "does it work on a
    station you didn't train on?" There is no code, no test, no checkbox and no matrix row for it,
    and until this audit there was no mention of it in this ledger either. **Every channel is fitted
