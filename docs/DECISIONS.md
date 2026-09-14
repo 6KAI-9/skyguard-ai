@@ -3191,3 +3191,92 @@ ninths of its evidence would be worse on every station.
 
 **Consequences.** `scripts/bench_holdout.py` and `make bench-holdout` join the benchmark set. Carried
 follow-up 11 closes when it exits 0 and reproduces byte-for-byte.
+---
+
+## ADR-0039 — §12.1 stage 1: the rule tree is the incumbent, and its order is the specification
+
+**Date:** 2026-09-14 (P6, ROADMAP §12.1)
+
+**Context.** P6 opens with §12.1, which ships in two stages and is unusually explicit about their
+relationship: stage 1 is an "**interpretable rule tree. No labels needed, fully auditable**"; stage 2
+is "supervised LightGBM multiclass... **if time**", compared against stage 1 on the sealed test set —
+and then the sentence that decides this ADR: "**if the tree wins, ship the tree — and say that you
+measured it.**"
+
+Two things already exist for it. The taxonomy was frozen at P0: `RootCause` in `app.schemas.common`,
+kept deliberately separate from `FaultType` because §12.1 spells the multivariate case
+`MULTIVARIATE_INCONSISTENCY` while §9.1 injects it as `MULTIVARIATE`. And
+`docs/TESTING_MATRIX.md` already names the file and four of its cases — TM-05, TM-07, TM-09 and
+TM-10 — as `unit/test_root_cause.py`, TODO, P6. This ADR does not invent the contract; it fixes the
+decisions the contract leaves open.
+
+### 1. The written order of the rules is the specification, and first match wins
+
+§12.1 gives nine rules as an ordered list, and the order carries meaning that would vanish if they
+were evaluated as independent predicates:
+
+* `missing run >= 2 and ALL variables absent` precedes `missing run >= 1`, so a station-wide outage is
+  **one** `COMMUNICATION` alert rather than three coincident `MISSING` ones. That is TM-09's
+  expectation in the matrix, written as "one alert, not three".
+* `MISSING` precedes `FROZEN`, because a gap is not a stuck sensor — and a variance test over a window
+  of nulls would happily call it frozen.
+* `SPIKE / DROP` precedes `DRIFT` and `CALIBRATION_OFFSET`, because a single isolated excursion
+  satisfies "persistent same-sign residual" over a short enough window if nothing tested isolation
+  first. TM-07 is the mirror of this and is the sharper case: a sustained step must come out
+  `CALIBRATION_OFFSET` and **not** `SPIKE`, which is only true because the spike rule requires the
+  series to *return* on the next sample.
+
+So the tree is an ordered cascade with **first match wins**, in §12.1's written order, and a test
+asserts the ordering rather than only the individual rules. Reordering then becomes a visible,
+arguable change instead of a silent one.
+
+### 2. No labels, at any point, in stage 1
+
+"No labels needed" is the property that makes this deployable where it is actually wanted. §14.4's
+clean-data audit runs on unmodified real observations where no label exists, and §11.3's narrative
+wants a root cause for every alert it explains, not only for synthetic ones. Stage 1 therefore reads
+the feature frame and the channel evidence and nothing else. A rule tuned against FaultLab labels
+would be stage 2 wearing stage 1's clothes.
+
+### 3. Every constant is a declared input, and none is tuned
+
+The variance floor, the repeat count, the residual multiple and the rolling-std ratio are each
+thresholds; each carries a `<!-- threshold: -->` marker naming where it comes from; none is chosen by
+sweeping anything. Where §9.1's injection ladder already fixes a magnitude, the rule **reuses that
+constant**, so the detector's notion of a spike and FaultLab's notion of a spike are the same number
+rather than two numbers that happen to be close.
+
+This is not fastidiousness. A rule tree whose constants were swept against the sealed test set is a
+supervised model with extra steps, and it would beat stage 2 for the wrong reason.
+
+### 4. `UNKNOWN` is an answer, and its rate is a reported number
+
+§12.1's final branch is `otherwise -> UNKNOWN`. The tree is never to be pushed into guessing a class
+to avoid it: a confident wrong root cause is worse than an admitted unknown, for the same reason
+ADR-0036 refuses to let the narrative name a fault type it was not given. The `UNKNOWN` rate on both
+the fault suite and the clean record is reported beside any confusion matrix, because a tree that
+achieves accuracy by classifying almost nothing is a different object from one that classifies
+confidently, and a single accuracy figure hides which you have.
+
+### 5. Stage 2 must beat stage 1 on the sealed test set — registered before stage 2 exists
+
+Registered now, while there is no classifier to be attached to anyone's hopes: **the rule tree is the
+incumbent.** Stage 2 ships only if it measurably beats the tree on the sealed test set, with a
+confusion matrix reported for both; if it does not, §12.1's instruction is to ship the tree **and say
+that it was measured**. That is a negative result to be published, not a disappointment to be quietly
+dropped.
+
+Writing this before stage 2 exists is the whole point. The drift it guards against — "we built the
+model, so we ship the model" — is easiest to resist before anyone has spent a day on the model.
+
+### 6. It classifies a row; §12.2's attribution is a separate question
+
+"What kind of fault" and "which sensor" are different outputs (§12.1 and §12.2), and §11.3's narrative
+already takes them as two independent optional fields. Keeping them apart makes "confident fault type,
+uncertain variable" expressible, which is the common real case. §12.2 gets its own ADR.
+
+**Consequences.** `backend/app/engine/root_cause.py` joins the engine surface and its 90% floor,
+emitting `RootCause` per row. `docs/TESTING_MATRIX.md` rows TM-05, TM-07 and TM-09 move to GREEN and
+TM-10's P6 half is satisfied. §11.3's narrative gains a root cause to state in place of the refusal it
+currently prints. The stage-1 versus stage-2 comparison carries its own runner and results file later
+in P6.

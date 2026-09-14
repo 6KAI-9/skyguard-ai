@@ -4,7 +4,8 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **next and not yet started.**
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 1 of 6
+items** — §12.1's stage-1 rule tree is built and green (ADR-0039).
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -627,6 +628,28 @@ the assertion means anything. Reasoned through in ADR-0016 §3.
 The test was written by the previous session, left uncommitted, and never run. That is the second
 time an unrun handover test has carried a false claim (compare P1 defect 7), and both were caught
 the same way: by hand-computing the expected value instead of accepting it.
+
+## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
+
+Gate for the phase: §17.2's P6 row. **1 of 6 green.**
+
+- [x] **§12.1 stage 1 — the interpretable rule tree** (`engine/root_cause.py`), **ADR-0039**. Nine
+      rules as an **ordered cascade, first match wins**, in §12.1's written order, emitting the
+      `RootCauseType` enum frozen at P0. No labels anywhere, which is what lets it run on real
+      observations. `UNKNOWN` is an answer rather than a failure. Turns `TM-07`, `TM-09` and
+      `TM-10` GREEN in the testing matrix and `TM-05` partially.
+- [ ] **§12.1 stage 2 — the supervised LightGBM multiclass**, "if time". **The tree is the
+      incumbent**: stage 2 ships only if it measurably beats it on the sealed test set, with a
+      confusion matrix for both, and if it does not, §12.1 says ship the tree *and say that it was
+      measured* (ADR-0039 decision 5, registered before stage 2 exists).
+- [ ] **§12.2 — faulty-variable attribution.** The `ΔT / ΔRH / Δe` decision table from §10.4 plus
+      per-variable residual magnitudes, emitting `{faulty_variable, attribution_confidence}`. Needs
+      its own ADR. §11.3's narrative already takes it as an optional field.
+- [ ] **§12.3 — the sensor health index**, and with it TM-05's maintenance recommendation.
+- [ ] **§13 — the corrector**, with §13.4's benchmark against the five named baselines. §2 already
+      fixes that MICE and KNN are **baselines to beat**, not the core method.
+- [ ] **A generalisation answer for the corrector.** §14.1's holdout covers detection only; ADR-0038
+      §5 says so explicitly, so §13 does not inherit it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
@@ -1425,7 +1448,19 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**P5 is closed and tagged `phase-5-green`. Begin P6 — §12's root-cause tree first.**
+**P6 is under way — §12.1's rule tree is green; §12.2's faulty-variable attribution is next.**
+
+**Why attribution and not stage 2.** §12.1's stage 2 is explicitly "if time", and ADR-0039 decision 5
+already fixed that the tree is the incumbent and the classifier must beat it on the sealed test set to
+replace it. §12.2 has no such competitor and is worth more: it is what turns "an anomaly occurred at
+AWS-042" into "AWS-042's temperature sensor is faulty; pressure and humidity remain trustworthy",
+which §12.2 itself calls the difference between an alert and an *actionable* one. It also completes
+the pair §11.3's narrative already accepts — it takes `root_cause` and `faulty_variable` as two
+independent optional fields, and only one of them can now be filled.
+
+**Wire the tree into the narrative at the same time.** Every paragraph §11.3 currently produces ends
+by refusing its own assessment sentence for want of a root cause. That refusal was correct while §12
+did not exist; now it is merely stale on any row the tree can classify.
 
 **Why the rule tree and not the classifier.** §12.1 ships in two stages and is explicit about the
 order: stage 1 is an **interpretable rule tree** needing no labels and fully auditable; stage 2 is a
