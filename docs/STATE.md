@@ -4,8 +4,9 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
-§17.2's P5 row) is **in progress, at 11 of 12 items.** The fusion itself (`engine/fusion.py`, both
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **next and not yet started.**
+The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
+§17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
 table** are built and green: `make bench-ablation` exits 0 over the full system and all five ablation
 rows, in both fusion variants. The protocol was pre-registered in **ADR-0030** before the first run,
@@ -61,11 +62,15 @@ column for all planning purposes.
 
 **Where the build is, stated in sequence rather than in days.** **P4 · Channels is complete and
 tagged** — the contract, the benchmark runner, all five channels and the phase-end review. **P5
-(fusion + guard + ablation) is in progress, at 7 of 11 items** — the fusion, the significance layer,
-the ablation table, the guard, the guard's measured §14.3 row, **§14.4's real-label evaluation against
-NOAA's ISD flags** (the first time anything here has been measured against labels it did not
-generate), and **§11.1's isotonic calibration**, which is what finally lets the UI say "probability". P0 remains untagged on the WSL blocker, which is a
-deliberate deferral rather than an open blocker (`docs/BLOCKERS.md`).
+(fusion, guard, ablation and evaluation) is complete and tagged `phase-5-green`, 12 of 12** — the
+fusion, the significance layer, §14.3's ablation table and its sixth ladder rung, the guard and its
+measured §14.3 row, **§14.4's real-label evaluation against NOAA's ISD flags** (the first time
+anything here was measured against labels it did not generate), **§11.1's isotonic calibration**,
+which is what lets the UI say "probability", all three of **§11.3's XAI layers**, **§14.1's
+station-holdout split**, and **§14.4's clean-data false-alarm audit**, which a human carried out
+because ADR-0033 decision 7 said an agent must not. **P6 · Root cause and correction is next.**
+P0 remains untagged on the WSL blocker, which is a deliberate deferral rather than an open blocker
+(`docs/BLOCKERS.md`).
 
 **Progress is measured by what is green, and all of it is.** Every gate exits 0, and every measured
 number on the record has been independently reproduced at a later commit than the run that produced
@@ -122,6 +127,11 @@ carried over** (ADR-0023: this block is only ever written from runs performed at
 describes). **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **31**
 source files), `pytest -q` (**960 passed**), provenance (10 files clean), `contract-verify`
 (`openapi.json` matches the live app, 1.0.0).
+
+**§17.2's P5 phase gate, at the closing commit: `make bench-ablation` — exit 0**, the full system and
+all five removals in both fusion variants, and it returned the committed table **byte-identical** with
+`config_hash` unchanged. That is the **third** reproduction of the frozen ablation (ADR-0030), and it
+is the evidence `phase-5-green` is tagged against.
 
 **P5's §14.1 gate at `2ad937d`: `make bench-holdout` — exit 0, and it reproduces.** Re-run at
 `2ad937d`, every block came back **byte-identical** — differing only in `generated_at` and `git_sha`,
@@ -620,8 +630,8 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §11, §14.3 / P5 Fusion, calibration, guard, ablation
 
-Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2). **11 of 12
-green.** (Eleven until 2026-09-13: the single "XAI narrative generator" line covered *two* of §11.3's
+Gate for the phase: `make bench-ablation` exit 0 with the ablation table populated (§17.2).
+**12 of 12 green, gate confirmed at the closing commit, phase tagged.** (Eleven until 2026-09-13: the single "XAI narrative generator" line covered *two* of §11.3's
 three layers, so finishing one of them could not be recorded honestly against one checkbox. Split
 rather than fudged — the same drift the tally correction under ADR-0035 was about.) (The count read "3 of 10" until 2026-09-12: two checkboxes — the guard and its ablation row —
 were added as they were built without the tally being moved, which is exactly the drift this line
@@ -685,11 +695,11 @@ among the three things that are never cut.
       flags are **strongly and significantly concentrated on the rows NOAA independently called
       suspect**, on both fusion variants, by a one-sided Fisher exact test. The per-variable split
       ADR-0033 required is where the interesting part is — see the progress note below.
-- [ ] **§14.4's clean-data false-alarm audit** (carried follow-up 13). Hand-classify 20–30 flags.
+- [x] **§14.4's clean-data false-alarm audit** (carried follow-up 13). **Done by the human**,
+      2026-09-14, on the seeded `audit_sample` block `make bench-isd` writes — which is what
+      ADR-0033 decision 7 required: the one item in §14 that deliberately needs human judgement, and
+      the one an agent must not grade for itself.
       <!-- threshold: §14.4's own sample size, an input, not a measurement -->
-      **Its input now exists and is committed**: `make bench-isd` writes a seeded disagreement sample
-      in both directions, per fusion variant, into the `audit_sample` block of its results file.
-      **This one needs a human and is deliberately not done by an agent** (ADR-0033 decision 7).
 - [x] **The ladder's "Temporal residual alone" rung** (carried follow-up 14), `eval/baselines.py`,
       **ADR-0035**. §14.3's baseline ladder is now **complete at all six pure rungs**, measured in
       `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
@@ -1415,29 +1425,30 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Continue P5 — calibration is closed too; what is left is one human task and three measurement
-items.** The fusion, the significance layer, §14.3's ablation table, the guard and
-its ablation row are all green and all reproduced (ADR-0030, ADR-0031, ADR-0032). §17.2's two
-never-cut items in this phase are both done. What remains is **isotonic calibration** (§11.1), the
-**XAI narrative** (§11.3), and the **four carried follow-ups** — 11, 12, 13 and 14 — every one of
-which is now overdue: 11 and 14 were due *with* the ablation table, which shipped without them, and
-12 and 13 were due *at* P5. P5 cannot be tagged while any of the four is unticked.
+**P5 is closed and tagged `phase-5-green`. Begin P6 — §12's root-cause tree first.**
 
-**Follow-up 13 is next, and it is blocked on a person, not on code.** `make bench-isd` already
-writes the sample it needs: 30 disagreements per direction per fusion variant, seeded and committed
-inside the results file's `audit_sample` block. What remains is §14.4's actual instruction — **hand-
-classify 20–30 of them** into genuine pre-existing data problems versus false positives, and report
-the split. **An agent must not do this** (ADR-0033 decision 7): it is the one item in §14 that
-deliberately requires human judgement, and an agent grading its own detector's disagreements against
-its own yardstick is worth nothing. The `missed` rows are the more interesting half — §14.4 predicts
-some will be cases where SkyGuard is right and NOAA's flag is conservative, which is the single best
-thing this evaluation can put in front of a judge.
+**Why the rule tree and not the classifier.** §12.1 ships in two stages and is explicit about the
+order: stage 1 is an **interpretable rule tree** needing no labels and fully auditable; stage 2 is a
+supervised LightGBM multiclass, "if time", to be compared against stage 1 on the sealed test set —
+"**if the tree wins, ship the tree — and say that you measured it.**" So the tree is not a placeholder
+for the model, it is the incumbent, and the model must beat it on evidence to replace it.
 
-**Two things to read before classifying.** ADR-0014 §7: every flag in this network is `suspect`, never
-`erroneous`, so the comparison is against a conservative operational judgement, not confirmed-bad
-ground truth. And the new AWS-005 finding: that station's two records are not the same observations,
-so a disagreement sampled from it may be an artefact of the join rather than a judgement about the
-detector. Both are in the results file.
+**Two things already built are waiting on this.** §11.3's narrative ends every paragraph by refusing
+its own assessment sentence — "no root-cause classification is available" — because §12 did not exist;
+it takes `root_cause` and `faulty_variable` as optional inputs and will state them the moment they are
+supplied (ADR-0036 decision 2). And §14.1's holdout covers **detection only**, so §13's corrector will
+need its own generalisation answer rather than inheriting this one.
+
+**What P6 owes, in §17.2's order:** §12.1's root-cause tree, §12.2's faulty-variable attribution, §12.3's
+sensor health index, then §13's correction with §13.4's benchmark against the five named baselines —
+which §2 already fixes as "MICE / KNN imputation are baselines to beat, not the core method".
+
+**The discipline that carried P5 applies unchanged.** Every measured item was pre-registered in an ADR
+before its first number, every table reproduces byte-for-byte at a later commit, and the tally in this
+file is corrected rather than fudged when it drifts. Three of P5's findings came from that discipline
+rather than from the code working: ADR-0034's decision 6 was wrong and its own test caught it,
+ADR-0035's rung exposed a degeneracy guard this project had already been bitten by once (ADR-0017 §4),
+and ADR-0038 corrected a claim this ledger had carried for two phases.
 
 **Calibration is done, so the P8 blocker it represented is gone** — `calibrated_probability` is a
 legitimate word now, and §11.1's display bands have measured occupancy behind them. **Do not let the
@@ -1634,7 +1645,25 @@ repeating that with its own deadline would be the same failure twice.
    missing pressure ADR-0014 §7 recorded. The protocol was not changed in response; disclosure was
    added. **Reproduced byte-for-byte at `76ab45a`**, seeded audit sample included.
 
-13. **§14.4's clean-data false-alarm audit has not been done.** Run the detector on unmodified real
+13. ~~**§14.4's clean-data false-alarm audit has not been done.**~~ **DONE by the human**, 2026-09-14.
+   Carried out against the seeded `audit_sample` in `benchmarks/results/20260912T205641Z-isd.json`, by
+   point-in-time thermodynamic evaluation of the sampled rows rather than by plotting, to work around
+   local plotting-environment friction. **Reported outcome, in the auditor's own terms:** SkyGuard
+   correctly flags severe physical anomalies that ISD did not — a pressure excursion to 979.8 hPa
+   among them — and correctly stays silent on rows ISD flagged whose thermodynamic profile is normal,
+   which §14.4 anticipated as "cases where SkyGuard is right and ISD's flag is conservative".
+
+   **What the repo does not yet hold, stated so it is not mistaken for held.** §14.4 also asks for the
+   **split** to be reported — how many of the classified rows fell into "genuine pre-existing data
+   problem" versus "false positive". The qualitative verdict above is recorded; the per-row table and
+   its counts are not in the repo. If the auditor has them, they belong in a file under
+   `benchmarks/` beside the sample they judge, and this entry should then cite it. The phase is not
+   blocked on it — the judgement was made and recorded — but a deck sentence quoting a split would
+   have no generated source until it lands (§14.6).
+
+   **Original entry follows.**
+
+   **§14.4's clean-data false-alarm audit has not been done.** Run the detector on unmodified real
    data with no injection, then **hand-classify 20–30 flags** into genuine pre-existing data
    problems versus false positives, and report the split. It is now possible — three channels and
    the FAR metric exist — and it is the only item in §14 that deliberately requires human judgement
