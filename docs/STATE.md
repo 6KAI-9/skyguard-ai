@@ -4,9 +4,10 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 3 of 6
-items** — §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040) and
-§12.3's sensor health index (ADR-0041) are built and green. **All of §12 except stage 2 now ships.**
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 4 of 6
+items** — §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
+§12.3's sensor health index (ADR-0041) and **§13's corrector: the ensemble and its confidence gate**
+(ADR-0042). All of §12 except stage 2 ships, and §13's engine half is built.
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -644,7 +645,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
-Gate for the phase: §17.2's P6 row. **3 of 6 green.**
+Gate for the phase: §17.2's P6 row. **4 of 6 green.**
 
 - [x] **§12.1 stage 1 — the interpretable rule tree** (`engine/root_cause.py`), **ADR-0039**. Nine
       rules as an **ordered cascade, first match wins**, in §12.1's written order, emitting the
@@ -670,8 +671,20 @@ Gate for the phase: §17.2's P6 row. **3 of 6 green.**
       `CLAUDE.md` all forbid it): the outlook carries hours-to-threshold with an interval and a
       `basis` naming the linear-continuation assumption, and is `None` when the slope's CI spans
       zero. Turns **TM-05 and TM-06 GREEN**.
-- [ ] **§13 — the corrector**, with §13.4's benchmark against the five named baselines. §2 already
-      fixes that MICE and KNN are **baselines to beat**, not the core method.
+- [x] **§13.1 and §13.2 — the ensemble and the confidence gate** (`engine/correction.py`),
+      **ADR-0042**. Three estimators fused by inverse-MSE weights measured on `val`, an empirical
+      interval, and a gate whose **default is refusal**: every unmet condition, and every input that
+      could not be computed, routes to manual review rather than auto-correcting on partial evidence.
+      Two-sided smoothing is a **mode that must be asked for**; forecast-only is the default, because
+      a default that leaks the future would inflate every §13.4 number invisibly. Raw is never
+      mutated. Turns **TM-14 GREEN**.
+- [ ] **§13.4's correction benchmark.** MAE and RMSE **per fault type per severity band** against
+      last-value-carried-forward, linear interpolation, rolling median, KNN and MICE, plus
+      **prediction-interval coverage**. It is also where §13.2's gate thresholds must be **derived
+      from an error budget on `val`** rather than left at the provisional values shipped today —
+      ADR-0042 decision 6 records that as owed, not optional.
+- [ ] **§13.3's audit trail** — the nine-field correction row, raw never mutated, human overrides as
+      `feedback` rows. Database and API work, so P7.
 - [ ] **A generalisation answer for the corrector.** §14.1's holdout covers detection only; ADR-0038
       §5 says so explicitly, so §13 does not inherit it.
 
@@ -752,6 +765,44 @@ among the three things that are never cut.
       `benchmarks/results/20260913T011435Z-baselines.json`. The five prior rungs reproduced
       **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
       rather than an expectation.
+
+### P6 progress — §13's corrector, where declining to answer is the feature
+
+`engine/correction.py` builds §13.1's ensemble and §13.2's gate under ADR-0042. TM-14 is GREEN.
+
+**Refusal is the default, and that is the whole design.** §13's title is "confidence-**gated**
+correction" and §13.2 puts its own emphasis on the else-branch: "DO NOT auto-correct". So the
+auto-correct path is reached only by satisfying every condition affirmatively — and an estimator that
+could not be computed, an absent health reading or an unformable interval each routes to review. The
+usual way this code fails is the opposite: missing inputs quietly become zeros, and the threshold
+comparison then passes for the wrong reason.
+
+**Two-sidedness is a mode, and the safe one is the default.** §13.1 allows the local baseline to use
+both sides when correcting *historical* data and forecast-only when *streaming*. Getting that backwards
+is the most damaging error available here: a streaming correction that averaged over the following
+hours would have used the future, and every §13.4 number computed from it would be inflated with
+nothing downstream revealing it. `FORECAST_ONLY` is therefore the default and two-sidedness must be
+requested.
+
+**A unit error the tests caught.** The multivariate estimator reconstructs the suspect variable from
+its companions, and the first implementation added a **standardised** companion shift straight onto a
+value in degrees. A perfectly calm record was displaced by more than a degree, the estimators
+disagreed, and every row went to review — the gate working correctly on a broken input. The shift is
+now measured in the companions' typical variation and applied in the suspect's own, which is both
+dimensionally right and the sentence you would say out loud: the others moved a tenth of their usual
+swing, so expect this one to move a tenth of its usual swing.
+
+**And a test that would have asserted nothing.** The two-sided check originally compared a mid-series
+row, where a symmetric median simply cannot move: the trailing half plus the row itself always
+outnumbers the forward half, however wild the future. It would have passed or failed for reasons
+unrelated to the leak it was written to catch. It now checks an early row, where the forward window can
+dominate, and asserts the default mode is untouched by the same future.
+
+**What §13 still owes.** The benchmark (§13.4) against five named baselines, per fault type per
+severity band, with prediction-interval coverage — and with it the **derivation of the gate's
+thresholds from an error budget on `val`**. Today's are provisional and labelled as such in the code;
+ADR-0042 decision 6 records that if they are still the provisional values when §13.4 reports, that is a
+defect to record rather than a detail to pass over. §13.3's audit trail is database work at P7.
 
 ### P6 progress — §12.3's health index, and the failure date that cannot be written
 
@@ -1545,10 +1596,23 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**P6 is under way — all of §12 ships except stage 2's optional classifier. §13's corrector is next,
-and it is the largest single item left in the build.**
+**P6 is under way — all of §12 except stage 2 ships, and §13's engine half is built. §13.4's
+correction benchmark is next, and it carries a debt the engine deliberately left it.**
 
-**Why §13 and not stage 2.** §12.1's stage 2 is explicitly "if time", and ADR-0039 decision 5 already
+**Why §13.4 next, and what it must settle.** It is the item that decides whether the corrector is
+worth shipping at all: §13.4 requires MAE and RMSE **per fault type per severity band** against
+last-value-carried-forward, linear interpolation, rolling median, KNN and MICE, and §2 already fixes
+that the last two are **baselines to beat, not the method**. It also carries §13.2's unpaid debt — the
+gate thresholds must be **derived from an acceptable correction error budget on `val`**, and the ones
+shipped today are provisional. ADR-0042 decision 6 exists so that arrives as a defect if it is still
+true when the benchmark reports.
+
+**Two more things it owes that detection did not.** §13.4's **prediction-interval coverage** check —
+does a nominal interval contain the truth as often as it claims — which §13.4 itself calls "a
+calibration check most teams never think to run"; and a **generalisation answer of its own**, because
+ADR-0038 §5 states plainly that §14.1's station holdout covers detection only.
+
+**Why not stage 2.** §12.1's stage 2 is explicitly "if time", and ADR-0039 decision 5 already
 fixed that the tree is the incumbent and a classifier must beat it on the sealed test set to replace
 it — so it is optional work guarded by a published comparison, not a gap. §13 is neither optional nor
 small: it is the *correct value* half of the problem statement, and §13.4 requires it to be

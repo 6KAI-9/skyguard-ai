@@ -29,7 +29,7 @@ never move from `RED` to `GREEN` by weakening the test (§1.1).
 | TM-11 | **`Td > T` injected** | Layer-0 hard flag, score 1.0, no ML invoked | `unit/test_qc_layer0.py` | P1 | GREEN |
 | TM-12 | **Persistent genuine extreme (real heatwave from history)** | **NOT flagged.** Counted in EEPR. | `regression/test_eepr.py` | P5 | TODO |
 | TM-13 | **Real cyclone pressure drop from history** | **NOT flagged** | `regression/test_eepr.py` | P5 | TODO |
-| TM-14 | Low-confidence correction case | Routed to manual review, **not** auto-corrected | `unit/test_correction.py` | P6 | TODO |
+| TM-14 | Low-confidence correction case | Routed to manual review, **not** auto-corrected | `unit/test_correction.py` | P6 | GREEN |
 | TM-15 | Sensor recovers after fault window | Health recovers, alert closes | `unit/test_health.py` | P6 | TODO |
 | TM-16 | Duplicate timestamp | Rejected at ingestion | `integration/test_ingestion_pipeline.py` | P7 | TODO |
 | TM-17 | Out-of-order timestamp | Rejected or explicitly reordered — never silently accepted | `integration/test_ingestion_pipeline.py` | P7 | TODO |

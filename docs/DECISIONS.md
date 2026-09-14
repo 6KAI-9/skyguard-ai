@@ -3443,3 +3443,78 @@ discipline as decision 4, one level up. TM-06 is the test.
 per-variable health, its penalty decomposition, the Theil–Sen slope with interval, a risk level and a
 labelled outlook. `docs/TESTING_MATRIX.md` TM-06 moves to GREEN and TM-05's outstanding maintenance
 half is satisfied. §12.4's trust score, which aggregates this to station level, is a later item.
+---
+
+## ADR-0042 — §13's corrector: refusal is the default, and two-sidedness is a mode you must ask for
+
+**Date:** 2026-09-15 (P6, ROADMAP §13.1, §13.2)
+
+**Context.** §13 is "confidence-gated correction": three independent estimators fused by inverse-MSE
+weighting, then a gate that either auto-corrects or routes to manual review. This ADR covers §13.1 and
+§13.2. §13.4's benchmark against five named baselines is a separate runner with its own
+pre-registration, and §13.3's audit trail is database and API work at P7.
+
+### 1. The gate's default is refusal, and every unmet condition routes to review
+
+§13.2 states the rule with its own emphasis: "ELSE route to manual_review queue — **DO NOT
+auto-correct**." That is not only about the three named conditions failing. An estimator that could not
+be computed, a missing health input, a prediction interval that could not be formed — every one routes
+to review rather than auto-correcting on partial evidence.
+
+This is the inverse of how such code usually fails. The tempting implementation computes a confidence,
+compares it to a threshold, and auto-corrects when the comparison happens to pass; absent inputs then
+silently become zeros and the comparison passes for the wrong reason. Here the auto-correct branch is
+reached only when **every** condition is affirmatively satisfied, and TM-14 is the test.
+
+### 2. Two-sided smoothing is a mode, and the safe one is the default
+
+§13.1's second estimator "uses *both* sides when correcting historical data; forecast-only when
+streaming". Getting that backwards is the single most damaging error available in this module: a
+streaming correction that quietly averages over the following hours has used the future, and every
+benchmark number computed from it is inflated in a way nothing downstream would reveal.
+
+So the mode is an explicit argument and the **default is forecast-only** — the restrictive one. A
+caller correcting a historical archive must ask for two-sided deliberately. A default that leaks is a
+default that will eventually ship.
+
+### 3. Inverse-MSE weights come from clean validation data, never from the row being corrected
+
+§13.1: "Fuse by inverse-MSE weighting, where each estimator's MSE is measured on clean validation
+data." The weights are an input supplied by the caller from `val`, not fitted here and never
+re-estimated per row. Fitting them on the row being corrected would be choosing whichever estimator
+best matches the value we already suspect is wrong — a circularity that would look like accuracy.
+
+### 4. The interval is empirical, and the raw value is never touched
+
+§13.2: "prediction_interval ← empirical residual quantiles of the fused estimator on val." Empirical
+quantiles rather than a Gaussian assumption, because §10.3 already established that the residual
+distributions here are not normal and that assuming otherwise is what a robust estimator exists to
+avoid.
+
+§13.3: "Raw is **never** mutated." The corrector returns a correction *beside* the raw value and does
+not modify the frame it was given. A test asserts the input is unchanged, because that is the property
+a future refactor is most likely to break while every other test still passes.
+
+### 5. The multivariate estimator is why the ensemble is worth having, and §12.2 is what aims it
+
+§13.1's third estimator regresses the suspect variable on the other two plus lags, and its rationale is
+the physics §10.4 already uses for detection: "Powerful precisely because a single-sensor fault leaves
+the others intact: if T is bad but P and RH are good, `e` and the recent trajectory reconstruct T."
+
+That makes §12.2's attribution the natural input — it says *which* sensor is suspect, so the other two
+can reconstruct it. The corrector therefore takes the suspect variable as an argument rather than
+guessing it, and the two components stay separately testable.
+
+### 6. The thresholds are inputs now, and must be **derived** at the benchmark
+
+§13.2: "Thresholds `tau` are chosen on val by fixing an acceptable correction error budget, **not by
+eyeballing**." No such budget can be fixed before the estimators have been measured, so they are
+declared inputs with stated provisional values here, and §13.4's benchmark is where they are derived
+from an error budget on `val`.
+
+Registered now so the derivation is owed rather than assumed: if the shipped thresholds are still the
+provisional ones when §13.4 reports, that is a defect to be recorded, not a detail to pass over.
+
+**Consequences.** `backend/app/engine/correction.py` joins the engine surface and its 90% floor,
+emitting a fused estimate, an interval, a confidence and an auto-correct-or-review decision per row.
+`docs/TESTING_MATRIX.md` TM-14 moves to GREEN. §13.4's benchmark and §13.3's audit trail follow.
