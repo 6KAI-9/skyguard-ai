@@ -3706,3 +3706,10 @@ pascals would choose different neighbours than in hectopascals. Standardising is
 weighting. The test now asserts that property, unit invariance, and fails when the standardisation
 is removed. No number existed when this was found, so the protocol is unchanged and still
 pre-registered.
+
+**Second correction, before the first run (same day).** Decision 5 kept §13.4's cells as fault type
+× severity band, and a `COMMUNICATION` cell would then pool temperature, pressure and humidity errors
+into one MAE: degrees, hectopascals and percent averaged together, the same unit error decision 7
+found in the gate. **Cells are therefore variable × fault type × severity band**, and the summary is a
+mean over cells *per variable*. This refines the breakdown §13.4 asks for rather than departing from
+it, and it was settled while writing the runner, before any number existed.

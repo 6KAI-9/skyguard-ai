@@ -20,7 +20,8 @@ UV := uv
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
         provenance contract contract-verify ci ci-python frontend-lint frontend-build \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
-        bench-ablation bench-guard bench-isd bench-calibration bench-holdout \n        bench-report hooks clean
+        bench-ablation bench-guard bench-isd bench-calibration bench-holdout bench-correction \
+        bench-report hooks clean
 
 ## ---------------------------------------------------------------------------
 ## Setup
@@ -204,6 +205,9 @@ bench-calibration:  ## P5 gate — the section 11.1 isotonic calibration row
 
 bench-holdout:  ## P5 gate — the section 14.1 station-holdout split
 	$(UV) run python scripts/bench_holdout.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
+
+bench-correction:  ## P6 gate — the section 13.4 correction benchmark against five named baselines
+	$(UV) run python scripts/bench_correction.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
 
 bench-report:  ## P9 — generate docs/BENCHMARKS.md from results JSON
 	@echo "make bench-report: not implemented until P9 (ROADMAP section 14.6)." >&2; exit 1
