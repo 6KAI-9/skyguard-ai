@@ -20,7 +20,15 @@ import datetime as dt
 import polars as pl
 import pytest
 
-from app.engine.correction import CorrectionResult, Decision, Smoothing, correct
+from app.engine.correction import (
+    MAX_INTERVAL_WIDTH,
+    MAX_SPREAD,
+    MEASURED_VARIABLES,
+    CorrectionResult,
+    Decision,
+    Smoothing,
+    correct,
+)
 
 UTC = dt.UTC
 START = dt.datetime(2021, 1, 1, tzinfo=UTC)
@@ -106,6 +114,23 @@ def test_an_unhealthy_contributing_sensor_blocks_auto_correction() -> None:
 def test_a_wide_interval_blocks_auto_correction() -> None:
     result = _run(_frame(), residual_quantiles=(-50.0, 50.0))
     assert result.decision[40] == Decision.MANUAL_REVIEW
+
+
+def test_the_shipped_thresholds_are_one_per_variable() -> None:
+    """One spread limit across degrees, hectopascals and percent is a unit error (ADR-0043)."""
+    assert set(MAX_SPREAD) == set(MEASURED_VARIABLES)
+    assert set(MAX_INTERVAL_WIDTH) == set(MEASURED_VARIABLES)
+
+
+def test_thresholds_handed_in_replace_the_shipped_ones() -> None:
+    """§13.4 derives the gate on val and applies it to test through this same code path."""
+    disagreeing = pl.Series("t", [95.0] * ROWS, dtype=pl.Float64)
+
+    loosened = _run(_frame(), temporal=disagreeing, max_spread=100.0, max_interval_width=10.0)
+    tightened = _run(_frame(), max_spread=0.0)
+
+    assert loosened.decision[40] == Decision.AUTO_CORRECT
+    assert tightened.decision[40] == Decision.MANUAL_REVIEW
 
 
 # ---------------------------------------------------------------------------

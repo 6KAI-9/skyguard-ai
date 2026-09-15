@@ -40,6 +40,8 @@ import polars as pl
 
 __all__ = [
     "ESTIMATORS",
+    "MAX_INTERVAL_WIDTH",
+    "MAX_SPREAD",
     "MEASURED_VARIABLES",
     "CorrectionResult",
     "Decision",
@@ -97,15 +99,16 @@ class CorrectionResult:
 #: <!-- threshold: half the diurnal period, an input, not a measurement -->
 _WINDOW = 12
 
-#: Provisional gate thresholds. §13.2 requires these to be **derived on val by fixing
-#: an acceptable correction error budget, not by eyeballing**, and that derivation
-#: belongs to §13.4's benchmark, which has not run. They are inputs here and the
-#: derivation is owed (ADR-0042 decision 6).
+#: Provisional gate thresholds, **one per variable**: a single spread limit applied to
+#: degrees, hectopascals and percent was a unit error (ADR-0043 decision 7). §13.2
+#: requires these to be **derived on val by fixing an acceptable correction error
+#: budget, not by eyeballing**, and that derivation belongs to §13.4's benchmark. Until
+#: it runs they are inputs, and the derivation is owed (ADR-0042 decision 6).
 #: <!-- threshold: provisional, pending §13.4's error-budget derivation -->
-_MAX_SPREAD = 1.0
+MAX_SPREAD: Mapping[str, float] = {"temperature": 1.0, "pressure": 1.0, "humidity": 1.0}
 
 #: <!-- threshold: provisional, pending §13.4's error-budget derivation -->
-_MAX_INTERVAL_WIDTH = 4.0
+MAX_INTERVAL_WIDTH: Mapping[str, float] = {"temperature": 4.0, "pressure": 4.0, "humidity": 4.0}
 
 #: <!-- threshold: provisional, pending §13.4's error-budget derivation -->
 _MIN_SENSOR_HEALTH = 50.0
@@ -225,6 +228,8 @@ def correct(
     residual_quantiles: tuple[float, float],
     health: Mapping[str, float],
     smoothing: Smoothing = Smoothing.FORECAST_ONLY,
+    max_spread: float | None = None,
+    max_interval_width: float | None = None,
 ) -> CorrectionResult:
     """§13.1's ensemble and §13.2's gate, per row.
 
@@ -232,6 +237,10 @@ def correct(
     fitted per-station model. `weights` are inverse-MSE weights measured on clean
     `val`; `residual_quantiles` is the fused estimator's empirical interval from the
     same place. Neither is fitted here (ADR-0042 decision 3).
+
+    `max_spread` and `max_interval_width` default to the shipped per-variable values.
+    They are accepted so §13.4 can apply thresholds derived on `val` to `test` through
+    this gate rather than a copy of it.
     """
     _validate(frame, variable, weights, residual_quantiles)
 
@@ -247,6 +256,8 @@ def correct(
         health.get(name) is not None and float(health[name]) >= _MIN_SENSOR_HEALTH
         for name in companions
     )
+    spread_limit = MAX_SPREAD[variable] if max_spread is None else max_spread
+    width_limit = MAX_INTERVAL_WIDTH[variable] if max_interval_width is None else max_interval_width
     quantile_low, quantile_high = residual_quantiles
     interval_width = quantile_high - quantile_low
 
@@ -285,7 +296,7 @@ def correct(
         sharpness = 1.0 / (1.0 + max(interval_width, 0.0))
         score = float(agreement * sharpness * (1.0 if companions_sound else 0.0))
 
-        auto = spread <= _MAX_SPREAD and interval_width <= _MAX_INTERVAL_WIDTH and companions_sound
+        auto = spread <= spread_limit and interval_width <= width_limit and companions_sound
         fused.append(estimate)
         low.append(estimate + quantile_low)
         high.append(estimate + quantile_high)
