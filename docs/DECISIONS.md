@@ -3783,3 +3783,108 @@ gap is untestable until a gap-filling mode exists.
 from `results.derivation`, and a test now fails if the engine and the newest committed derivation
 disagree. `_MIN_SENSOR_HEALTH` stays provisional, named debt as ADR-0043 decision 7 said. The run owes a
 byte-for-byte reproduction of `results` at a later commit.
+
+---
+
+## ADR-0045 — §12.1 stage 2 against the tree: the protocol, fixed before the model exists
+
+**Date:** 2026-09-16 (P6, ROADMAP §12.1)
+
+**Context.** §12.1: "**Stage 2 (if time): supervised LightGBM multiclass** trained on FaultLab labels.
+Report the confusion matrix on the sealed test set and compare against Stage 1. If the tree wins, ship
+the tree — and say that you measured it." ADR-0039 decision 5 already made the tree the incumbent. This
+ADR fixes what "beats" means, on which rows and by which test, while no stage-2 number exists.
+
+Facts checked before writing, from labels rather than from any classifier. All three suites carry the
+same nine stations and cover the same four years with different injections (`dev` seeds 1000–1091,
+`val` 2000–2091, `test` 3000–3091). `dev` is §9.3's "free use during development". On single-type fault
+rows the classes are very unequal: calibration offsets outnumber spikes, drops and multivariate faults
+by well over an order of magnitude in both `dev` and `test`. Rows covered by two different fault types
+are rare.
+
+**Correction to ADR-0043's context.** It says "the 10 test stations". There are **nine**; the count was
+read from a file listing that included the suite's JSON files. No figure in ADR-0043 or ADR-0044 came
+from that count: every number in the results files is computed from the data.
+
+### 1. The question is "given a fault, what kind?", so only fault rows are classified
+
+Root cause is asked of a row that has already been flagged; §11.3's narrative and §15's alert both take
+it as a property of an alert. So the comparison runs on **labelled fault rows** whose labels agree on one
+fault type. A row covered by two different types has no single right answer; it is excluded and the count
+is reported. `MULTIVARIATE` (FaultLab's spelling) is scored as `MULTIVARIATE_INCONSISTENCY` (§12.1's), the
+one mapping ADR-0039 noted between the two enums.
+
+The tree's behaviour on **clean** rows is reported as context, since ADR-0039 decision 4 asks for its
+`UNKNOWN` rate on the clean record too. It is not part of the comparison. Stage 2 is never asked about a
+clean row, because it would have no clean class to answer with.
+
+### 2. Stage 2 learns on `dev`, nothing is selected on `val`, and `test` decides
+
+Stage 2 is fitted on `dev`'s single-type fault rows, pooled over stations. **Nothing is tuned.** LightGBM
+runs at its published defaults, seeded and deterministic, for Channel C's reason: there is no labelled set
+to tune against that is not also a benchmark. The single registered departure is `class_weight=
+"balanced"`, fixed now, because decision 4's metric weights every class equally, and an unweighted fit
+would learn to say "calibration offset" and be right most of the time for no useful reason.
+
+`val` is scored by both classifiers as a second out-of-sample look, so a result that appears only on
+`test` is visible as such. It is never used to choose anything.
+
+§9.3 marks `test/` "Opened ONCE, at Phase 7". This project reads that the way ADR-0015 decision 6 and ADR-0018 decision 1 already do: the seal makes a *changed* suite detectable, and the rule that matters, nothing chosen by looking at `test`, is enforced by what the runner fits and where. Here that is nothing at all: stage 2 is fitted on `dev`, and no choice depends on `val` or `test`.
+
+### 3. Stage 2 reads the feature library and the channel evidence; the tree reads what it always read
+
+Stage 2's inputs are the §10.3 feature frame's numeric columns plus the five channel scores, with station
+identity and raw timestamps excluded; the cyclic clock features stay. The tree reads the observations,
+`sigma_r` from each suite's `MANIFEST.json` (the same scale FaultLab injected against, ADR-0039 decision 3)
+and Channel D's score. Channels are fitted per station on `data/raw`, as every runner here does.
+
+The asymmetry is deliberate and is §12.1's own: stage 2 gets labels and every feature. The comparison asks
+whether that buys anything over nine auditable rules.
+
+### 4. Macro-F1 over the nine classes, with `UNKNOWN` a miss rather than a free pass
+
+The primary metric is **macro-F1** over the nine fault classes on `test`. Macro, because a
+row-weighted figure would be a calibration-offset score.
+
+The tree's `UNKNOWN` counts against recall for the row's true class and is not a prediction of any class,
+so it cannot lift precision either. Abstaining is not winning, as ADR-0043 decision 4 put it. Beside it,
+always: both confusion matrices (the tree's with an `UNKNOWN` column), per-class precision, recall and F1,
+the tree's `UNKNOWN` rate, and the tree's accuracy on the rows it did answer. A tree that is right when it
+speaks and silent too often is a different object from one that is simply wrong, and one figure hides which.
+
+### 5. "Measurably beats" is a bootstrap over fault windows, one-sided, decided now
+
+Rows inside one fault window are not independent: a classifier that reads a drift correctly reads most of
+its hours correctly. So the difference **stage 2 minus tree** in macro-F1 is bootstrapped over **fault
+windows**: labels resampled with replacement, each carrying its rows, both classifiers scored on the same
+resample. A row covered by several windows of the same type belongs to the earliest. 2000 resamples,
+seeded with `BENCHMARK_SEED`.
+
+**Stage 2 ships only if the lower bound of the one-sided 95% interval is above zero.** Otherwise the tree
+ships, and this is reported as the measured result §12.1 asks to be said out loud. The difference, the
+interval and the per-class table are reported whichever way it goes, so a reader can see how much the
+verdict rests on.
+
+### 6. Registered expectation, and the limit on what a win would mean
+
+**Stage 2 is expected to win on `test`.** It learns from the same injectors that produced `test`, and nine
+untuned rules are unlikely to match a supervised fit on in-distribution data. If it wins, the win is
+**in-distribution on synthetic faults**, and that is written beside it. There is no real-label check of
+root cause to run: §14.4's NOAA flags say that an observation is bad, not which of the nine kinds of bad it
+is. The tree keeps an advantage no test here measures: it needs no labels and can say `UNKNOWN` on data
+unlike anything it was built from.
+
+If the tree wins, or stage 2's lead is not significant, the tree ships and nothing is re-specified to
+rescue stage 2 — the discipline ADR-0030 and ADR-0043 already set.
+
+### 7. What ships if stage 2 wins
+
+If decision 5 is met, stage 2 becomes the root-cause classifier for flagged rows. The tree stays in the
+engine as the label-free path: on data unlike FaultLab's, and as the auditable account an operator can read
+beside the model's answer. The API contract is untouched either way: both emit `RootCauseType`, and neither
+changes the frozen OpenAPI.
+
+**Consequences.** `backend/app/engine/root_cause_model.py` holds stage 2 (engine floor, `mypy --strict`).
+`backend/app/eval/root_cause_eval.py` holds the row truth, the confusion matrices, macro-F1 and the window
+bootstrap. `scripts/bench_root_cause.py` and `make bench-root-cause` produce the results file, which owes a
+byte-for-byte reproduction.
