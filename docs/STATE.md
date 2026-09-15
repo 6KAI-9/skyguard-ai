@@ -4,10 +4,11 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 4 of 6
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 5 of 6
 items** — §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
-§12.3's sensor health index (ADR-0041) and **§13's corrector: the ensemble and its confidence gate**
-(ADR-0042). All of §12 except stage 2 ships, and §13's engine half is built.
+§12.3's sensor health index (ADR-0041), **§13's corrector: the ensemble and its confidence gate**
+(ADR-0042), and **§13.4's correction benchmark** (protocol ADR-0043, findings ADR-0044), which
+derived the gate's thresholds on `val` and replaced the provisional ones. Only §12.1's stage 2 remains.
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -645,7 +646,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
-Gate for the phase: §17.2's P6 row. **4 of 6 green.**
+Gate for the phase: §17.2's P6 row. **5 of 6 green.**
 
 - [x] **§12.1 stage 1 — the interpretable rule tree** (`engine/root_cause.py`), **ADR-0039**. Nine
       rules as an **ordered cascade, first match wins**, in §12.1's written order, emitting the
@@ -678,11 +679,13 @@ Gate for the phase: §17.2's P6 row. **4 of 6 green.**
       Two-sided smoothing is a **mode that must be asked for**; forecast-only is the default, because
       a default that leaks the future would inflate every §13.4 number invisibly. Raw is never
       mutated. Turns **TM-14 GREEN**.
-- [ ] **§13.4's correction benchmark.** MAE and RMSE **per fault type per severity band** against
-      last-value-carried-forward, linear interpolation, rolling median, KNN and MICE, plus
-      **prediction-interval coverage**. It is also where §13.2's gate thresholds must be **derived
-      from an error budget on `val`** rather than left at the provisional values shipped today —
-      ADR-0042 decision 6 records that as owed, not optional.
+- [x] **§13.4's correction benchmark** (`eval/imputation.py`, `eval/correction_table.py`,
+      `scripts/bench_correction.py`, `make bench-correction`). Protocol **ADR-0043**, pre-registered
+      and committed before the first number, with two corrections also made before it; findings
+      **ADR-0044**. Every labelled cell masked for every method, ranking over common rows only, cells
+      split by variable, the gate's thresholds **derived on `val`** and now shipped in the engine
+      under a test that fails if they drift from the committed derivation. Reproduction: see the
+      gate-evidence block.
 - [ ] **§13.3's audit trail** — the nine-field correction row, raw never mutated, human overrides as
       `feedback` rows. Database and API work, so P7.
 - [ ] **A generalisation answer for the corrector.** §14.1's holdout covers detection only; ADR-0038
@@ -766,6 +769,39 @@ among the three things that are never cut.
       **identically** under the new `config_hash`, which ADR-0035 decision 3 registered as a check
       rather than an expectation.
 
+### P6 progress — §13.4 measured: a one-hour corrector, and the offsets no method can rank
+
+The benchmark ran under **ADR-0043**, committed (`afe408f`) before a single number existed. Every
+figure is in `benchmarks/results/20260915T194502Z-correction.json` and none is restated here (§14.6).
+
+**Four things the pre-registration caught before the run.** Checking the previous session's draft
+against the scenarios changed the protocol. One fault type dominates the scored hours, so summaries are
+means over cells. Fault windows are long, so abstaining is reported and the ranking uses only common
+rows. `COMMUNICATION` labels name no variable. And the shipped spread limit was one number across three
+units. Two more corrections came while building, still before any number: the stated reason for
+standardising KNN's inputs was wrong, and a test showed it (unit invariance is the property that
+holds). And a fault × band cell would have pooled three units, so cells are split by variable too.
+
+**What the run found** (ADR-0044):
+
+* **The ensemble corrects the first hour of a gap and nothing after it**, exactly as registered.
+  Channel C loses `lag_1h` from the second masked hour, and the quorum fails.
+* **Every calibration-offset cell is unranked.** FaultLab's offsets run to the end of the record, so
+  interpolation, which may not extrapolate, answers none of them. The largest fault type by hours has
+  no ranking, and the protocol is not relaxed to manufacture one.
+* **Where methods can be compared, the ensemble leads on all three variables**, with interpolation
+  close behind on humidity. **KNN and MICE lose to it and to plain interpolation almost everywhere**,
+  so §2's "baselines to beat" is substantiated. Comparable rows are few per cell, and no significance
+  test was registered or added after the fact.
+* **The spread limit barely filters.** The multivariate estimator is by far the least accurate, and the
+  weights correctly silence it, but it still sets the spread. The derived limit admits almost every
+  answered row.
+
+**Debt carried, named rather than hidden.** A gap-filling mode (the ensemble is a one-hour corrector).
+A multivariate estimator or spread definition that makes the gate informative. `_MIN_SENSOR_HEALTH`,
+which an error budget cannot derive. And a generalisation answer for the corrector. Each is its own
+work, measured by ADR-0043 unchanged.
+
 ### P6 progress — §13's corrector, where declining to answer is the feature
 
 `engine/correction.py` builds §13.1's ensemble and §13.2's gate under ADR-0042. TM-14 is GREEN.
@@ -798,11 +834,8 @@ outnumbers the forward half, however wild the future. It would have passed or fa
 unrelated to the leak it was written to catch. It now checks an early row, where the forward window can
 dominate, and asserts the default mode is untouched by the same future.
 
-**What §13 still owes.** The benchmark (§13.4) against five named baselines, per fault type per
-severity band, with prediction-interval coverage — and with it the **derivation of the gate's
-thresholds from an error budget on `val`**. Today's are provisional and labelled as such in the code;
-ADR-0042 decision 6 records that if they are still the provisional values when §13.4 reports, that is a
-defect to record rather than a detail to pass over. §13.3's audit trail is database work at P7.
+**What §13 still owed** at this point — the benchmark and the threshold derivation — is delivered in
+the section above. §13.3's audit trail is database work at P7.
 
 ### P6 progress — §12.3's health index, and the failure date that cannot be written
 
