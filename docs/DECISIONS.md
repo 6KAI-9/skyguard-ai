@@ -3518,3 +3518,179 @@ provisional ones when §13.4 reports, that is a defect to be recorded, not a det
 **Consequences.** `backend/app/engine/correction.py` joins the engine surface and its 90% floor,
 emitting a fused estimate, an interval, a confidence and an auto-correct-or-review decision per row.
 `docs/TESTING_MATRIX.md` TM-14 moves to GREEN. §13.4's benchmark and §13.3's audit trail follow.
+
+
+---
+
+## ADR-0043 — §13.4's correction benchmark: everyone gets the same hole, and abstaining is not winning
+
+**Date:** 2026-09-16 (P6, ROADMAP §13.4)
+
+**Context.** §13.4: "Report MAE and RMSE **per fault type per severity band** against
+last-value-carried-forward · linear interpolation · rolling median · **KNN imputer** · **MICE
+(`IterativeImputer`)** · SkyGuard ensemble. Beating MICE and KNN by measurement is a far stronger
+claim than using them. Include the coverage of the prediction interval... a calibration check most
+teams never think to run."
+
+§2 already fixes the stake: "MICE / KNN imputation are **baselines to beat** in the correction
+benchmark (§13.4), **not the core correction method**." That is a claim this benchmark either
+substantiates or refutes, and it has to be able to refute it.
+
+A first draft of this ADR was written at the end of the previous session and never appended. Before
+appending it, its claims were checked against the scenarios and the corrector as built, and four
+things it did not account for changed the protocol. They are folded in below rather than left for the
+run to discover:
+
+* **The row mix is lopsided.** Across the 10 test stations, `CALIBRATION_OFFSET` windows cover
+  32,943 hours; every other fault type together covers under 5,000. Anything pooled over rows is a
+  calibration-offset number.
+* **Windows are long.** Median hours per window on `val`: `CALIBRATION_OFFSET` 155, `DRIFT` 11,
+  `FROZEN` 8. `SPIKE` and `DROP` are single hours.
+* **The ensemble needs every estimator and every lag.** `correct` routes a row to review unless all
+  three estimators spoke (ADR-0042 decision 1), and Channel C's forecast is `None` unless *every* lag
+  in `LAG_HOURS = (1, 2, 3, 6, 12, 24)` was observed. Inside a masked window, `lag_1h` is masked from
+  the second hour on.
+* **`COMMUNICATION` labels carry no variable** — the outage takes all three.
+
+### 1. Ground truth is the un-injected value; the label decides what is masked and what is scored
+
+FaultLab injects into a copy of the clean record, so `data/raw` at the same `(station, time)` **is**
+the truth. The runner joins it rather than reconstructing anything.
+
+For every label, the cells `[t_start, t_end]` of its `variable` are masked, and those cells are the
+scored rows. A `COMMUNICATION` label (`variable` null) masks and scores all three variables. A cell
+whose `data/raw` truth is itself null — a real gap in the source record — is masked but not scored;
+there is nothing to score it against.
+
+Only labelled cells are scored. Including clean rows would swamp the table with cases where every
+method trivially returns the observed value — a table that looks precise and distinguishes nothing.
+
+### 2. Every method sees the same information, and the suspect value is masked for all of them
+
+KNN and MICE are **imputers**: they reconstruct a value that is absent. SkyGuard's ensemble, left
+alone, would instead see the faulted reading. Comparing those two directly is not a comparison — one
+method has an input the other does not, and which way that cuts depends on the fault.
+
+So **every labelled cell in the scenario is masked for every method, SkyGuard included**, and each is
+asked to fill the same holes from the same surrounding record. The methods, fixed now:
+
+| Method | Definition |
+|---|---|
+| last value carried forward | the most recent unmasked value of the variable; none before the first |
+| linear interpolation | in time between the nearest unmasked values either side; no extrapolation |
+| rolling median | median of unmasked values within ±12 h — **identical to the ensemble's own `local` estimator**, so this row shows what the other two estimators add |
+| KNN | `sklearn` `KNNImputer` at its defaults, per station, on the masked scenario frame |
+| MICE | `sklearn` `IterativeImputer` at its defaults with `random_state=BENCHMARK_SEED`, same frame |
+| SkyGuard | `correction.correct(..., smoothing=TWO_SIDED)`, scored on `fused` whatever the gate decided |
+
+KNN and MICE read `temperature`, `pressure`, `humidity` and the hour-of-day and day-of-year sine and
+cosine, each **standardised on the station's unmasked values** and inverted afterwards. Without that,
+`KNNImputer`'s unscaled distance is a pressure distance, and the result would measure an
+implementation slip rather than the method. Defaults otherwise, for Channel C's reason: there is no
+clean labelled set to tune against that is not also the benchmark.
+
+Channel C is fitted on the station's `data/raw` record and routed out-of-fold, as `bench_channels`
+already does. KNN and MICE fit transductively on the masked scenario record of the same station. The
+two draw on the same station's clean history: Channel C loses its held-out block plus a 168 h purge,
+while KNN and MICE lose only the masked cells, so no method is fed information the others lack.
+
+### 3. The comparison runs in **historical** mode, decided now, with the streaming cost beside it
+
+Linear interpolation is inherently two-sided; it has no forecast-only form. Rolling median and
+SkyGuard both have a mode (ADR-0042 decision 2). Pairing forecast-only SkyGuard against two-sided
+interpolation would understate SkyGuard; pairing two-sided SkyGuard against trailing-only baselines
+would flatter it. Either is arguable **after** seeing the numbers, which is precisely why it is settled
+here.
+
+**Every method runs two-sided**, the regime §13.1 calls "correcting historical data", and the table is
+labelled as that. **The forecast-only SkyGuard row is reported beside it**, outside the ranking, so the
+cost of streaming is visible rather than hidden — the discipline §11.2 imposed on the guard.
+
+### 4. Abstaining is reported, and the ranking is only over rows every method answered
+
+Several methods can return nothing for a cell: carried-forward before the first value, interpolation
+at an edge, rolling median in the middle of a window longer than 24 h, and the ensemble wherever its
+quorum fails. A method scored only on the rows it chose to answer can win by declining the hard ones.
+
+So per cell the table reports, for every method: rows scored, **answer rate**, and MAE / RMSE over the
+rows it answered. **The ranking uses only the common rows** — those every primary method answered —
+with their count shown. A cell with no common rows is marked as such and not ranked. KNN and MICE
+answer every row by construction; that is their property, and it is shown, not normalised away.
+
+### 5. Per fault type per severity band, and never pooled over rows
+
+§13.4 asks for the breakdown, not a headline. Any summary line is a **mean over cells**, never an MAE
+pooled over rows: with calibration-offset windows at 87% of scored hours, a pooled figure would rank
+the methods on one fault type and present it as all nine.
+
+### 6. Prediction-interval coverage is measured against 90%, and under-coverage is the finding
+
+The interval is `fused + (q05, q95)` of the fused estimator's residuals, so its nominal coverage is
+90%. Coverage per cell is the fraction of SkyGuard-answered rows whose truth lies inside it.
+Over-coverage means the interval is wider than it needs to be; **under-coverage means the system is
+overconfident**, which is the direction that matters. Reported as measured, never tuned to look right.
+
+### 7. Weights, interval and gate come from `val`, by rules fixed here, and apply unchanged to `test`
+
+ADR-0042 decisions 3 and 6 left these owed. All are measured on the `val` scenarios, pooled over
+stations, **per variable**.
+
+**Weights and interval.** Rows outside every label and its 24 h lag reach are clean. One clean row in
+every 49 is masked — far enough apart that no masked row sits in another's ±12 h window or 24 h lags
+— and the three estimators are asked for it. Inverse-MSE weights come from their errors; `(q05, q95)`
+from the fused residuals under those weights.
+
+**Registered expectation:** that interval is learned on isolated one-hour holes, so it should
+**under-cover** on long windows. If it does, that is reported, not repaired by widening it on `test`.
+
+**Thresholds are per variable.** The shipped `_MAX_SPREAD = 1.0` is one number applied to degrees,
+hectopascals and percent — a unit error of the same kind the multivariate estimator had before a test
+caught it (ADR-0042). It is recorded as a defect in ADR-0042's provisional values and replaced.
+
+**`tau_width` is not a per-row quantity.** `residual_quantiles` is one pair per call, so the width test
+admits a variable's every row or none. The rule for each variable, registered before any of it runs:
+
+> Over the SkyGuard-answered labelled rows of `val`, choose the **largest** `tau_spread` from the
+> distinct observed spreads such that the rows it auto-corrects number at least 30 and have an MAE no
+> worse than the **best baseline's** MAE on those same rows. `tau_width` is set to that variable's
+> interval width. If no `tau_spread` qualifies, the variable auto-corrects nothing: `tau_width` is set
+> below its width, and the result is reported as a finding.
+
+Largest, because an unnecessarily tight gate sends work to humans for no accuracy gain. Bounded by the
+best baseline — the lowest MAE among the five on those rows — because a corrector that auto-corrects
+worse than linear interpolation has no business auto-correcting at all. The floor of 30 rows is an
+input, not a measurement: it stops a single lucky row from setting the threshold. Derived on `val`,
+applied unchanged to `test` — the discipline ADR-0032 had to learn once for the guard.
+
+**The health threshold is not derived here, and that is stated rather than passed over.** An error
+budget has nothing to say about sensor health. The benchmark supplies **oracle health from the
+labels**: a companion is 100 at a row no label covers and 0 where one does. The gate rows are
+therefore an upper bound on the health condition's behaviour, labelled as one. `_MIN_SENSOR_HEALTH`
+stays provisional, and remains named debt in ADR-0042's list rather than being quietly retired.
+
+### 8. Registered expectations, including the two that would hurt
+
+SkyGuard should beat carried-forward and interpolation on single-hour faults; those are weak, and
+beating them proves little. **MICE and KNN are the real test.**
+
+**The ensemble, as built, is a one-hour corrector.** From the second hour of a masked window Channel C
+has no `lag_1h`, so the quorum fails and the ensemble abstains. Expect its answer rate near 100% on
+`SPIKE` and `DROP` and close to one row per window everywhere else — near zero on
+`CALIBRATION_OFFSET`, where KNN and MICE answer everything, and zero on `COMMUNICATION`, where no
+companion survives for the multivariate estimator. That is a property of the design, found by reading
+it, and the table is where it becomes a number.
+
+If MICE or KNN beats the ensemble on the common rows of some fault type or severity band, **that is
+reported as measured**, and §2's "baselines to beat" becomes a claim this project has refuted about
+itself rather than one it asserts.
+
+Neither result is grounds to re-specify the ensemble within this run. A gap-filling mode — a recursive
+forecast, say, that lets the quorum survive a long window — would be new work under its own ADR,
+measured afterwards by this protocol unchanged. ADR-0030 refused to change its protocol when every
+channel was put at risk of removal; the answer there was to report the result and keep the protocol.
+
+**Consequences.** `backend/app/eval/imputation.py` holds the five baselines and the masking,
+`scripts/bench_correction.py` and `make bench-correction` produce the `test` table and the `val`
+derivation, and the derived per-variable thresholds, weights and interval replace ADR-0042's
+provisional values in `engine/correction.py`. The run owes a byte-for-byte reproduction like every
+other measured artefact here.
