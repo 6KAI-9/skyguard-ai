@@ -3694,3 +3694,15 @@ channel was put at risk of removal; the answer there was to report the result an
 derivation, and the derived per-variable thresholds, weights and interval replace ADR-0042's
 provisional values in `engine/correction.py`. The run owes a byte-for-byte reproduction like every
 other measured artefact here.
+
+**Correction, before the first run (same day).** Decision 2's *reason* for standardising was wrong,
+and a test written to defend it showed so. `KNNImputer`'s `nan_euclidean` distance works on
+differences, so pressure's offset near 1000 hPa never entered it, and pressure's *spread* in hPa is
+comparable to temperature's in °C: on the fixture built to show a "pressure distance", unscaled KNN
+imputed better than scaled. The decision stands for the reason that does hold. Unscaled, each
+column's weight is set by the units it is recorded in, which is an accident rather than a choice.
+The four clock columns, spanning ±1, would be all but ignored, and the same weather recorded in
+pascals would choose different neighbours than in hectopascals. Standardising is the neutral
+weighting. The test now asserts that property, unit invariance, and fails when the standardisation
+is removed. No number existed when this was found, so the protocol is unchanged and still
+pre-registered.

@@ -45,6 +45,7 @@ __all__ = [
     "Decision",
     "Smoothing",
     "correct",
+    "local_baseline",
 ]
 
 FloatArray = npt.NDArray[np.float64]
@@ -146,7 +147,7 @@ def _validate(
         )
 
 
-def _local_baseline(values: FloatArray, smoothing: Smoothing) -> list[float | None]:
+def local_baseline(values: FloatArray, smoothing: Smoothing) -> list[float | None]:
     """§13.1's robust local baseline: a rolling median over the surrounding window.
 
     Median rather than mean for §10.3's stated reason -- the statistic must not be
@@ -174,7 +175,7 @@ def _multivariate(
     """
     companions = [name for name in MEASURED_VARIABLES if name != variable]
     companion_values = {name: _column(frame, name) for name in companions}
-    anchor = _local_baseline(values, smoothing)
+    anchor = local_baseline(values, smoothing)
 
     out: list[float | None] = []
     for index in range(values.size):
@@ -238,7 +239,7 @@ def correct(
     forecast = [
         None if value is None else float(value) for value in temporal.cast(pl.Float64).to_list()
     ]
-    local = _local_baseline(values, smoothing)
+    local = local_baseline(values, smoothing)
     multivariate = _multivariate(frame, variable, values, smoothing)
 
     companions = [name for name in MEASURED_VARIABLES if name != variable]
