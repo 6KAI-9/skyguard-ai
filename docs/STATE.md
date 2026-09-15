@@ -126,20 +126,20 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`60aa010`** (§12.3's health index) on 2026-09-15, and **re-measured rather than carried
-over** (ADR-0023: this block is only ever written from runs performed at the commit it describes).
-**`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **34** source
-files), `pytest -q` (**1007 passed**), provenance (10 files clean), `contract-verify` (`openapi.json`
-matches the live app, 1.0.0). That last one is doing real work this phase rather than sitting green by
-default: ADR-0041 kept `DegradationRisk` out of `app.schemas.common` precisely so an engine item could
-not change the frozen schema as a side effect, and this is the check that would have caught it.
-**`make cov-engine` — exit 0** at the same tree; `root_cause.py`, `attribution.py` and `health.py`
-each clear the stricter engine floor on their own rather than being carried.
+Measured at **`50448aa`** (§13.4 reproduced) on 2026-09-16, **re-measured rather than carried over**
+(ADR-0023). **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **37**
+source files), `pytest -q` (**1057 passed**), provenance (10 files clean), `contract-verify`
+(`openapi.json` matches the live app, 1.0.0). The contract check did real work again: ADR-0043 kept
+`Decision` and `Smoothing` engine-local, and the gate's thresholds became public engine constants
+without touching `app.schemas.common`. **`make cov-engine` — exit 0** at the same tree.
 <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
 
-P6 has no benchmark of its own yet, so this phase carries **no owed reproduction**: §12.1 and §12.2
-are code, tests and two pre-registered ADRs. The first P6 number will arrive with §12.1's stage-1
-versus stage-2 confusion matrices, and that runner will owe one like every other.
+**§13.4 is reproduced, so P6 carries no owed reproduction.** `make bench-correction` at `7148e6c`
+wrote `20260915T202500Z-correction.json`, whose `results`, `protocol` and `config_hash` are identical to
+the first run's `20260915T194502Z-correction.json`; only `generated_at` and `git_sha` differ.
+
+**At the earlier `60aa010`** (§12.3's health index) the same gate was exit 0 over 1007 tests and 34
+source files.
 
 **At the earlier `2ad937d`** (§14.1's station holdout) the same gate was exit 0 over 960 tests and 31
 source files.
