@@ -99,17 +99,32 @@ class CorrectionResult:
 #: <!-- threshold: half the diurnal period, an input, not a measurement -->
 _WINDOW = 12
 
-#: Provisional gate thresholds, **one per variable**: a single spread limit applied to
-#: degrees, hectopascals and percent was a unit error (ADR-0043 decision 7). §13.2
-#: requires these to be **derived on val by fixing an acceptable correction error
-#: budget, not by eyeballing**, and that derivation belongs to §13.4's benchmark. Until
-#: it runs they are inputs, and the derivation is owed (ADR-0042 decision 6).
-#: <!-- threshold: provisional, pending §13.4's error-budget derivation -->
-MAX_SPREAD: Mapping[str, float] = {"temperature": 1.0, "pressure": 1.0, "humidity": 1.0}
+#: The gate's thresholds, **one per variable**, derived on `val` by §13.4's benchmark under
+#: ADR-0043 decision 7, and copied by script from `results.derivation` in
+#: `benchmarks/results/20260915T194502Z-correction.json`. The rule: the largest spread whose auto-corrected rows are no
+#: worse than the best baseline on those rows; the width is the variable's own interval.
+#:
+#: **The spread limit does little work, and that is a measured finding, not a slip.** Spread
+#: is max minus min over the three estimators, so the weakest -- the multivariate one, which
+#: the inverse-MSE weights all but silence -- sets it. It says little about whether the
+#: fused value is right, and the budget is met at a spread that admits almost every row the
+#: ensemble answers on `test` (ADR-0044).
+#: <!-- threshold: derived on val, ADR-0043 decision 7 -->
+MAX_SPREAD: Mapping[str, float] = {
+    "temperature": 32.83339931148132,
+    "pressure": 10.180681818181483,
+    "humidity": 72.34070746747044,
+}
 
-#: <!-- threshold: provisional, pending §13.4's error-budget derivation -->
-MAX_INTERVAL_WIDTH: Mapping[str, float] = {"temperature": 4.0, "pressure": 4.0, "humidity": 4.0}
+#: <!-- threshold: derived on val, ADR-0043 decision 7 -->
+MAX_INTERVAL_WIDTH: Mapping[str, float] = {
+    "temperature": 2.845071473817138,
+    "pressure": 2.219635395905237,
+    "humidity": 17.038972397030467,
+}
 
+#: Not derivable from an error budget -- §13.4 supplies oracle health (ADR-0043 decision 7),
+#: so this stays an input and remains named debt.
 #: <!-- threshold: provisional, pending §13.4's error-budget derivation -->
 _MIN_SENSOR_HEALTH = 50.0
 

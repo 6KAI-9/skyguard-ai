@@ -3713,3 +3713,73 @@ into one MAE: degrees, hectopascals and percent averaged together, the same unit
 found in the gate. **Cells are therefore variable × fault type × severity band**, and the summary is a
 mean over cells *per variable*. This refines the breakdown §13.4 asks for rather than departing from
 it, and it was settled while writing the runner, before any number existed.
+
+---
+
+## ADR-0044 — §13.4 measured: the ensemble is a one-hour corrector, and the offsets cannot be ranked at all
+
+**Date:** 2026-09-16 (P6, ROADMAP §13.4)
+
+**Context.** The first run of ADR-0043's protocol, `benchmarks/results/20260915T194502Z-correction.json`.
+Every figure behind this record is in that file and is deliberately not restated here (§14.6). This
+ADR records what the numbers mean and what was done about them, and it changes nothing in the protocol.
+
+### 1. The registered expectation held: the ensemble answers the first hour of a gap and nothing after
+
+In every cell with multi-hour windows, the ensemble's answered rows are one per window. Single-hour
+faults (`SPIKE`, `DROP`) are answered in full. `COMMUNICATION` is never answered, because no companion
+survives for the multivariate estimator and Channel C loses its lags. This is ADR-0043 decision 8's
+expectation, now measured rather than read off the design.
+
+### 2. Every `CALIBRATION_OFFSET` cell is unranked, and not only because of the ensemble
+
+FaultLab's offsets run to the **last hour of the record**: a miscalibrated sensor stays wrong until it
+is serviced. Linear interpolation has no value on the far side and, under ADR-0043's no-extrapolation
+rule, answers none of those rows. By decision 4 the cells have no common rows and are not ranked.
+Offsets also overlap across severity bands at the same station, so some windows open inside another
+window and even the ensemble's first hour is masked. The largest fault type by hours therefore has no
+ranking. That is reported as it stands. Relaxing interpolation or the common-row rule after seeing it
+is exactly what the protocol exists to forbid.
+
+### 3. Where the methods can be compared, the ensemble leads on every variable, over very few rows
+
+On common rows, the ensemble wins the most cells for temperature and pressure and has the lowest mean
+over cells for all three variables. Linear interpolation is close behind on humidity and wins more
+humidity cells than the ensemble does. **KNN and MICE lose to the ensemble and to plain interpolation
+almost everywhere**, so §2's "baselines to beat" is substantiated. The margin is carried by a
+comparison that is unfair to them in a way §2 already names: they see the same row's companions and
+the clock, not the temporal neighbours. That is the formulation ADR-0043 fixed before the run, and it
+stays.
+
+**The comparable rows are few**: at most one per window per station, so a single cell's ranking is not
+individually reliable. No significance test was registered, and none is added after the fact to
+dress the ranking up. The honest reading is the direction across cells, not any one cell.
+
+### 4. The spread limit barely filters, and the multivariate estimator is why
+
+The weights measured on clean `val` probes put almost all of the fusion on Channel C's forecast, a
+little on the local median, and next to nothing on the multivariate estimator, which is the least
+accurate of the three by a wide margin. Inverse-MSE weighting is doing its job there.
+
+But §13.2's spread is max minus min across the estimators, so the least accurate one sets it. Spread
+therefore says little about whether the *fused* value is right. Decision 7's rule, applied as
+registered, selected a limit that admits almost every row the ensemble answers, and on `test` the gate
+auto-corrects nearly all of them. The results file does not separate the few it holds back by
+cause, spread or oracle health, so no claim is made about which.
+
+This is recorded as a finding about §13.1's third estimator and §13.2's spread definition, not
+repaired in this run. Two remedies are available, each its own work under its own ADR and each to be
+measured by ADR-0043 unchanged: a multivariate estimator that earns its place, or a spread weighted
+the way the fusion is.
+
+### 5. The interval did not under-cover the way decision 6 expected, for a reason that limits the finding
+
+Decision 6 expected an interval learned on isolated one-hour holes to under-cover long windows. It
+could not be tested: the ensemble never answers past the first hour, which is precisely an isolated
+hole. Coverage on the rows it does answer is reported per cell. Whether the interval survives a long
+gap is untestable until a gap-filling mode exists.
+
+**Consequences.** `engine/correction.py`'s `MAX_SPREAD` and `MAX_INTERVAL_WIDTH` are replaced by script
+from `results.derivation`, and a test now fails if the engine and the newest committed derivation
+disagree. `_MIN_SENSOR_HEALTH` stays provisional, named debt as ADR-0043 decision 7 said. The run owes a
+byte-for-byte reproduction of `results` at a later commit.

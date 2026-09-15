@@ -16,6 +16,8 @@ Two tests here carry more than the rest:
 from __future__ import annotations
 
 import datetime as dt
+import json
+from pathlib import Path
 
 import polars as pl
 import pytest
@@ -30,6 +32,7 @@ from app.engine.correction import (
     correct,
 )
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
 UTC = dt.UTC
 START = dt.datetime(2021, 1, 1, tzinfo=UTC)
 ROWS = 72
@@ -120,6 +123,22 @@ def test_the_shipped_thresholds_are_one_per_variable() -> None:
     """One spread limit across degrees, hectopascals and percent is a unit error (ADR-0043)."""
     assert set(MAX_SPREAD) == set(MEASURED_VARIABLES)
     assert set(MAX_INTERVAL_WIDTH) == set(MEASURED_VARIABLES)
+
+
+def test_the_shipped_thresholds_are_the_latest_derivation_on_val() -> None:
+    """§13.2: "chosen on val ... not by eyeballing". The code must match the run that chose them.
+
+    Read from the newest committed §13.4 results file rather than restated here, so a
+    re-derivation that is not carried into the engine fails, and so does an edit to the
+    engine that no run produced.
+    """
+    results = sorted((REPO_ROOT / "benchmarks" / "results").glob("*-correction.json"))
+    assert results, "no §13.4 results file is committed; the thresholds have no derivation"
+    derivation = json.loads(results[-1].read_text(encoding="utf-8"))["results"]["derivation"]
+
+    for variable in MEASURED_VARIABLES:
+        assert MAX_SPREAD[variable] == derivation[variable]["tau_spread"]
+        assert MAX_INTERVAL_WIDTH[variable] == derivation[variable]["tau_width"]
 
 
 def test_thresholds_handed_in_replace_the_shipped_ones() -> None:
