@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **at 7 of 7 items**, untagged —
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **COMPLETE — 7 of 7 items**, tagged `phase-6-green` —
 §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
 §12.3's sensor health index (ADR-0041), **§13's corrector: the ensemble and its confidence gate**
 (ADR-0042), **§13.4's correction benchmark** (protocol ADR-0043, findings ADR-0044), and **§12.1's
@@ -12,7 +12,7 @@ stage 2 measured against the tree** (protocol ADR-0045, findings ADR-0046): **st
 rule registered before it existed, and **§12.4's trust score** (ADR-0047). The trust score is in
 §17.2's P6 row but had no checkbox here until 2026-09-18, so the tally read "5 of 6" when it should
 have read "5 of 7". **The phase-end review (§22) is done: three verified defects, all fixed before
-the tag (ADR-0048).** The gate and the tag remain.
+the tag (ADR-0048).** §17.2's P6 gate is met on both halves at `301e912`, and the phase is tagged.
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -130,7 +130,23 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured on the **§12.4 trust-score commit** on 2026-09-18, on the tree committed as it: **`make
+**§17.2's P6 gate at `301e912` (the phase-end fixes): met, and the phase is tagged `phase-6-green`.**
+- **`pytest backend/tests/integration -q` — exit 0**, 99 passed. Stated plainly: these tests cover the
+  schema, acquisition and the API mocks. No P6 module is reached through the API until P7, so this
+  half of the gate says little about P6 itself.
+- **"Correction benchmark beats ≥3 named baselines" — met** on the re-derived §13.4 run, under both
+  readings ADR-0048 computes.
+- **Both re-runs reproduce byte-for-byte at `301e912`.** `20260918T155937Z-correction.json` matches
+  `20260918T154513Z-correction.json`, and `20260918T155736Z-root_cause.json` matches
+  `20260918T154231Z-root_cause.json`, in `results`, `protocol` and `config_hash`. Only `generated_at`
+  and `git_sha` differ, and the reproductions name the commit that contains the fixes. That repairs
+  the provenance, as predecessors' re-runs did.
+- **`make ci-python` — exit 0** on the committed tree, **1142 passed**, `mypy` clean over **41** source
+  files, provenance clean and contract matching. **`make cov-engine` — exit 0**, with
+  `multivariate.py` fully covered.
+<!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+
+**At the earlier §12.4 trust-score commit** on 2026-09-18, on the tree committed as it: **`make
 ci-python` — exit 0**, ruff and `ruff format --check` clean, `mypy` no issues over **40** source files,
 `pytest -q` **1122 passed**, provenance clean, `contract-verify` matches (1.0.0). **`make cov-engine`
 — exit 0** at the same tree (formatting-only change after it), clear of the engine floor, with
@@ -668,7 +684,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
 Gate for the phase: §17.2's P6 row — `pytest tests/integration -q` and "correction benchmark beats ≥3
-named baselines". **7 of 7 green; the phase-end review is done (ADR-0048); the gate remains.** (The tally read "5 of 6" until 2026-09-18: §12.4's trust score is
+named baselines". **7 of 7 green; the phase-end review is done (ADR-0048); the gate is met; tagged `phase-6-green`.** (The tally read "5 of 6" until 2026-09-18: §12.4's trust score is
 in §17.2's P6 row and never had a checkbox. Added rather than left out, the same drift the P5 tally
 corrections were about.) Carried beyond the phase, and not counted in it: §13.3's audit trail (P7),
 the corrector's generalisation answer, and the tree's blind classes (ADR-0046 §2), each its own work
@@ -1671,7 +1687,7 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Current (2026-09-18): P6 is at 7 of 7, untagged. Next, in this order.**
+**Current (2026-09-18): P6 is complete and tagged `phase-6-green`. P7 is next.**
 
 0. ~~§12.4's trust score~~: **done** (ADR-0047, `engine/trust.py`).
 1. ~~Reproduce §12.1's run~~ — **done** at `516da8a`, byte-identical `results` (gate-evidence block).
@@ -1682,7 +1698,7 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
    - the corrector's multivariate estimator was sign-blind, and is now a fitted regression
      (`engine/multivariate.py`).
    Both benchmarks were re-run on the fixed tree; each owes a reproduction at the fix commit.
-3. **Run §17.2's P6 gate and tag `phase-6-green`** on its exit code. The gate's second half,
+3. ~~Run §17.2's P6 gate and tag~~: **done** at `301e912`, evidence in the gate-evidence block. The gate's second half,
    "correction benchmark beats ≥3 named baselines", is read off the **re-derived** §13.4 run in
    ADR-0048 under both readings computed (five of five on mean MAE, four of five head-to-head).
    The rule was settled after the numbers were seen, and ADR-0048 says so.
