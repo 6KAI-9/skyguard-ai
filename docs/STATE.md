@@ -4,14 +4,14 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **at 6 of 7 items** —
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **at 7 of 7 items**, untagged —
 §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
 §12.3's sensor health index (ADR-0041), **§13's corrector: the ensemble and its confidence gate**
 (ADR-0042), **§13.4's correction benchmark** (protocol ADR-0043, findings ADR-0044), and **§12.1's
 stage 2 measured against the tree** (protocol ADR-0045, findings ADR-0046): **stage 2 ships**, by the
-rule registered before it existed. **§12.4's trust score remains** — it is in §17.2's P6 row and had
-no checkbox here until 2026-09-18, so the tally read "5 of 6" when it should have read "5 of 7".
-Then the phase-end review (§22) and the tag.
+rule registered before it existed, and **§12.4's trust score** (ADR-0047). The trust score is in
+§17.2's P6 row but had no checkbox here until 2026-09-18, so the tally read "5 of 6" when it should
+have read "5 of 7". **The phase-end review (§22) and the gate remain before the tag.**
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -129,7 +129,13 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`516da8a`** (§12.1 stage 2 measured) on 2026-09-18, re-measured: **`make ci-python` —
+Measured on the **§12.4 trust-score commit** on 2026-09-18, on the tree committed as it: **`make
+ci-python` — exit 0**, ruff and `ruff format --check` clean, `mypy` no issues over **40** source files,
+`pytest -q` **1122 passed**, provenance clean, `contract-verify` matches (1.0.0). **`make cov-engine`
+— exit 0** at the same tree (formatting-only change after it), clear of the engine floor, with
+`trust.py` fully covered. <!-- threshold: ROADMAP §16.3 coverage floors, configured in [tool.skyguard.coverage-floors] -->
+
+**At the earlier `516da8a`** (§12.1 stage 2 measured) on 2026-09-18, re-measured: **`make ci-python` —
 exit 0**, ruff and `ruff format --check` clean, `mypy` no issues over **39** source files, `pytest -q`
 **1089 passed**, provenance clean, `contract-verify` matches (1.0.0). `make cov-engine` was **not**
 re-run at this commit: it adds no engine code.
@@ -661,17 +667,22 @@ the same way: by hand-computing the expected value instead of accepting it.
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
 Gate for the phase: §17.2's P6 row — `pytest tests/integration -q` and "correction benchmark beats ≥3
-named baselines". **6 of 7 green.** (The tally read "5 of 6" until 2026-09-18: §12.4's trust score is
+named baselines". **7 of 7 green; the phase-end review and the gate remain.** (The tally read "5 of 6" until 2026-09-18: §12.4's trust score is
 in §17.2's P6 row and never had a checkbox. Added rather than left out, the same drift the P5 tally
 corrections were about.) Carried beyond the phase, and not counted in it: §13.3's audit trail (P7),
 the corrector's generalisation answer, and the tree's blind classes (ADR-0046 §2), each its own work
 under its own ADR.
 
-- [ ] **§12.4 — the trust score.** `observation_trust` and `station_trust` from §12.4's formulae,
-      presented as a **product-level reliability index, explicitly not a scientific standard**
-      (§12.4, §20.1). The field already exists in the frozen contract (`schemas/inference.py`) and
-      the mock fixture; the engine does not compute it. Needs a pre-registered ADR for the penalty
-      weights, which §12.4 leaves open.
+- [x] **§12.4 — the trust score** (`engine/trust.py`), **ADR-0047**, registered before the module.
+      `observation_trust` and `station_trust`, both integers on the frozen `TrustScore` scale, and a
+      **product-level reliability index, explicitly not a scientific standard** (§12.4, §20.1).
+      **Conclusive evidence alone may zero trust; circumstantial evidence may not.** A certain
+      fault (the *calibrated* probability, never the raw score), an unscored row, every variable
+      missing, or every variable physically impossible each reach zero. A dead-health sensor alone
+      cannot. **No benchmark and no accuracy claim**: no label measures reliability, so the tests
+      fix properties instead (bounds, the fixed points, monotonicity, recovery). Three load-bearing
+      lines were mutation-checked, and one test had to be rewritten because its first fixture could
+      not fail. Contract untouched; per-row wiring is P7.
 
 - [x] **§12.1 stage 1 — the interpretable rule tree** (`engine/root_cause.py`), **ADR-0039**. Nine
       rules as an **ordered cascade, first match wins**, in §12.1's written order, emitting the
@@ -1659,10 +1670,9 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 ## Next action
 
-**Current (2026-09-18): P6 is at 6 of 7. Next, in this order.**
+**Current (2026-09-18): P6 is at 7 of 7, untagged. Next, in this order.**
 
-0. **§12.4's trust score**, the last P6 item: ADR first for the penalty weights, test first, then
-   `engine/trust.py`.
+0. ~~§12.4's trust score~~: **done** (ADR-0047, `engine/trust.py`).
 1. ~~Reproduce §12.1's run~~ — **done** at `516da8a`, byte-identical `results` (gate-evidence block).
 2. **§22's phase-end code review** over P6's modules (`root_cause.py`, `root_cause_model.py`,
    `attribution.py`, `health.py`, `correction.py` and their eval/script halves), with verified

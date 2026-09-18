@@ -3951,3 +3951,88 @@ yet: attaching them to alerts is P7, together with section 4's gating.
 **Consequences.** §12.1 is closed at P6 with stage 2 shipping. The run owes a byte-for-byte reproduction
 of `results` at a later commit. The tree's blind classes are carried as a named follow-up, not
 repaired.
+
+---
+
+## ADR-0047 — §12.4's trust score: conclusive evidence alone can zero it, and nothing here is measured
+
+**Date:** 2026-09-18 (P6, ROADMAP §12.4)
+
+**Context.** §12.4 gives two formulae and one presentation rule:
+
+    observation_trust = 100 − anomaly_penalty − missingness_penalty − inconsistency_penalty − degradation_penalty
+    station_trust     = weighted aggregate over recent window and per-variable health
+
+"Present it as a **product-level reliability index**, explicitly not a scientific standard." It leaves
+every penalty's definition and weight open. The frozen contract (`schemas/inference.py`, `TrustScore`)
+already fixes the output: two integers in `[0, 100]`, `observation` and `station`, and its docstring
+says trust "is not the anomaly score inverted". §17.2 lists the trust score in P6's row. It had no
+checkbox in STATE until 2026-09-18, which is how "5 of 6" came to be reported for a phase of seven.
+
+Written before the module and its tests, as every prior §12 and §13 decision was.
+
+### 1. Each penalty is a weight times a term in `[0, 1]`; the sum is clamped, then floored
+
+`observation_trust = floor(clamp(100 − Σ wₖ·tₖ, 0, 100))`. The **floor** is deliberate: rounding to
+the contract's integer can only ever lower trust, never overstate it. Every term and every weight is
+returned beside the total, as §12.3's `HealthReport` does, so a displayed trust can always be taken
+apart into its causes.
+
+### 2. The four terms, and why three of them weigh the full scale
+
+The organising rule: **a term whose evidence is conclusive about this observation may zero trust on
+its own; a term that is only circumstantial may not.**
+
+* **Anomaly — `calibrated_probability`, weight 100.** It is the only number this project may call a
+  probability (ADR-0034), so the penalty has a meaning a raw score could not give it: a row the
+  detector puts at even odds of being a fault has lost half its trust. The raw fused score is never
+  used here; it is an anomaly score, and pricing it in points would be exactly the conflation §11.1
+  forbids. **An unscored row (`None`) takes the full penalty**: an observation the detector could not
+  vouch for is not vouched for, which is ADR-0042's refusal-by-default applied to trust.
+* **Missingness — the fraction of T, P and RH flagged `MISSING`, weight 100.** An observation with
+  every measured variable absent carries nothing to trust. One absent variable of three costs a third.
+* **Inconsistency — the mean over T, P and RH of each variable's Layer-0 severity, weight 100.**
+  `ERRONEOUS` counts 1: a range violation or `Td > T` is a physical impossibility, not a suspicion.
+  `INCONSISTENT` and `DOUBTFUL` count one half: the contract defines them as weaker than erroneous,
+  and Layer 0 does not emit them today, so the half is a declared input rather than a tuned one.
+  `GOOD` and `MISSING` count 0 here; `MISSING` is priced once, by the term above.
+* **Degradation — one minus the lowest §12.3 health among the three variables, weight 25.** A
+  degrading sensor can still read correctly *now*, so this is circumstantial and must not zero trust
+  alone. The weakest variable is used, not the mean, because an observation is only as reliable as its
+  worst sensor. It overlaps the anomaly term, since health contains an EWMA of past anomaly flags, and
+  the cap is what keeps that overlap from dominating.
+
+Three full-scale weights do not turn the formula into a minimum: terms still add, so partial evidence
+from several sources compounds as §12.4's subtraction says it should.
+
+### 3. Station trust is half recent observation trust and half mean per-variable health
+
+`station_trust = floor(½·R + ½·H)`, where `R` is an EWMA of the window's observation trusts, using
+§12.3's own half-life so the two indices forget at the same rate, and `H` is the **mean** of the three
+variables' health. Mean rather than minimum here, deliberately unlike section 2: station trust is the
+station-level summary §12.4 asks for. The per-variable view that §12.3 insists on stays available in
+the health report itself and is not replaced by this number. **An empty window gives `R = 0`**: a
+station with no recent observations has earned no recent trust.
+
+### 4. What makes it correct, since nothing makes it accurate
+
+No labels exist against which a reliability index could be validated. FaultLab labels faults, not
+"how much a consumer should rely on this", and §14.4's NOAA flags do the same. So **no benchmark is
+registered and no accuracy is claimed**, and the weights above are product inputs, marked as such in
+the code (`threshold` markers, §14.6). What the tests fix instead are properties an index of this kind
+must have:
+- it stays in `[0, 100]`;
+- a clean, complete, healthy, confidently-normal row scores the full 100;
+- each term of conclusive evidence alone drives trust to 0;
+- degradation alone cannot;
+- more evidence of any kind never raises trust;
+- station trust recovers as clean observations accumulate.
+
+### 5. Engine-local, contract untouched
+
+`backend/app/engine/trust.py` (`mypy --strict`, engine coverage floor) returns plain values that fit
+`TrustScore`; `app.schemas` and the OpenAPI document are not modified. Computing trust per row in the
+running service, and replacing the mock fixture's values, is P7's wiring.
+
+**Consequences.** §12.4 closes P6's build items. Every UI and deck use of the number must carry
+§12.4's wording, "product-level reliability index", and that is P8's to enforce in the tooltip.
