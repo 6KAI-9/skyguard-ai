@@ -3888,3 +3888,66 @@ changes the frozen OpenAPI.
 `backend/app/eval/root_cause_eval.py` holds the row truth, the confusion matrices, macro-F1 and the window
 bootstrap. `scripts/bench_root_cause.py` and `make bench-root-cause` produce the results file, which owes a
 byte-for-byte reproduction.
+
+---
+
+## ADR-0046 — §12.1 measured: stage 2 ships, and the tree is blind to three of its nine classes
+
+**Date:** 2026-09-18 (P6, ROADMAP §12.1)
+
+**Context.** The first run of ADR-0045's protocol, `benchmarks/results/20260918T144706Z-root_cause.json`.
+Every figure behind this record is in that file and is deliberately not restated here (§14.6). This ADR
+records what the numbers mean and what follows from them. It changes nothing in the protocol.
+
+### 1. Decision 5 is met: stage 2 ships, and the result is in-distribution
+
+On `test`, the one-sided lower bound of the window bootstrap on stage 2's macro-F1 lead is above zero,
+comfortably rather than marginally, and the runner wrote `ships: stage2` mechanically. `val` shows the
+same direction with a bound that also clears zero, so the result does not appear only on `test`.
+This is decision 6's registered expectation, and decision 6's limit applies unchanged: the win is
+**in-distribution on synthetic faults**, scored on suites produced by the injectors stage 2 was trained
+on, and no real-label check of root cause exists to run.
+
+### 2. The tree never predicts `DRIFT` or `MULTIVARIATE_INCONSISTENCY`, and barely `NOISE`
+
+The tree's confusion matrix has an empty column for both classes on both suites. Two of nine classes
+scoring zero F1 caps the tree's macro-F1 before any other class is counted, so a large share of stage 2's
+lead is these two columns rather than better discrimination among classes the tree can reach. That is
+written beside the verdict because it changes what the verdict means: the tree is not a weaker
+classifier over nine classes, it is a classifier over seven. It is very nearly one over six: it names
+`NOISE` on a handful of rows, and almost never on a `NOISE` row. Drift rows go mostly to
+`CALIBRATION_OFFSET`, which is a plausible confusion (a slow drift that has already accumulated looks
+like an offset), and noise rows scatter across the single-hour classes.
+
+The rules exist (ADR-0039), so this is a finding about how they meet FaultLab's injections, not a
+missing branch. Which conditions fail to fire is not diagnosed here: the results file records outputs,
+not which rule declined. Repairing the rules after seeing `test` is the re-specification ADR-0045
+decision 6 forbids. Any change to them is new work under its own ADR, measured by ADR-0045 unchanged.
+
+### 3. Where the tree answers, it is not uniformly worse
+
+On the classes it can reach, the tree's recall on `SPIKE` and `DROP` is higher than stage 2's, at a much
+lower precision: it over-names single-hour faults. On `MISSING` and `COMMUNICATION` both classifiers are
+near perfect, as expected for faults defined by absence. Stage 2's clearest gains are on
+`CALIBRATION_OFFSET`, the largest class, where the tree's `UNKNOWN` answers concentrate, and on the two
+classes of section 2. The per-class table is the reading to take, not the macro figure alone.
+
+### 4. On clean rows the tree names a fault most of the time, which fixes where it may run
+
+Reported as context under ADR-0045 decision 1: on clean `val` and `test` rows, the tree names a fault
+type on a large majority of them. That is not a defect in a root-cause stage. It answers "given a fault,
+what kind?", and a clean row has no answer to give. But it rules out ever running either classifier
+ungated. **Root cause is attached only to rows the fused detector has already flagged**, which is how
+§11.3's narrative and §15's alert already take it. P7's wiring must enforce that, not assume it.
+
+### 5. What ships
+
+Per ADR-0045 decision 7: stage 2 (`engine/root_cause_model.py`) is the root-cause classifier for flagged
+rows. The tree (`engine/root_cause.py`) stays as the label-free path and as the account an operator can
+read beside the model's answer. Where the two disagree, both are shown; the tree's `UNKNOWN` is an answer,
+not a gap to hide. Neither changes the frozen OpenAPI. Nothing in `backend/app` calls either classifier
+yet: attaching them to alerts is P7, together with section 4's gating.
+
+**Consequences.** §12.1 is closed at P6 with stage 2 shipping. The run owes a byte-for-byte reproduction
+of `results` at a later commit. The tree's blind classes are carried as a named follow-up, not
+repaired.

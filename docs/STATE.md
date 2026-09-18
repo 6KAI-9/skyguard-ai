@@ -4,11 +4,14 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **in progress, at 5 of 6
-items** — §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
+**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **at 6 of 7 items** —
+§12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
 §12.3's sensor health index (ADR-0041), **§13's corrector: the ensemble and its confidence gate**
-(ADR-0042), and **§13.4's correction benchmark** (protocol ADR-0043, findings ADR-0044), which
-derived the gate's thresholds on `val` and replaced the provisional ones. Only §12.1's stage 2 remains.
+(ADR-0042), **§13.4's correction benchmark** (protocol ADR-0043, findings ADR-0044), and **§12.1's
+stage 2 measured against the tree** (protocol ADR-0045, findings ADR-0046): **stage 2 ships**, by the
+rule registered before it existed. **§12.4's trust score remains** — it is in §17.2's P6 row and had
+no checkbox here until 2026-09-18, so the tally read "5 of 6" when it should have read "5 of 7".
+Then the phase-end review (§22) and the tag.
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -646,17 +649,33 @@ the same way: by hand-computing the expected value instead of accepting it.
 
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
-Gate for the phase: §17.2's P6 row. **5 of 6 green.**
+Gate for the phase: §17.2's P6 row — `pytest tests/integration -q` and "correction benchmark beats ≥3
+named baselines". **6 of 7 green.** (The tally read "5 of 6" until 2026-09-18: §12.4's trust score is
+in §17.2's P6 row and never had a checkbox. Added rather than left out, the same drift the P5 tally
+corrections were about.) Carried beyond the phase, and not counted in it: §13.3's audit trail (P7),
+the corrector's generalisation answer, and the tree's blind classes (ADR-0046 §2), each its own work
+under its own ADR.
+
+- [ ] **§12.4 — the trust score.** `observation_trust` and `station_trust` from §12.4's formulae,
+      presented as a **product-level reliability index, explicitly not a scientific standard**
+      (§12.4, §20.1). The field already exists in the frozen contract (`schemas/inference.py`) and
+      the mock fixture; the engine does not compute it. Needs a pre-registered ADR for the penalty
+      weights, which §12.4 leaves open.
 
 - [x] **§12.1 stage 1 — the interpretable rule tree** (`engine/root_cause.py`), **ADR-0039**. Nine
       rules as an **ordered cascade, first match wins**, in §12.1's written order, emitting the
       `RootCauseType` enum frozen at P0. No labels anywhere, which is what lets it run on real
       observations. `UNKNOWN` is an answer rather than a failure. Turns `TM-07`, `TM-09` and
       `TM-10` GREEN in the testing matrix and `TM-05` partially.
-- [ ] **§12.1 stage 2 — the supervised LightGBM multiclass**, "if time". **The tree is the
-      incumbent**: stage 2 ships only if it measurably beats it on the sealed test set, with a
-      confusion matrix for both, and if it does not, §12.1 says ship the tree *and say that it was
-      measured* (ADR-0039 decision 5, registered before stage 2 exists).
+- [x] **§12.1 stage 2 — the supervised LightGBM multiclass** (`engine/root_cause_model.py`,
+      `eval/root_cause_eval.py`, `scripts/bench_root_cause.py`, `make bench-root-cause`). Protocol
+      **ADR-0045**, registered before the model existed; findings **ADR-0046**. **Exit 0**, results in
+      `benchmarks/results/20260918T144706Z-root_cause.json`, **`ships: stage2`**: the window
+      bootstrap's lower bound clears zero on `test`, and on `val` too. The win is in-distribution on
+      synthetic faults. Much of it comes from three classes the tree never, or almost never, names
+      (`DRIFT`, `MULTIVARIATE_INCONSISTENCY`, `NOISE`). The tree stays as the label-free path. On
+      clean rows it names a fault most of the time, so **root cause runs only on flagged rows**,
+      and P7's wiring must enforce that.
 - [x] **§12.2 — faulty-variable attribution** (`engine/attribution.py`), **ADR-0040**. §10.4's
       `ΔT / ΔRH / Δe` table first, per-variable residual magnitude second. **Two of the table's four
       rows name no sensor**, so `faulty_variable` is optional by construction — a layer that always
@@ -1628,6 +1647,27 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 `results` block byte-identical to the committed pre-refactor run.
 
 ## Next action
+
+**Current (2026-09-18): P6 is at 6 of 7. Next, in this order.**
+
+0. **§12.4's trust score**, the last P6 item: ADR first for the penalty weights, test first, then
+   `engine/trust.py`.
+1. **Reproduce §12.1's run** byte-for-byte at a later commit than `7d82648`, as every table here
+   has been. The first run names `7d82648`, which does contain the runner, so unlike several
+   predecessors this re-run confirms the numbers and does not have to repair their provenance.
+2. **§22's phase-end code review** over P6's modules (`root_cause.py`, `root_cause_model.py`,
+   `attribution.py`, `health.py`, `correction.py` and their eval/script halves), with verified
+   defects fixed before the tag, as ADR-0029 did for P4.
+3. **Run §17.2's P6 gate and tag `phase-6-green`** on its exit code. The gate's second half,
+   "correction benchmark beats ≥3 named baselines", has to be read off ADR-0044's results by a stated
+   rule rather than asserted, given ADR-0044 §2's unranked offset cells. Settle that rule before the tag.
+
+Then P7: the API and database half, where §13.3's audit trail, the gated attachment of root cause
+to flagged rows (ADR-0046 §4) and the narrative's root-cause wiring all land.
+
+Everything below this line is the history of how P6 was sequenced, kept as the record.
+
+---
 
 **P6 is under way — all of §12 except stage 2 ships, and §13's engine half is built. §13.4's
 correction benchmark is next, and it carries a debt the engine deliberately left it.**
