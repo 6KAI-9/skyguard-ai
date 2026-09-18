@@ -218,9 +218,12 @@ def _outlook(drift: SlopeEstimate, current: float) -> DegradationOutlook:
     if drift.slope is None or not drift.significant or drift.slope == 0.0:
         return DegradationOutlook(None, None, None, basis)
 
-    remaining = _FAILURE_THRESHOLD - abs(current)
-    if remaining <= 0.0:
+    if abs(current) >= _FAILURE_THRESHOLD:
         return DegradationOutlook(0.0, 0.0, 0.0, basis)
+
+    # Toward the threshold on the side the drift is heading: a residual at +3
+    # drifting downward crosses zero and meets -5, not +5 (ADR-0048 finding 1).
+    remaining = _FAILURE_THRESHOLD - math.copysign(1.0, drift.slope) * current
 
     def hours(rate: float) -> float | None:
         return remaining / rate if rate > 0.0 else None

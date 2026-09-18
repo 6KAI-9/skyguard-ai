@@ -192,3 +192,20 @@ def test_it_refuses_a_frame_missing_a_measured_variable() -> None:
 def test_it_refuses_a_scale_that_is_not_positive() -> None:
     with pytest.raises(ValueError, match="positive"):
         classify(_frame(), scales={**SCALES, "temperature": 0.0})
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_the_hour_a_spike_returns_is_not_a_calibration_offset(sign: float) -> None:
+    """P6 phase-end review, finding 2 (ADR-0048).
+
+    The return from a spike is itself a large step, and it does not reverse on the
+    next sample -- the series is back to normal. The first implementation therefore
+    called every recovery hour a CALIBRATION_OFFSET, so each spike alert would have
+    been followed by a false offset alert. The spike tests above only ever looked at
+    the spike's own row.
+    """
+    values = [20.0 + 0.05 * (index % 3) for index in range(ROWS)]
+    values[30] = 20.0 + sign * 2 * SIGMA_R_MULTIPLE
+    verdicts = _verdicts(_frame(values))
+    assert verdicts[30] == (RootCauseType.SPIKE if sign > 0 else RootCauseType.DROP)
+    assert verdicts[31] != RootCauseType.CALIBRATION_OFFSET

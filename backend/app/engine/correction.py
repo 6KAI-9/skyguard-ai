@@ -101,26 +101,24 @@ _WINDOW = 12
 
 #: The gate's thresholds, **one per variable**, derived on `val` by §13.4's benchmark under
 #: ADR-0043 decision 7, and copied by script from `results.derivation` in
-#: `benchmarks/results/20260915T194502Z-correction.json`. The rule: the largest spread whose auto-corrected rows are no
+#: `benchmarks/results/20260918T154513Z-correction.json`. The rule: the largest spread whose auto-corrected rows are no
 #: worse than the best baseline on those rows; the width is the variable's own interval.
 #:
-#: **The spread limit does little work, and that is a measured finding, not a slip.** Spread
-#: is max minus min over the three estimators, so the weakest -- the multivariate one, which
-#: the inverse-MSE weights all but silence -- sets it. It says little about whether the
-#: fused value is right, and the budget is met at a spread that admits almost every row the
-#: ensemble answers on `test` (ADR-0044).
+#: Re-derived after ADR-0048 finding 3. The first derivation's spread was set by a sign-blind
+#: multivariate estimator; with the fitted regression the derived spread limit tightened on
+#: every variable. How much it now holds back on `test` is in the results file, not here.
 #: <!-- threshold: derived on val, ADR-0043 decision 7 -->
 MAX_SPREAD: Mapping[str, float] = {
-    "temperature": 32.83339931148132,
-    "pressure": 10.180681818181483,
-    "humidity": 72.34070746747044,
+    "temperature": 11.639168466389762,
+    "pressure": 5.068638419349895,
+    "humidity": 59.96303528835945,
 }
 
 #: <!-- threshold: derived on val, ADR-0043 decision 7 -->
 MAX_INTERVAL_WIDTH: Mapping[str, float] = {
-    "temperature": 2.845071473817138,
-    "pressure": 2.219635395905237,
-    "humidity": 17.038972397030467,
+    "temperature": 2.6347299505946706,
+    "pressure": 2.4272136589862554,
+    "humidity": 15.414276843707075,
 }
 
 #: Not derivable from an error budget -- §13.4 supplies oracle health (ADR-0043 decision 7),
@@ -182,63 +180,12 @@ def local_baseline(values: FloatArray, smoothing: Smoothing) -> list[float | Non
     return out
 
 
-def _multivariate(
-    frame: pl.DataFrame, variable: str, values: FloatArray, smoothing: Smoothing
-) -> list[float | None]:
-    """§13.1's third estimator: reconstruct the suspect variable from the others.
-
-    "Powerful precisely because a single-sensor fault leaves the others intact." The
-    suspect variable's own recent level sets the offset and the companions' movement
-    since then supplies the change, so a fault in the suspect cannot feed itself.
-    """
-    companions = [name for name in MEASURED_VARIABLES if name != variable]
-    companion_values = {name: _column(frame, name) for name in companions}
-    anchor = local_baseline(values, smoothing)
-
-    out: list[float | None] = []
-    for index in range(values.size):
-        base = anchor[index]
-        if base is None:
-            out.append(None)
-            continue
-
-        # The companions' movement is measured in *their* typical variation and
-        # applied in the suspect's own -- "the others moved a tenth of their usual
-        # swing, so expect this one to move a tenth of its usual swing". Adding a
-        # dimensionless shift straight onto a value in degrees is a unit error, and
-        # it displaced a calm record by more than a degree before a test caught it.
-        own = values[max(0, index - _WINDOW) : index]
-        own_usable = own[np.isfinite(own)]
-        if own_usable.size == 0:
-            out.append(None)
-            continue
-        own_reference = float(np.median(own_usable))
-        own_spread = float(np.median(np.abs(own_usable - own_reference)))
-
-        shifts: list[float] = []
-        for name in companions:
-            column = companion_values[name]
-            history = column[max(0, index - _WINDOW) : index]
-            usable = history[np.isfinite(history)]
-            current = column[index]
-            if usable.size == 0 or not np.isfinite(current):
-                continue
-            reference = float(np.median(usable))
-            spread = float(np.median(np.abs(usable - reference)))
-            shifts.append(0.0 if spread <= 0.0 else (float(current) - reference) / spread)
-
-        if not shifts:
-            out.append(None)
-            continue
-        out.append(base + float(np.mean(shifts)) * own_spread)
-    return out
-
-
 def correct(
     frame: pl.DataFrame,
     *,
     variable: str,
     temporal: pl.Series,
+    multivariate: pl.Series,
     weights: Mapping[str, float],
     residual_quantiles: tuple[float, float],
     health: Mapping[str, float],
@@ -248,8 +195,9 @@ def correct(
 ) -> CorrectionResult:
     """§13.1's ensemble and §13.2's gate, per row.
 
-    `temporal` is Channel C's forecast, supplied by the caller because it needs a
-    fitted per-station model. `weights` are inverse-MSE weights measured on clean
+    `temporal` is Channel C's forecast and `multivariate` is §13.1's regression
+    estimate (`engine.multivariate`), both supplied by the caller because each needs
+    a fitted per-station model (ADR-0048 finding 3). `weights` are inverse-MSE weights measured on clean
     `val`; `residual_quantiles` is the fused estimator's empirical interval from the
     same place. Neither is fitted here (ADR-0042 decision 3).
 
@@ -264,7 +212,9 @@ def correct(
         None if value is None else float(value) for value in temporal.cast(pl.Float64).to_list()
     ]
     local = local_baseline(values, smoothing)
-    multivariate = _multivariate(frame, variable, values, smoothing)
+    regression = [
+        None if value is None else float(value) for value in multivariate.cast(pl.Float64).to_list()
+    ]
 
     companions = [name for name in MEASURED_VARIABLES if name != variable]
     companions_sound = all(
@@ -287,7 +237,7 @@ def correct(
         parts = {
             "temporal": forecast[index],
             "local": local[index],
-            "multivariate": multivariate[index],
+            "multivariate": regression[index],
         }
         present = {name: value for name, value in parts.items() if value is not None}
 
@@ -322,7 +272,7 @@ def correct(
     return CorrectionResult(
         temporal=_series("temporal", forecast),
         local=_series("local", local),
-        multivariate=_series("multivariate", multivariate),
+        multivariate=_series("multivariate", regression),
         fused=_series("fused", fused),
         low=_series("prediction_interval_low", low),
         high=_series("prediction_interval_high", high),

@@ -172,7 +172,13 @@ def _per_variable_flags(
         isolated = large & reverses
         flags["spike"] |= isolated & (change > 0)
         flags["drop"] |= isolated & (change < 0)
-        flags["step"] |= large & ~isolated
+
+        # The hour an isolated excursion returns is a large change that does not
+        # itself reverse, and is not a step either: the series is back where it was
+        # (ADR-0048 finding 2).
+        returning = np.zeros(rows, dtype=np.bool_)
+        returning[1:] = isolated[:-1] & (np.sign(change[1:]) == -np.sign(change[:-1]))
+        flags["step"] |= large & ~isolated & ~returning
 
         # DRIFT and NOISE, over the trailing window ending at each row.
         for index in range(rows):

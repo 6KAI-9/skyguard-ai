@@ -65,10 +65,16 @@ def _temporal(value: float = 20.15) -> pl.Series:
     return pl.Series("temporal", [value] * ROWS, dtype=pl.Float64)
 
 
+def _multivariate(value: float = 20.1) -> pl.Series:
+    """The fitted regression's estimate, supplied by the caller as Channel C's is (ADR-0048)."""
+    return pl.Series("multivariate", [value] * ROWS, dtype=pl.Float64)
+
+
 def _run(frame: pl.DataFrame, **kwargs: object) -> CorrectionResult:
     defaults: dict[str, object] = {
         "variable": "temperature",
         "temporal": _temporal(),
+        "multivariate": _multivariate(),
         "weights": WEIGHTS,
         "residual_quantiles": QUANTILES,
         "health": HEALTHY,
@@ -262,3 +268,22 @@ def test_it_refuses_weights_that_are_not_positive() -> None:
 def test_it_refuses_a_reversed_interval() -> None:
     with pytest.raises(ValueError, match="ordered"):
         _run(_frame(), residual_quantiles=(1.0, -1.0))
+
+
+# ---------------------------------------------------------------------------
+# The multivariate estimate is supplied, not improvised (ADR-0048 finding 3)
+# ---------------------------------------------------------------------------
+
+
+def test_the_multivariate_estimate_is_the_one_handed_in() -> None:
+    """The in-module estimator was sign-blind; the fitted one arrives from the caller."""
+    result = _run(_frame(), multivariate=_multivariate(21.7))
+    assert result.multivariate[40] == pytest.approx(21.7)
+
+
+def test_a_missing_multivariate_estimate_routes_to_review() -> None:
+    values = _multivariate().to_list()
+    values[40] = None
+    result = _run(_frame(), multivariate=pl.Series("m", values, dtype=pl.Float64))
+    assert result.decision[40] == Decision.MANUAL_REVIEW
+    assert result.corrected[40] is None

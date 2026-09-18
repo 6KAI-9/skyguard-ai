@@ -52,8 +52,17 @@ from app.engine.correction import (  # noqa: E402
     correct,
 )
 from app.engine.features import build_features  # noqa: E402
+from app.engine.multivariate import MultivariateModel, estimate, fit_multivariate  # noqa: E402
 from app.eval import imputation as imp  # noqa: E402
-from app.eval.correction_table import BASELINES, RANKED, cell_entry, summarise  # noqa: E402
+from app.eval.correction_table import (  # noqa: E402
+    BASELINES,
+    RANKED,
+    CellKey,
+    cell_entry,
+    cell_rows,
+    companions_healthy,
+    summarise,
+)
 from app.eval.harness import (  # noqa: E402
     BENCHMARK_SEED,
     on_regular_hourly_grid,
@@ -65,7 +74,6 @@ logger = logging.getLogger(__name__)
 
 FloatArray = npt.NDArray[np.float64]
 BoolArray = npt.NDArray[np.bool_]
-CellKey = tuple[str, str, str]
 
 UNIT_WEIGHTS = dict.fromkeys(ESTIMATORS, 1.0)
 HEALTHY = dict.fromkeys(MEASURED_VARIABLES, 100.0)
@@ -84,6 +92,7 @@ def _config_hash() -> str:
             "interval_level": imp.INTERVAL_LEVEL,
             "fit_source": bench_channels.FIT_SOURCE,
             "protocol": "ADR-0043",
+            "multivariate": "ADR-0048: least squares on trailing-median deviations",
         },
         sort_keys=True,
     )
@@ -104,6 +113,7 @@ class Suite:
     cells: dict[str, BoolArray]
     truth: dict[str, FloatArray]
     temporal: dict[str, pl.Series]
+    multivariate: dict[str, pl.Series]
     baselines: dict[str, dict[str, FloatArray]]
 
 
@@ -113,11 +123,17 @@ class Probe:
 
     frame: pl.DataFrame
     temporal: pl.Series
+    multivariate: pl.Series
     rows: npt.NDArray[np.int64]
     truth: FloatArray
 
 
-def load_suite(suite_dir: Path, raw_dir: Path, station: str, channel: TemporalChannel) -> Suite:
+Models = dict[str, MultivariateModel]
+
+
+def load_suite(
+    suite_dir: Path, raw_dir: Path, station: str, channel: TemporalChannel, models: Models
+) -> Suite:
     """Mask one station's suite, join its truth, and run everything `val` cannot change."""
     observed = on_regular_hourly_grid(pl.read_parquet(suite_dir / f"{station}.parquet"))
     labels = pl.read_parquet(suite_dir / f"{station}.labels.parquet")
@@ -142,11 +158,12 @@ def load_suite(suite_dir: Path, raw_dir: Path, station: str, channel: TemporalCh
         cells=cells,
         truth={variable: _array(truth[variable]) for variable in MEASURED_VARIABLES},
         temporal=channel.predict(build_features(masked)),
+        multivariate={v: estimate(models[v], masked) for v in MEASURED_VARIABLES},
         baselines=baselines,
     )
 
 
-def load_probes(suite: Suite, channel: TemporalChannel) -> dict[str, Probe]:
+def load_probes(suite: Suite, channel: TemporalChannel, models: Models) -> dict[str, Probe]:
     """Mask clean probe rows of one variable at a time, so its companions stay intact."""
     rows = imp.clean_probe_rows(suite.masked["time"], suite.labels)
     hole = np.zeros(suite.masked.height, dtype=np.bool_)
@@ -157,13 +174,18 @@ def load_probes(suite: Suite, channel: TemporalChannel) -> dict[str, Probe]:
             pl.when(pl.Series(hole)).then(None).otherwise(pl.col(variable)).alias(variable)
         )
         temporal = channel.predict(build_features(frame))[variable]
-        probes[variable] = Probe(frame, temporal, rows, suite.truth[variable][rows])
+        regression = estimate(models[variable], frame)
+        probes[variable] = Probe(frame, temporal, regression, rows, suite.truth[variable][rows])
     return probes
 
 
 def _run(frame: pl.DataFrame, variable: str, temporal: pl.Series, **kwargs: Any) -> Any:
     settings: dict[str, Any] = {"health": HEALTHY, "smoothing": Smoothing.TWO_SIDED, **kwargs}
     return correct(frame, variable=variable, temporal=temporal, **settings)
+
+
+def _probe_run(p: Probe, variable: str, **kwargs: Any) -> dict[str, FloatArray]:
+    return _parts(_run(p.frame, variable, p.temporal, multivariate=p.multivariate, **kwargs))
 
 
 def _parts(result: Any) -> dict[str, FloatArray]:
@@ -178,33 +200,19 @@ def _spread(parts: dict[str, FloatArray]) -> FloatArray:
     return spread
 
 
-def _companions_healthy(cells: dict[str, BoolArray], variable: str) -> BoolArray:
-    covered = np.zeros(cells[variable].size, dtype=np.bool_)
-    for name in MEASURED_VARIABLES:
-        if name != variable:
-            covered |= cells[name]
-    return ~covered
-
-
 def _probe_derivation(
     own: list[Probe], variable: str
 ) -> tuple[dict[str, float], tuple[float, float]]:
     """Inverse-MSE weights from the estimators' errors, then the fused residual quantiles."""
     unit = [
-        _parts(
-            _run(p.frame, variable, p.temporal, weights=UNIT_WEIGHTS, residual_quantiles=(0.0, 0.0))
-        )
-        for p in own
+        _probe_run(p, variable, weights=UNIT_WEIGHTS, residual_quantiles=(0.0, 0.0)) for p in own
     ]
     errors = {
         name: np.concatenate([u[name][p.rows] - p.truth for u, p in zip(unit, own, strict=True)])
         for name in ESTIMATORS
     }
     weights = imp.inverse_mse_weights(errors)
-    fused = [
-        _parts(_run(p.frame, variable, p.temporal, weights=weights, residual_quantiles=(0.0, 0.0)))
-        for p in own
-    ]
+    fused = [_probe_run(p, variable, weights=weights, residual_quantiles=(0.0, 0.0)) for p in own]
     residuals = np.concatenate(
         [p.truth - f["fused"][p.rows] for f, p in zip(fused, own, strict=True)]
     )
@@ -226,11 +234,12 @@ def derive(val: list[Suite], probes: list[dict[str, Probe]]) -> dict[str, dict[s
                 suite.masked,
                 variable,
                 suite.temporal[variable],
+                multivariate=suite.multivariate[variable],
                 weights=weights,
                 residual_quantiles=quantiles,
             )
             parts = _parts(result)
-            rows = suite.cells[variable] & _companions_healthy(suite.cells, variable)
+            rows = suite.cells[variable] & companions_healthy(suite.cells, variable)
             truth = suite.truth[variable][rows]
             spread.append(_spread(parts)[rows])
             fused_error.append(np.abs(parts["fused"][rows] - truth))
@@ -255,17 +264,6 @@ def derive(val: list[Suite], probes: list[dict[str, Probe]]) -> dict[str, dict[s
     return derivation
 
 
-def _cell_rows(suite: Suite) -> dict[CellKey, BoolArray]:
-    times = suite.masked["time"]
-    keys: dict[CellKey, BoolArray] = {}
-    for row in suite.labels.iter_rows(named=True):
-        window = ((times >= row["t_start"]) & (times <= row["t_end"])).to_numpy()
-        for variable in MEASURED_VARIABLES if row["variable"] is None else (row["variable"],):
-            key = (variable, row["fault_type"], row["severity_band"])
-            keys[key] = keys.get(key, np.zeros(suite.masked.height, dtype=np.bool_)) | window
-    return keys
-
-
 def _corrected(
     suite: Suite, variable: str, entry: dict[str, Any], smoothing: Smoothing
 ) -> dict[str, FloatArray]:
@@ -274,6 +272,7 @@ def _corrected(
         suite.masked,
         variable,
         suite.temporal[variable],
+        multivariate=suite.multivariate[variable],
         smoothing=smoothing,
         weights=entry["weights"],
         residual_quantiles=tuple(entry["residual_quantiles"]),
@@ -282,7 +281,7 @@ def _corrected(
     )
     parts = _parts(result)
     decided = result.decision.to_numpy() == Decision.AUTO_CORRECT.value
-    parts["auto"] = (decided & _companions_healthy(suite.cells, variable)).astype(np.float64)
+    parts["auto"] = (decided & companions_healthy(suite.cells, variable)).astype(np.float64)
     return parts
 
 
@@ -294,7 +293,7 @@ def score_test(test: list[Suite], derivation: dict[str, dict[str, Any]]) -> dict
             variable: {s: _corrected(suite, variable, derivation[variable], s) for s in Smoothing}
             for variable in MEASURED_VARIABLES
         }
-        for key, rows in _cell_rows(suite).items():
+        for key, rows in cell_rows(suite.labels, suite.masked["time"]).items():
             variable = key[0]
             two, one = runs[variable][Smoothing.TWO_SIDED], runs[variable][Smoothing.FORECAST_ONLY]
             columns = {
@@ -349,10 +348,12 @@ def main(argv: list[str] | None = None) -> int:
     for station in stations:
         channel = TemporalChannel(random_state=BENCHMARK_SEED)
         channel.fit(bench_channels.features_for(raw_dir / f"{station}.parquet"))
-        val.append(load_suite(val_dir, raw_dir, station, channel))
-        probes.append(load_probes(val[-1], channel))
-        test.append(load_suite(test_dir, raw_dir, station, channel))
-        logger.info("%s: Channel C fitted on the clean record; val and test masked", station)
+        clean = on_regular_hourly_grid(pl.read_parquet(raw_dir / f"{station}.parquet"))
+        models = {v: fit_multivariate(clean, v) for v in MEASURED_VARIABLES}
+        val.append(load_suite(val_dir, raw_dir, station, channel, models))
+        probes.append(load_probes(val[-1], channel, models))
+        test.append(load_suite(test_dir, raw_dir, station, channel, models))
+        logger.info("%s: Channel C and the regression fitted on the clean record", station)
 
     derivation = derive(val, probes)
     table = score_test(test, derivation)

@@ -4036,3 +4036,130 @@ running service, and replacing the mock fixture's values, is P7's wiring.
 
 **Consequences.** §12.4 closes P6's build items. Every UI and deck use of the number must carry
 §12.4's wording, "product-level reliability index", and that is P8's to enforce in the tooltip.
+
+---
+
+## ADR-0048 — P6's phase-end review: a sign-blind estimator, a recovery hour called an offset, and an outlook facing the wrong way
+
+**Date:** 2026-09-18
+
+**Status:** Accepted. Resolves the three findings of P6's phase-end code review before the
+`phase-6-green` tag, as ADR-0029 did for P4. **Supersedes ADR-0044 §4's reading of the
+multivariate estimator**, and corrects the tree's side of ADR-0046. The fix design for finding 3 was
+the human's choice among three offered: a fitted regression, over a signed-correlation patch or
+deferral to P7.
+
+**Context.** §22 requires a code review at every phase end. `engineering:code-review` is not
+installed; the built-in `code-review` skill ran at high effort over `phase-5-green..HEAD`, as it did
+for P4. It reported three findings. None was accepted on the review's word: each was reproduced by a
+real call before any fix, and all three held.
+
+### Finding 1 (medium) — the degradation outlook ignored the drift's direction
+
+`health._outlook` measured the distance as `threshold − |current|` and the rate as `|slope|`, so a
+residual at +3 drifting *back toward zero* was reported as reaching +5, when it would cross zero and
+meet −5 instead. Reproduced on a noiseless line ending at +3 with slope −0.1 per hour: the outlook said
+20 hours where linear continuation gives 80. The fix measures toward the threshold on the side the
+slope points to. Four direction cases are now tested, each with a hand-computed value, and a residual
+already past the threshold still reports zero. §12.3's honesty rule is unaffected: this is still time
+to threshold under linear continuation, never a date.
+
+### Finding 2 (medium) — the hour a spike returns was classified `CALIBRATION_OFFSET`
+
+The tree's spike rule needs a large change that reverses on the next sample. The *return* from a
+spike is also a large change, and it does not reverse: the series is back to normal. So it fell to
+`step`, and the cascade named it `CALIBRATION_OFFSET`. Reproduced: one spike at row 30 of a calm
+series gave `SPIKE` on row 30 and `CALIBRATION_OFFSET` on row 31. In service, every spike alert would
+have been followed by a false offset alert. The spike tests only ever inspected the spike's own row,
+and ADR-0045's benchmark cannot see it, because a one-hour spike label does not cover the recovery
+row. Fixed by recognising the return of an isolated excursion and excluding it from `step`; the
+sustained-step test (TM-07) still holds. **`make bench-root-cause` is re-run** after the fix, because
+the tree's outputs changed, and it owes a reproduction like any other run.
+
+### Finding 3 (medium) — the multivariate estimator assumed every companion moves with the suspect
+
+§13.1's third estimator averaged the companions' signed, standardised shifts and applied that to the
+suspect variable. Humidity moves *against* temperature: warming at constant vapour pressure lowers
+RH. Reproduced on AWS-001's real record: the estimate's hourly change correlated **negatively** with
+true temperature's, while dT and dRH are strongly anti-correlated. The estimator predicted temperature
+moving the wrong way. **ADR-0044 §4's reading, that the multivariate estimator is simply the least
+accurate and inverse-MSE weighting rightly silences it, was measuring this defect in part**, and is
+withdrawn until re-measured.
+
+**The fix is what §13.1 literally says: "regress the suspect variable on the other two plus lags".**
+
+1. **Target.** The suspect's deviation from its own trailing median over the preceding window (the
+   same window `local_baseline` uses): `y(t) = x(t) − median(x[t−W, t))`. The anchor never includes
+   the current value, so a fault in the suspect cannot feed itself.
+2. **Features.** Each companion's deviation from its own trailing median over the same window, plus
+   an intercept. The "lags" enter through the trailing medians. No further lag terms are added: the
+   defect was the sign, and one change is measured at a time.
+3. **Fit.** Ordinary least squares in numpy, **per station and per variable, on the clean record in
+   `data/raw`**, where Channel C is fitted too. It is never fitted on a suite, so neither `val` nor
+   `test` influences it. No new dependency.
+4. **Estimate.** Anchor plus fitted deviation. It is `None` wherever the anchor or either companion
+   deviation cannot be formed, and that routes the row to manual review as before (ADR-0042 decision 1).
+5. **Smoothing.** The features are trailing in both modes, so the estimator is identical under
+   `FORECAST_ONLY` and `TWO_SIDED`. That is a change: previously its anchor followed the mode. It is
+   stated rather than hidden, and the local estimator still honours the mode.
+6. **Wiring.** `correct()` takes the estimate from its caller as a series, as it already takes
+   Channel C's forecast, because both need a fitted per-station model. The contract is untouched.
+
+**Consequences.**
+- **§13.4 must be re-run under ADR-0043 unchanged.** Every figure in the corrector's derivation can
+  move — weights, interval and the derived gate thresholds — and the engine's `MAX_SPREAD` and
+  `MAX_INTERVAL_WIDTH` are re-copied from the new derivation by script, as ADR-0044 did. The test
+  pinning them to the newest committed derivation enforces that.
+- The re-run owes a byte-for-byte reproduction.
+- ADR-0044's other findings are re-read against the new run and corrected here if they no longer
+  hold. They are not silently carried.
+- P6's gate is read off the new run, not the old one.
+
+### Measured after the fixes
+
+Both runs were made on the fixed tree before its commit existed, so, like several predecessors, their
+`git_sha` names the parent. Each owes a reproduction at the fix commit, which also repairs that
+provenance.
+
+**§12.1, `benchmarks/results/20260918T154231Z-root_cause.json`: the verdict is unchanged, `ships:
+stage2`.** Stage 2's block is identical to before, as it must be, since it never reads the tree. The
+tree changed in two directions, and both are reported:
+
+- **On clean rows it names a fault noticeably less often.** That is finding 2's fix doing its job:
+  recovery hours no longer become offsets.
+- **Its macro-F1 on fault rows dipped slightly, and its `UNKNOWN` rate rose.** The loss is in
+  `CALIBRATION_OFFSET` recall. Some true offset rows had been named correctly only because noise inside
+  the window produced a spike-and-return whose return was read as a step. They were right for the wrong
+  reason; they now fall through to `UNKNOWN`, which ADR-0045 counts as a miss.
+
+This is not repaired: it is the honest cost of removing a false alarm, and changing the rules again
+after seeing `test` is what ADR-0045 decision 6 forbids. ADR-0046's reading stands, including the
+three near-blind classes; `NOISE` moved only marginally.
+
+**§13.4, `benchmarks/results/20260918T154513Z-correction.json`.**
+
+- **The multivariate estimator now earns weight.** Its inverse-MSE weight, measured on clean `val`
+  probes, rose several-fold on every variable. ADR-0044 §4's reading that it was simply the least
+  accurate estimator was mostly this defect, and **ADR-0044 §4 is superseded**.
+- **The derived spread limit tightened on every variable**, since the spread was no longer set by a
+  sign-blind estimator. The interval widths moved modestly. The engine's `MAX_SPREAD` and
+  `MAX_INTERVAL_WIDTH` were re-copied by script from this run, and the pinning test passes against it.
+- **ADR-0044 §§1–3 and §5 hold unchanged.**
+  - The ensemble still answers one row per window.
+  - Every `CALIBRATION_OFFSET` cell is still unranked.
+  - The ensemble still has the lowest mean common-row MAE on all three variables.
+  - The interval's long-gap coverage is still untestable.
+
+**P6's gate, "correction benchmark beats ≥3 named baselines", read off this run.** The rule is stated
+here, and it was settled *after* the numbers were seen. Both readings were therefore computed and both
+are reported, so neither can be chosen for its answer.
+
+- *Mean over ranked cells:* the ensemble's mean common-row MAE is below every one of the five
+  baselines on all three variables. That is five of five.
+- *Head-to-head by cell:* the ensemble beats rolling median, KNN, MICE and carry-forward in a majority
+  of ranked cells on every variable. Interpolation is beaten on temperature and humidity but only ties
+  on pressure. That is four of five.
+
+The gate is met under either reading, with rolling median, KNN and MICE beaten under every reading
+tried, on this run and on the pre-fix one. No significance test was registered for §13.4 and none is
+added; the rows per cell are few (ADR-0044 §3). The claim is the direction, not a margin.

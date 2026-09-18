@@ -11,7 +11,8 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 stage 2 measured against the tree** (protocol ADR-0045, findings ADR-0046): **stage 2 ships**, by the
 rule registered before it existed, and **§12.4's trust score** (ADR-0047). The trust score is in
 §17.2's P6 row but had no checkbox here until 2026-09-18, so the tally read "5 of 6" when it should
-have read "5 of 7". **The phase-end review (§22) and the gate remain before the tag.**
+have read "5 of 7". **The phase-end review (§22) is done: three verified defects, all fixed before
+the tag (ADR-0048).** The gate and the tag remain.
 The phase before it, **P5 · Fusion, calibration, the extreme-event guard and the ablation table** (ROADMAP.md §11, §14.3;
 §17.2's P5 row) is **COMPLETE — 12 of 12 items**, tagged `phase-5-green`. The fusion itself (`engine/fusion.py`, both
 §11.1 variants), the significance layer §22 asks for (`eval/significance.py`) and **§14.3's ablation
@@ -667,7 +668,7 @@ the same way: by hand-computing the expected value instead of accepting it.
 ## Task checkboxes — §12, §13 / P6 Root cause, attribution and correction
 
 Gate for the phase: §17.2's P6 row — `pytest tests/integration -q` and "correction benchmark beats ≥3
-named baselines". **7 of 7 green; the phase-end review and the gate remain.** (The tally read "5 of 6" until 2026-09-18: §12.4's trust score is
+named baselines". **7 of 7 green; the phase-end review is done (ADR-0048); the gate remains.** (The tally read "5 of 6" until 2026-09-18: §12.4's trust score is
 in §17.2's P6 row and never had a checkbox. Added rather than left out, the same drift the P5 tally
 corrections were about.) Carried beyond the phase, and not counted in it: §13.3's audit trail (P7),
 the corrector's generalisation answer, and the tree's blind classes (ADR-0046 §2), each its own work
@@ -1674,12 +1675,17 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 0. ~~§12.4's trust score~~: **done** (ADR-0047, `engine/trust.py`).
 1. ~~Reproduce §12.1's run~~ — **done** at `516da8a`, byte-identical `results` (gate-evidence block).
-2. **§22's phase-end code review** over P6's modules (`root_cause.py`, `root_cause_model.py`,
-   `attribution.py`, `health.py`, `correction.py` and their eval/script halves), with verified
-   defects fixed before the tag, as ADR-0029 did for P4.
+2. ~~§22's phase-end code review~~: **done** (ADR-0048). Three findings, each reproduced before it
+   was fixed:
+   - the degradation outlook ignored the drift's direction;
+   - the tree called every spike's recovery hour a calibration offset;
+   - the corrector's multivariate estimator was sign-blind, and is now a fitted regression
+     (`engine/multivariate.py`).
+   Both benchmarks were re-run on the fixed tree; each owes a reproduction at the fix commit.
 3. **Run §17.2's P6 gate and tag `phase-6-green`** on its exit code. The gate's second half,
-   "correction benchmark beats ≥3 named baselines", has to be read off ADR-0044's results by a stated
-   rule rather than asserted, given ADR-0044 §2's unranked offset cells. Settle that rule before the tag.
+   "correction benchmark beats ≥3 named baselines", is read off the **re-derived** §13.4 run in
+   ADR-0048 under both readings computed (five of five on mean MAE, four of five head-to-head).
+   The rule was settled after the numbers were seen, and ADR-0048 says so.
 
 Then P7: the API and database half, where §13.3's audit trail, the gated attachment of root cause
 to flagged rows (ADR-0046 §4) and the narrative's root-cause wiring all land.

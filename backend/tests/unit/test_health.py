@@ -196,3 +196,40 @@ def test_the_interval_brackets_the_point_estimate() -> None:
 def test_it_refuses_series_of_different_lengths() -> None:
     with pytest.raises(ValueError, match="same length"):
         assess(residuals=_clean(10), anomalies=[False] * 9, present=[True] * 10)
+
+
+# ---------------------------------------------------------------------------
+# P6 phase-end review, finding 1 (ADR-0048): the outlook must respect direction
+# ---------------------------------------------------------------------------
+
+
+def _line(end: float, slope: float, count: int = 50) -> list[float]:
+    """A noiseless line ending at `end`: Theil-Sen recovers `slope` exactly, interval and all."""
+    return [end - slope * (count - 1 - index) for index in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("end", "slope", "hours"),
+    [
+        # Heading away from zero: the near threshold, (5 - 3) / 0.1.
+        (3.0, 0.1, 20.0),
+        (-3.0, -0.1, 20.0),
+        # Heading back through zero: the far threshold, (5 + 3) / 0.1. The review
+        # found these reported as 20 -- the distance to the wrong side.
+        (3.0, -0.1, 80.0),
+        (-3.0, 0.1, 80.0),
+    ],
+)
+def test_time_to_threshold_is_measured_toward_the_side_the_drift_is_heading(
+    end: float, slope: float, hours: float
+) -> None:
+    report = assess(residuals=_line(end, slope), anomalies=[False] * 50, present=[True] * 50)
+    assert report.drift.significant
+    assert report.outlook.hours_to_threshold == pytest.approx(hours)
+    assert report.outlook.low == pytest.approx(hours)
+    assert report.outlook.high == pytest.approx(hours)
+
+
+def test_a_residual_already_past_the_threshold_has_reached_it() -> None:
+    report = assess(residuals=_line(6.0, -0.1), anomalies=[False] * 50, present=[True] * 50)
+    assert report.outlook.hours_to_threshold == 0.0

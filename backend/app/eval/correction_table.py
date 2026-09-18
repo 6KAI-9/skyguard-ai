@@ -17,12 +17,25 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import polars as pl
 
+from app.engine.correction import MEASURED_VARIABLES
 from app.eval import imputation as imp
 
-__all__ = ["BASELINES", "RANKED", "cell_entry", "summarise"]
+__all__ = [
+    "BASELINES",
+    "RANKED",
+    "CellKey",
+    "cell_entry",
+    "cell_rows",
+    "companions_healthy",
+    "summarise",
+]
 
 FloatArray = npt.NDArray[np.float64]
+BoolArray = npt.NDArray[np.bool_]
+#: A table cell: variable, fault type, severity band.
+CellKey = tuple[str, str, str]
 
 #: §13.4's five named baselines, in the order it names them.
 BASELINES: tuple[str, ...] = ("carry_forward", "interpolation", "rolling_median", "knn", "mice")
@@ -86,3 +99,23 @@ def summarise(table: dict[str, Any]) -> dict[str, Any]:
             },
         }
     return summary
+
+
+def companions_healthy(cells: dict[str, BoolArray], variable: str) -> BoolArray:
+    """Oracle companion health: healthy exactly where no label covers a companion."""
+    covered = np.zeros(cells[variable].size, dtype=np.bool_)
+    for name in MEASURED_VARIABLES:
+        if name != variable:
+            covered |= cells[name]
+    return ~covered
+
+
+def cell_rows(labels: pl.DataFrame, times: pl.Series) -> dict[CellKey, BoolArray]:
+    """Each label's window, keyed by the cell it belongs to; unions where labels share one."""
+    keys: dict[CellKey, BoolArray] = {}
+    for row in labels.iter_rows(named=True):
+        window = ((times >= row["t_start"]) & (times <= row["t_end"])).to_numpy()
+        for variable in MEASURED_VARIABLES if row["variable"] is None else (row["variable"],):
+            key = (variable, row["fault_type"], row["severity_band"])
+            keys[key] = keys.get(key, np.zeros(times.len(), dtype=np.bool_)) | window
+    return keys
