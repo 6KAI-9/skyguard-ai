@@ -129,7 +129,18 @@ against it — it is simply a date that exists outside the sequence.
 
 ## Latest gate evidence — partial, and stated as such
 
-Measured at **`50448aa`** (§13.4 reproduced) on 2026-09-16, **re-measured rather than carried over**
+Measured at **`516da8a`** (§12.1 stage 2 measured) on 2026-09-18, re-measured: **`make ci-python` —
+exit 0**, ruff and `ruff format --check` clean, `mypy` no issues over **39** source files, `pytest -q`
+**1089 passed**, provenance clean, `contract-verify` matches (1.0.0). `make cov-engine` was **not**
+re-run at this commit: it adds no engine code.
+
+**§12.1 is reproduced, so P6 carries no owed reproduction for it.** `make bench-root-cause` at
+`516da8a` wrote `20260918T145644Z-root_cause.json`, whose `results`, `protocol` and `config_hash` are
+identical to the committed `20260918T144706Z-root_cause.json`; only `generated_at` and `git_sha`
+differ. The first run names `7d82648`, which already contains the runner, so no provenance repair was
+needed. A same-commit re-run before this one matched too and was not kept, since it added nothing.
+
+**At the earlier `50448aa`** (§13.4 reproduced) on 2026-09-16, **re-measured rather than carried over**
 (ADR-0023). **`make ci-python` — exit 0**: ruff, `ruff format --check`, `mypy` (no issues over **37**
 source files), `pytest -q` (**1057 passed**), provenance (10 files clean), `contract-verify`
 (`openapi.json` matches the live app, 1.0.0). The contract check did real work again: ADR-0043 kept
@@ -1652,9 +1663,7 @@ change was verified rather than asserted: `make bench-baselines` re-run afterwar
 
 0. **§12.4's trust score**, the last P6 item: ADR first for the penalty weights, test first, then
    `engine/trust.py`.
-1. **Reproduce §12.1's run** byte-for-byte at a later commit than `7d82648`, as every table here
-   has been. The first run names `7d82648`, which does contain the runner, so unlike several
-   predecessors this re-run confirms the numbers and does not have to repair their provenance.
+1. ~~Reproduce §12.1's run~~ — **done** at `516da8a`, byte-identical `results` (gate-evidence block).
 2. **§22's phase-end code review** over P6's modules (`root_cause.py`, `root_cause_model.py`,
    `attribution.py`, `health.py`, `correction.py` and their eval/script halves), with verified
    defects fixed before the tag, as ADR-0029 did for P4.
