@@ -4226,3 +4226,72 @@ case. The clean frame comes from `generate_series` rather than hand-built sinuso
 
 **What this ADR does not decide.** What the training runner fits on, how a bundle is versioned across
 runs, and what `GET /api/v1/models/status` reports are all open and land next in P7.
+
+---
+
+## ADR-0050 — the training runner: it composes the benchmarks' decisions, it does not restate them
+
+**Date:** 2026-09-19
+
+**Status:** Accepted. Answers the first two questions ADR-0049 left open. `make train` is wired;
+`models/` is ignored.
+
+**Context.** ADR-0049 built the bundle's reader and writer. This is what fills it. The danger is not
+that the runner will fail — it is that it will *succeed* while fitting something subtly different
+from what every benchmark in this repo measured. That bundle would load, type-check, score, serve,
+and quietly invalidate `benchmarks/results/` without a single test going red. So the governing rule
+is **compose, do not re-derive**: every decision about how the engine is fitted already exists in a
+runner and an ADR, and `scripts/train_bundle.py` imports them rather than writing them again.
+
+**What it reuses, and the trap each one avoids.**
+
+1. **The channels and their seeds come from `bench_channels.CHANNELS`**, so the bundle holds the five
+   channels the ablation table was computed over, constructed identically. A separate list would
+   drift by one `random_state` and nobody would notice.
+2. **The fit reads `data/raw/`** — `bench_channels.FIT_SOURCE`, the un-injected record — via
+   `fit_channels`, called rather than copied. The trap here is the obvious-looking alternative: a
+   runner written from the roadmap would fit on the clean rows of an injected suite, whose rolling
+   windows still span their injected neighbours, so the reference would be shifted by the very
+   faults it exists to reveal.
+3. **The fusion is fitted on `val`, pooled across stations** (ADR-0030). A per-station fusion would
+   be a different model wearing the same name.
+4. **The threshold is chosen on `val`, on the ungated score, and `lambda` is tuned at that fixed
+   operating point** (ADR-0032, ADR-0018 §1). The runner raises if the two disagree, which is the
+   same assertion `bench_guard` makes at the same point. Re-thresholding after damping lets the
+   detector undo the guard; `bench_guard` measured that outcome, and `lambda` comes out at zero.
+5. **The calibrator that ships is the cross-fitted one** (ADR-0034), fitted on out-of-fold `val`
+   scores. `bench_calibration`'s in-sample calibrator is the *control* that measures how optimistic
+   that would have been. Shipping the control would mean serving probabilities wrong in precisely
+   the direction that flatters a demo — which is why the test asserts the two calibrators disagree
+   before asserting which one the bundle holds. Without that, the test would pass for either.
+
+**Decision — the learned fusion is what ships.** ADR-0030 made it primary on measurement, and
+ADR-0032 then refused the guard outright on the fixed-weight vector, every candidate `lambda` there
+breaking the recall floor. The fixed weights remain a reported control and are not served.
+
+**Decision — the version is an identifier, not a claim.** It is a short digest over the channel set,
+the fit source, the seed, the selection suite, the variant and the station list. Two runs over the
+same inputs produce the same version; changing any input changes it. Nothing is inferred from its
+value, and it is deliberately not a metric.
+
+**Decision — a bundle without `--scenarios` is legal and loudly useless.** It holds channels and
+guards but no fusion, calibrator, threshold or `lambda`, and the runner logs a warning saying it
+cannot fuse, calibrate, gate or flag. It exists so the channel layer can be exercised on its own;
+the alternative — refusing to build one — would make the channel round-trip test carry the whole
+supervised fit to assert something about pickling.
+
+**How it is verified.** Four integration tests, each pinning one of the traps above by re-deriving
+the expected object *from the benchmark modules themselves* and asserting exact equality — the
+channel scores against `bench_channels`' own fit, the fusion's coefficients and intercept, the
+threshold and `lambda` against `tune_lambda`'s choice, and the calibrator's whole transfer curve
+against the cross-fitted one. Marked `slow`; they fit real channels over the real record.
+
+**Verified at network scale, not only in tests.** A full nine-station bundle was built through
+`make train`'s command line and loaded back: nine stations, five channels each, nine guards, a
+fusion, a calibrator, a threshold and a `lambda`. The `lambda` it selected is the one ADR-0032
+recorded for the shipping variant, arrived at independently here.
+
+**One consequence to carry rather than discover.** The bundle is large — the LightGBM boosters
+dominate it — and P9's gate is `docker compose up --build` on a clean clone with no network. Whether
+the image ships a bundle or builds one is a real decision and is logged as a follow-up, not settled
+here.

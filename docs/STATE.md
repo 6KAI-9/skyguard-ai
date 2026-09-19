@@ -1701,7 +1701,7 @@ frontend until P8, so the smoke test has nothing to drive. It is recorded here r
 dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
 first half stands and is P7's real exit.
 
-**1 of 7.** The order below is the dependency order, not §17.2's prose order: nothing can replace a
+**2 of 7.** The order below is the dependency order, not §17.2's prose order: nothing can replace a
 fixture until something can produce a verdict, and nothing can produce a verdict until the fitted
 state is loadable.
 
@@ -1720,12 +1720,23 @@ state is loadable.
       would survive any encoding, so a representative would be representative of the easy case.
       `backend/app/services` joins mypy's `files` on ADR-0017's precedent. Green at `5ad9c46`:
       `pytest -q` exits 0 at 1150 passed, `mypy --strict` clean over 43 files, ruff clean.
-- [ ] **P7.1b — the training runner.** What the bundle is fitted *on*, and how it is versioned across
-      runs. The composition already exists and must be reused rather than re-derived: channels fit on
-      `data/raw/` (`bench_channels.FIT_SOURCE` — the un-injected record, not a suite's clean rows, for
-      the reason that file's docstring gives), the learned fusion and the isotonic calibrator fit on
-      pooled `val` labels, and the operating threshold is chosen on `val` and applied to `test`
-      (ADR-0018 §1). A runner that re-derived any of that would be a second detector.
+- [x] **P7.1b — the training runner** (`scripts/train_bundle.py`, `make train`), **ADR-0050**. It
+      **composes the benchmarks' decisions rather than restating them**, which is the whole design:
+      the failure to fear is not a runner that breaks but one that *succeeds* while fitting something
+      subtly different from what every benchmark measured — a bundle that loads, types, scores,
+      serves, and silently invalidates `benchmarks/results/` with no test going red. So the channel
+      set and seeds come from `bench_channels.CHANNELS`, the fit calls `fit_channels` on
+      `data/raw/`, the fusion is pooled `val` (ADR-0030), the threshold is chosen on the **ungated**
+      score with `lambda` tuned at that fixed operating point (ADR-0032 — the runner *raises* if
+      they disagree), and the calibrator is the **cross-fitted** one (ADR-0034), never
+      `bench_calibration`'s in-sample control. Four `slow` integration tests pin exactly those four
+      traps by re-deriving each expected object from the benchmark modules and asserting equality;
+      the calibrator test first asserts the two calibrators *differ*, or it could not tell them
+      apart. **Verified at network scale too**: a nine-station bundle built through `make train`'s
+      command line and loaded back, and the `lambda` it chose independently is the one ADR-0032
+      recorded. `models/` is ignored — a bundle is a build artefact carrying no information the repo
+      does not already hold. Green: `pytest -q` exits 0 at 1154 passed, `mypy --strict` clean over
+      43 files, ruff clean.
 - [ ] **P7.2 — the inference service.** Window in, `InferenceVerdict` out, over the frozen schema.
       Carries **ADR-0046 §4's gated attachment** of root cause to flagged rows, and wires §11.3's
       narrative to the root cause it has been refusing since P5 — the narrative needs no change, it
@@ -1748,14 +1759,23 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 ## Next action
 
-**Current (2026-09-19): P7 is under way — 1 of 7. The model bundle is green and committed at
-`5ad9c46` (ADR-0049); the training runner that fills it is next.**
+**Current (2026-09-19): P7 is under way — 2 of 7. The bundle (ADR-0049) and the training runner that
+fills it (ADR-0050) are both green. `make train` produces a loadable nine-station bundle.**
 
-The immediate next unit of work is **P7.1b**, and its whole discipline is *reuse, do not re-derive*:
-the fit source, the selection/scoring suite split and the threshold rule are all already fixed by
-ADR-0018 §1 and `bench_channels`, and a training runner that quietly chose any of them again would
-produce a detector the benchmarks have never measured. After that, P7.2's inference service is the
-spine every remaining P7 item hangs off.
+The immediate next unit of work is **P7.2, the inference service** — the spine every remaining P7
+item hangs off. It takes a station's window and the loaded bundle and produces the frozen
+`InferenceVerdict`, which means it is the first place the whole engine is composed in the serving
+direction rather than the benchmarking one. Three things it owes, none of them optional:
+
+- **the order is fixed and already measured**: QC layer 0 → features → five channels → learned
+  fusion → guard damping at the bundle's `lambda` → the bundle's ungated threshold → calibration.
+  The threshold is compared against the **damped** score at the **ungated** operating point
+  (ADR-0032). Getting this order wrong produces a working service that is not the measured detector;
+- **ADR-0046 §4's gated attachment** of root cause to flagged rows, and with it §11.3's narrative,
+  which has been refusing its own assessment sentence since P5 for want of a root cause. The
+  narrative needs no change — it already accepts both fields (ADR-0036 decision 2);
+- **`calibrated_probability` and `score` travel together and are never merged** (ADR-0034 decision 7,
+  §11.1). The raw fused score is not a probability anywhere, including in the deck.
 
 **One thing to decide before P7.4, and it needs a human:** §17.2's P7 gate has two halves and the
 second — "Playwright smoke passes against live backend" — cannot be met inside P7, because P8 builds
@@ -2086,6 +2106,20 @@ repeating that with its own deadline would be the same failure twice.
    `lag_25` **on `dev` and `val` only** — never against `test`, whose numbers have been read — and
    adopt either only on that evidence, with an ADR. It also bears on §13.4: a corrector weaker than
    persistence would lose to the named baselines. **Owner: ML Core. Due: before P6's corrector.**
+
+17. **The model bundle is large, and P9's gate is a clean clone with no network** (ADR-0050). The
+   LightGBM boosters dominate it. `docker compose up --build` must work offline on a fresh clone, so
+   either the image ships a bundle or it builds one at image-build time — the first bloats the image
+   and pins it to the library versions that wrote it (ADR-0049's staleness guard would then fire
+   inside the container), the second puts a multi-minute fit into every build. Neither is obviously
+   right and neither is decided. **Owner: ML Core + whoever owns the container. Due: before P9's
+   packaging run**, and it should be settled with an ADR rather than by whoever hits it first.
+
+18. **`GET /api/v1/models/status` still answers from the fixture, and readiness still reports
+   `model_registry` as not ready with the detail "no trained model until P3"** — a string that was
+   accurate when written and is now wrong twice over, since a trained model exists and P3 is long
+   past. Both are `P7.4` work and are listed there; this entry exists so that the stale *string* is
+   not mistaken for a stale *status* by anyone reading the endpoint before then.
 
 16. **Commit `0ab54af` carries the wrong message.** It is the Channel B commit — `isolation.py`, its
    tests, ADR-0027 and the four-channel results file — but its message repeats `e4fdd71`'s roadmap

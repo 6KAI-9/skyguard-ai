@@ -11,6 +11,12 @@ data/isd/
 # the things that make a suite auditable -- are committed.
 benchmarks/scenarios/*/*.parquet
 
+# Model bundles (ADR-0049). Build artefacts, rebuilt by `make train` from data
+# and code that are both committed, so the bundle itself carries no information
+# the repo does not already hold. Committing it would be committing a pickle --
+# large, opaque, and loadable only by the library versions that wrote it.
+models/
+
 # Python
 __pycache__/
 *.pyc

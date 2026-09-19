@@ -21,7 +21,7 @@ UV := uv
         provenance contract contract-verify ci ci-python frontend-lint frontend-build \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-guard bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
-        bench-report hooks clean
+        bench-report train hooks clean
 
 ## ---------------------------------------------------------------------------
 ## Setup
@@ -196,6 +196,9 @@ bench-ablation:  ## P5 gate — the section 14.3 ablation table
 
 bench-guard:  ## P5 gate — the section 14.3 "+ Extreme-Event Guard" row
 	$(UV) run python scripts/bench_guard.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
+
+train:  ## P7 — fit the engine once and write the bundle the service loads (ADR-0049)
+	$(UV) run python scripts/train_bundle.py --raw data/raw --scenarios benchmarks/scenarios --out models/current
 
 bench-isd:  ## P5 gate — the section 14.4 real-label evaluation against NOAA ISD flags
 	$(UV) run python scripts/bench_isd.py --scenarios benchmarks/scenarios --raw data/raw --isd data/isd --out benchmarks/results --data-manifest data/MANIFEST.json

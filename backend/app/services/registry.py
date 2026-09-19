@@ -35,7 +35,10 @@ from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from app.engine.calibration import IsotonicCalibrator
 from app.engine.channels.base import Channel
+from app.engine.fusion import LearnedFusion
+from app.engine.guard import ExtremeEventGuard
 
 #: The fitted state itself. Named rather than inlined because the loader and the
 #: writer must never disagree about it.
@@ -88,6 +91,29 @@ class ModelBundle:
 
     version: str
     stations: dict[str, tuple[Channel, ...]] = field(default_factory=dict)
+
+    #: The extreme-event guard, also fitted per station on the clean record.
+    #: Separate from `stations` because it is not a channel: it does not score
+    #: rows, it gates a score that fusion has already produced (§11.2).
+    guards: dict[str, ExtremeEventGuard] = field(default_factory=dict)
+
+    #: The supervised layer. Fitted on pooled, labelled `val` rows rather than on
+    #: the clean record, because it needs labels and the clean record has none
+    #: (ADR-0030). One fusion for the network, not one per station.
+    fusion: LearnedFusion | None = None
+
+    #: Cross-fitted on out-of-fold `val` scores, never in-sample (ADR-0034). The
+    #: in-sample calibrator is `bench_calibration`'s control for measuring
+    #: optimism; shipping it would mean shipping the control.
+    calibrator: IsotonicCalibrator | None = None
+
+    #: The operating point, chosen on `val` and never on `test` (§9.3, ADR-0018
+    #: §1), and chosen on the **ungated** score. `guard_lambda` is then tuned at
+    #: this fixed threshold: the guard is a correction applied *at* an operating
+    #: point, not a different detector, so re-thresholding after damping lets the
+    #: detector undo the guard and drives `lambda` to zero (ADR-0032).
+    threshold: float | None = None
+    guard_lambda: float | None = None
 
     #: Defaults to the live environment rather than to `{}`. An empty mapping
     #: would compare equal to every environment, so forgetting to pass this
