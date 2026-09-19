@@ -4386,3 +4386,97 @@ fourteen hundred rows had an intercept so dominant that its highest achievable s
 cent, so a hardcoded threshold could never fire. The fixture now injects at a base rate in FaultLab's
 region and **selects** its operating point with `select_threshold`, exactly as the runner does. A
 fixture whose model is wrong in ways the real one is not tests only itself.
+
+---
+
+## ADR-0052 — the frozen verdict: four contract fields nobody had ever had to fill
+
+**Date:** 2026-09-19
+
+**Status:** Accepted. P7.2b — the correction half, and `InferenceVerdict` assembled for the first
+time. Completes ADR-0051, whose decision 4 deferred exactly this. **Records a divergence from
+§15.1's worked example** (decision 3), as CLAUDE.md requires.
+
+**Context.** ADR-0051 built the detection half and deliberately stopped short of the frozen payload,
+because correction needed fitted state the bundle did not carry. That state now travels in the
+bundle, and `infer` assembles the contract. Filling it exposed four fields that the mock had
+populated with plausible constants and that no ADR had ever defined. A frozen schema does not tell
+you what its fields *mean*; it only stops you changing their shape.
+
+### 1. The corrector's state travels in the bundle, derived by the benchmark's protocol
+
+`train_bundle.fit_corrector` composes `bench_correction`, on ADR-0050's rule. Three things ship: the
+§13.1 regression **per station per variable**, fitted on the clean record — ADR-0048 finding 3's
+*fitted* regression, not the sign-blind predecessor that predicted humidity moving with temperature;
+and the ensemble's inverse-MSE weights, residual interval and §13.2 gate thresholds, derived
+**pooled across stations** because that is the level `bench_correction.derive` works at.
+
+None of these is fitted by `correct` itself (ADR-0042 decision 3, ADR-0043 decision 7). The
+derivation is a *protocol* — masked clean probes on `val` for the weights and interval, the fault
+rows of the same suite for the gate — and a runner that re-derived it by a shorter route would ship
+a corrector nobody benchmarked.
+
+### 2. Sensor health has no oracle at serving time
+
+`bench_correction` hands the gate **oracle health from the labels**, and says plainly that its gate
+figures are an upper bound on that condition. Serving has no labels. So health is measured the way
+§12.3 defines it — `health.assess` over the temporal residual, whether the row was flagged, and
+whether the reading arrived — computed per variable over the window being served.
+
+This is a real difference between the benchmarked configuration and the served one, and it is
+recorded here rather than left for someone to discover: the corrector's gate will refuse more often
+in service than the benchmark's gate did, because the benchmark's health was perfect by construction.
+
+### 3. `detection_confidence` is not a second copy of the calibrated probability
+
+§15.1's worked example shows `detection_confidence` and `calibrated_probability` carrying the same
+value, and the Day-2 mock copied that. **Read as a rule it is a defect**: it would ship two names for
+one number, which is precisely the conflation §11.1 exists to prevent and which
+`schemas/inference.py`'s own docstring forbids the UI from performing.
+
+So it answers a different question: **what fraction of the five channels actually spoke on this row.**
+A row three channels were silent on is one this system is less sure about, whatever score the two
+that spoke produced — and that fact appears nowhere else in the payload. It is exact, it needs no
+fitting, and it is free to disagree with the probability, which a test asserts it does.
+
+**The divergence from §15.1's example is deliberate and is this entry.** ROADMAP §15.1's *example*
+and §11.1's *rule* conflict; the rule wins, because an example is an illustration and a rule is a
+constraint.
+
+### 4. `GuardVerdict` members are defined so each one is checkable
+
+The enum's three members were introduced on Day 2 to close the contract and never given meanings
+(their own docstring says §11.2 names no discrete outcomes). They now mean:
+
+* `SENSOR_FAULT` — the row was flagged. §15.1's own example value.
+* `GENUINE_EXTREME` — the guard **changed this row's outcome**: the fusion alone would have flagged
+  it, and damping pulled it back under the same operating point. Measurable, not a judgement about
+  how weather-like a row looks.
+* `INDETERMINATE` — everything else, which is most rows. The guard adjudicates excursions; it has
+  said nothing about a reading that was never in question.
+
+The tempting alternative — every unflagged row is `GENUINE_EXTREME` — would be false for almost all
+of them and would put the word "extreme" on a calm afternoon.
+
+`reasons` names which of §11.2's four terms argue against weather, in a fixed order so two identical
+rows cannot produce two different payloads. The cut that selects them is a **display** cut: it moves
+no score, no flag and no metric, and is annotated as an input in the source.
+
+### 5. Three smaller shapes, each chosen against a plausible wrong answer
+
+* **Root cause on an unflagged row.** The contract requires the field, so ADR-0046 §4's gate cannot
+  be expressed by omission. It is expressed by asserting nothing — `UNKNOWN`, no faulty variable,
+  zero confidence. The classifier still never runs on those rows, so nothing is invented.
+* **One correction per row.** §15.1 carries a single `correction`; where the gate auto-corrected more
+  than one variable, the first in a fixed order wins — deterministically, rather than by whichever
+  key a dictionary yielded first.
+* **A row with nothing to decompose carries an empty `contributions` list**, not five equal bars.
+  The schema permits empty; an even split would say "every channel contributed equally" where the
+  truth is "there is no explanation to give".
+
+**How it is verified.** Thirteen integration tests over a genuinely fitted bundle. Construction is
+itself an assertion — the contract validates contributions summing to one, severity agreeing with
+its own score's band, and a timezone-aware timestamp — so a run that produces a verdict per row has
+already proved all three. Two are asserted directly because nothing else would catch them: that the
+raw observation is unchanged on the row the corrector disagreed with most (ADR-0005), and that
+`detection_confidence` and the probability actually differ somewhere.

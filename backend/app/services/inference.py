@@ -32,14 +32,18 @@ exactly here or the service is a different detector from the one on the record.
 8. **The narrative** (§11.3) last, because it quotes the numbers the earlier
    steps produced rather than recomputing any of them.
 
-**What this module deliberately does not do.** It does not persist anything, it
-does not decide what an alert is, and it does not correct. Correction needs its
-own fitted state — Channel C's forecast, the multivariate regression, the
-inverse-MSE weights and the interval, all derived on `val` — and until that state
-is in the bundle, emitting a `Correction` with `applied=False` would dress a
-missing feature up as a considered refusal. The frozen contract has no field to
-tell those apart, so this module returns its own result type and the frozen
-`InferenceVerdict` is assembled once correction is real.
+**Two entry points, and the difference matters.** `detect` answers the detection
+half and returns this module's own `Detection`. `infer` adds §13's correction,
+§12.3's health, §12.4's trust and assembles the frozen `InferenceVerdict`.
+
+`infer` **refuses** a bundle that cannot correct rather than emitting
+`applied=False`. The frozen `Correction` has no field separating "the gate
+refused this row" from "no corrector was ever loaded", so a placeholder would
+publish a missing feature as a considered refusal. `detect` stays available for
+callers that genuinely only want detection.
+
+**What this module still does not do.** It does not persist anything and it does
+not decide what an alert is. Both are P7.3 and P7.5.
 """
 
 from __future__ import annotations
@@ -51,14 +55,39 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from app.engine.attribution import attribute
+from app.engine.correction import CorrectionResult, Decision, correct
 from app.engine.features import build_features
 from app.engine.fusion import learned_contributions, opposing_channels
-from app.engine.guard import damp
+from app.engine.guard import combine_terms, damp
+from app.engine.health import assess
+from app.engine.multivariate import estimate
 from app.engine.narrative import NarrativeEvidence, narrate
 from app.engine.physics import dew_point, saturation_vapour_pressure, vapour_pressure
 from app.engine.qc_layer0 import QCVerdict, evaluate_observation
 from app.engine.root_cause import classify
-from app.schemas.common import EvidenceChannel, RootCauseType, Severity, severity_for_score
+from app.engine.trust import observation_trust, station_trust
+from app.schemas.common import (
+    EvidenceChannel,
+    GuardVerdict,
+    RootCauseType,
+    Severity,
+    Variable,
+    severity_for_score,
+)
+from app.schemas.inference import (
+    Anomaly,
+    ChannelContribution,
+    Correction,
+    DerivedValues,
+    EvidenceScores,
+    Explanation,
+    ExtremeGuard,
+    InferenceVerdict,
+    ObservedValues,
+    QCFlags,
+    RootCause,
+    TrustScore,
+)
 
 if TYPE_CHECKING:
     from app.services.registry import ModelBundle
@@ -89,6 +118,9 @@ class Detection:
     evidence: dict[EvidenceChannel, float | None]
     ungated_score: float | None
     gate: float | None
+    guard_terms: dict[str, float | None]
+    guard_verdict: GuardVerdict
+    guard_reasons: tuple[str, ...]
     score: float | None
     calibrated_probability: float | None
     flagged: bool
@@ -151,7 +183,7 @@ def detect(
     evidence = {channel.channel: channel.score(features).score for channel in channels}
     ungated = bundle.fusion.score(evidence)
 
-    gate = _gate_for(bundle, station_id, features, rows=rows)
+    gate, terms = _gate_for(bundle, station_id, features, rows=rows)
     scores = (
         damp(ungated, gate, lam=bundle.guard_lambda) if bundle.guard_lambda is not None else ungated
     )
@@ -180,11 +212,22 @@ def detect(
             evidence=evidence,
             ungated=ungated,
             gate=gate,
+            terms=terms,
             scores=scores,
             probabilities=probabilities,
             shares=shares,
             opposing=opposing,
             flagged=flags[index],
+            # The guard *changed this row's outcome*: the fusion alone would
+            # have flagged it and the damping pulled it under the same operating
+            # point. That is exactly when `GENUINE_EXTREME` means something, and
+            # it is measurable rather than a judgement about how weather-like the
+            # row looks.
+            rescued=(
+                not flags[index]
+                and ungated[index] is not None
+                and ungated[index] >= bundle.threshold
+            ),
             cause=causes[index],
             blamed=blamed[index],
             blame_confidence=blame_confidence[index],
@@ -193,19 +236,231 @@ def detect(
     ]
 
 
+def infer(
+    observations: pl.DataFrame,
+    *,
+    station_id: str,
+    bundle: ModelBundle,
+) -> list[InferenceVerdict]:
+    """The full §15.1 payload per row: detection, correction, health and trust.
+
+    Args:
+        observations: As for `detect`.
+        station_id: Which station's fitted state to use.
+        bundle: A bundle carrying the corrector's state as well as the
+            detector's.
+
+    Returns:
+        One frozen `InferenceVerdict` per input row, in input order. Construction
+        validates the contract's three invariants — contributions summing to one,
+        severity agreeing with its score's band, a timezone-aware timestamp — so
+        a returned list has already proved them.
+
+    Raises:
+        ValueError: If the bundle cannot correct. Refused rather than answered
+            with `applied=False`, which the contract cannot distinguish from a
+            considered refusal.
+    """
+    if not bundle.correction or station_id not in bundle.multivariate:
+        raise ValueError(
+            f"this bundle cannot correct for {station_id}: it carries no derived "
+            f"correction parameters or no fitted regression. Refusing rather than "
+            f"emitting applied=False, which the frozen contract cannot tell apart "
+            f"from a gate that considered the row and declined (ADR-0051)."
+        )
+
+    detections = detect(observations, station_id=station_id, bundle=bundle)
+    features = build_features(observations)
+
+    health = _health_for(bundle, station_id, features, detections)
+    corrections = _corrections_for(bundle, station_id, features, health)
+
+    trusts = [
+        observation_trust(
+            calibrated_probability=row.calibrated_probability,
+            flags=row.qc,
+            health={Variable(name): value for name, value in health.items()},
+        ).trust
+        for row in detections
+    ]
+    # One station trust for the window, from the trusts just computed and the
+    # same per-variable health. §12.4 defines it over a station's recent state,
+    # not per row, so every row in one window reports the same number rather
+    # than an invented per-row variation.
+    station = station_trust(
+        recent=[float(value) for value in trusts],
+        health={Variable(name): value for name, value in health.items()},
+    )
+
+    return [
+        _verdict(
+            station_id=station_id,
+            row=row,
+            correction=_correction_at(corrections, index, model_version=bundle.version),
+            observation=trusts[index],
+            station=station,
+        )
+        for index, row in enumerate(detections)
+    ]
+
+
+def _health_for(
+    bundle: ModelBundle,
+    station_id: str,
+    features: pl.DataFrame,
+    detections: list[Detection],
+) -> dict[str, float]:
+    """§12.3's health per variable over this window.
+
+    In `bench_correction` the corrector's gate is handed *oracle* health from the
+    labels, which the benchmark says plainly is an upper bound on that condition.
+    Serving has no labels, so health is measured the way §12.3 defines it: from
+    the temporal residual, whether the row was flagged, and whether the reading
+    arrived at all.
+    """
+    temporal = _temporal_forecast(bundle, station_id, features)
+    anomalies = [row.flagged for row in detections]
+
+    health: dict[str, float] = {}
+    for variable in MEASURED:
+        observed = features[variable].to_list()
+        predicted = temporal.get(variable)
+        residuals = [
+            0.0
+            if predicted is None or predicted[index] is None or observed[index] is None
+            else float(observed[index]) - float(predicted[index])
+            for index in range(features.height)
+        ]
+        present = [value is not None for value in observed]
+        health[variable] = assess(residuals=residuals, anomalies=anomalies, present=present).health
+    return health
+
+
+def _temporal_forecast(
+    bundle: ModelBundle, station_id: str, features: pl.DataFrame
+) -> dict[str, pl.Series]:
+    """Channel C's per-variable forecast — the corrector's first estimator.
+
+    Taken from the bundle's own Channel C rather than from a second fitted model,
+    because §13.1's temporal estimator *is* Channel C (ADR-0028). Fitting a
+    parallel one here would be two models with one name.
+    """
+    for channel in bundle.stations[station_id]:
+        predict = getattr(channel, "predict", None)
+        if predict is not None:
+            forecast: dict[str, pl.Series] = predict(features)
+            return forecast
+    return {}
+
+
+def _corrections_for(
+    bundle: ModelBundle,
+    station_id: str,
+    features: pl.DataFrame,
+    health: dict[str, float],
+) -> dict[str, CorrectionResult]:
+    """§13.1's ensemble and §13.2's gate, per variable, over the whole window."""
+    temporal = _temporal_forecast(bundle, station_id, features)
+    models = bundle.multivariate[station_id]
+
+    results: dict[str, CorrectionResult] = {}
+    for variable in MEASURED:
+        entry = bundle.correction.get(variable)
+        if entry is None or variable not in models:
+            continue
+        results[variable] = correct(
+            features,
+            variable=variable,
+            temporal=temporal[variable],
+            multivariate=estimate(models[variable], features),
+            weights=entry["weights"],
+            residual_quantiles=tuple(entry["residual_quantiles"]),
+            health=health,
+            max_spread=entry.get("tau_spread"),
+            max_interval_width=entry.get("tau_width"),
+        )
+    return results
+
+
+def _correction_at(
+    corrections: dict[str, CorrectionResult], index: int, *, model_version: str
+) -> Correction:
+    """§13's proposal for one row, or an honest refusal.
+
+    §15.1's payload carries a single `correction`, but a row can in principle
+    have one proposed for more than one variable. The one reported is a variable
+    the gate actually **auto-corrected**; where more than one qualifies, the
+    first in `MEASURED` order wins — deterministically, rather than by whichever
+    key the dictionary happened to yield first.
+
+    `applied` is false whenever §13.2's gate declined, which is its default
+    (ADR-0042: refusal is the default, not the exception). The raw observation is
+    untouched either way — the value here is a *proposal* carried beside the
+    reading, never in place of it (ADR-0005).
+    """
+    for variable in MEASURED:
+        result = corrections.get(variable)
+        if result is None or result.decision[index] != Decision.AUTO_CORRECT:
+            continue
+
+        value = result.corrected[index]
+        confidence = result.confidence[index]
+        low, high = result.low[index], result.high[index]
+        if value is None or confidence is None:
+            continue
+
+        return Correction(
+            applied=True,
+            value=float(value),
+            confidence=float(confidence),
+            prediction_interval=(
+                None if low is None or high is None else (float(low), float(high))
+            ),
+            method=f"ensemble:{variable}",
+            model_version=model_version,
+        )
+    return Correction(applied=False)
+
+
+#: Where a §11.2 guard term stops arguing for weather and starts arguing for a
+#: sensor. A display cut only: it selects which term names appear in the
+#: payload's `reasons`, and moves no score, no flag and no metric.
+#: <!-- threshold: a display cut point, an input, not a measurement -->
+_TERM_IS_AGAINST_WEATHER = 0.5
+
+#: How each §11.2 term reads when it argues *against* this being real weather.
+#: Phrased negatively because that is what a reason is — §15.1's own examples
+#: are "isolated_sample" and "no_cross_variable_corroboration", not the terms
+#: that were satisfied.
+_TERM_REASONS = {
+    "coherence": "incoherent_with_companions",
+    "persistence": "isolated_sample",
+    "rate": "implausible_rate_of_change",
+    "corroboration": "no_cross_variable_corroboration",
+}
+
+
 def _gate_for(
     bundle: ModelBundle, station_id: str, features: pl.DataFrame, *, rows: int
-) -> pl.Series:
-    """The guard's `G` per row, or an all-`None` gate when no guard was fitted.
+) -> tuple[pl.Series, dict[str, pl.Series]]:
+    """The guard's `G` per row and the four §11.2 terms behind it.
 
-    A `None` gate protects nothing, which is the honest behaviour for a bundle
-    built without one: the score passes through undamped rather than being
-    silently treated as fully protected or fully exposed.
+    Both come from one call to `terms`, because `gate` is defined as their
+    combination: computing them separately would be two passes that are entitled
+    to disagree. The terms are worth carrying — §11.3's narrative quotes them,
+    and the payload's `reasons` are read off them.
+
+    A bundle with no guard yields an all-`None` gate and no terms. A `None` gate
+    protects nothing, which is the honest behaviour: the score passes through
+    undamped rather than being silently treated as fully protected or fully
+    exposed.
     """
     guard = bundle.guards.get(station_id)
     if guard is None:
-        return pl.Series("gate", [None] * rows, dtype=pl.Float64)
-    return guard.gate(features)
+        return pl.Series("gate", [None] * rows, dtype=pl.Float64), {}
+
+    terms = guard.terms(features)
+    return combine_terms(**terms), terms
 
 
 def _diagnose(
@@ -256,11 +511,13 @@ def _assemble(
     evidence: dict[EvidenceChannel, pl.Series],
     ungated: pl.Series,
     gate: pl.Series,
+    terms: dict[str, pl.Series],
     scores: pl.Series,
     probabilities: pl.Series,
     shares: dict[EvidenceChannel, pl.Series],
     opposing: frozenset[EvidenceChannel],
     flagged: bool,
+    rescued: bool,
     cause: RootCauseType | None,
     blamed: str | None,
     blame_confidence: float | None,
@@ -272,12 +529,14 @@ def _assemble(
     score = _value(scores[index])
     probability = _value(probabilities[index])
     row_shares = {channel: _value(series[index]) for channel, series in shares.items()}
+    row_terms = {name: _value(series[index]) for name, series in terms.items()}
 
     narrative = narrate(
         NarrativeEvidence(
             station_id=station_id,
             observed=observed,
             contributions=row_shares,
+            guard_terms=row_terms,
             gate=_value(gate[index]),
             calibrated_probability=probability,
             root_cause=None if cause is None else cause.value,
@@ -297,6 +556,9 @@ def _assemble(
         evidence={channel: _value(series[index]) for channel, series in evidence.items()},
         ungated_score=_value(ungated[index]),
         gate=_value(gate[index]),
+        guard_terms=row_terms,
+        guard_verdict=_guard_verdict(flagged=flagged, rescued=rescued),
+        guard_reasons=_guard_reasons(row_terms),
         score=score,
         calibrated_probability=probability,
         flagged=flagged,
@@ -311,6 +573,128 @@ def _assemble(
         attribution_confidence=blame_confidence,
         narrative=narrative.text,
         omitted=narrative.omitted,
+    )
+
+
+def _verdict(
+    *,
+    station_id: str,
+    row: Detection,
+    correction: Correction,
+    observation: int,
+    station: int,
+) -> InferenceVerdict:
+    """One `Detection` plus its correction and trust, as the frozen payload."""
+    score = 0.0 if row.score is None else row.score
+
+    return InferenceVerdict(
+        station_id=station_id,
+        timestamp=row.timestamp,
+        observed=ObservedValues(**row.observed),
+        derived=DerivedValues(**row.derived),
+        qc_flags=QCFlags(
+            temperature=row.qc.temperature,
+            pressure=row.qc.pressure,
+            humidity=row.qc.humidity,
+        ),
+        anomaly=Anomaly(
+            score=score,
+            calibrated_probability=row.calibrated_probability,
+            severity=severity_for_score(score),
+            detection_confidence=_detection_confidence(row),
+            evidence=EvidenceScores(
+                **{channel.value: (value or 0.0) for channel, value in row.evidence.items()}
+            ),
+            extreme_guard=ExtremeGuard(
+                G=row.gate or 0.0,
+                verdict=row.guard_verdict,
+                reasons=list(row.guard_reasons),
+            ),
+        ),
+        # The contract requires a root cause on every row, so ADR-0046 §4's gate
+        # cannot be expressed by leaving it out. It is expressed by asserting
+        # nothing: UNKNOWN, no variable, zero confidence. The classifier still
+        # never ran on these rows, so nothing is invented — the payload simply
+        # reports that it has no diagnosis.
+        root_cause=RootCause(
+            type=row.root_cause or RootCauseType.UNKNOWN,
+            faulty_variable=None if row.faulty_variable is None else Variable(row.faulty_variable),
+            confidence=row.attribution_confidence or 0.0,
+        ),
+        explanation=Explanation(
+            contributions=_normalised_contributions(row),
+            narrative=row.narrative,
+        ),
+        correction=correction,
+        trust_score=TrustScore(observation=observation, station=station),
+    )
+
+
+def _detection_confidence(row: Detection) -> float:
+    """How much of the evidence was actually available on this row.
+
+    §11.1 keeps `score`, `calibrated_probability` and `detection_confidence`
+    apart, and the schema's own docstring forbids merging them. §15.1's worked
+    example happens to show this field equal to the calibrated probability, and
+    the Day-2 mock copied that — but reading it as a *rule* would ship two names
+    for one number, which is the conflation §11.1 exists to prevent. The
+    divergence from §15.1's example is recorded in `docs/DECISIONS.md`.
+
+    So it answers a different question: what fraction of the five channels
+    actually spoke. A row three channels were silent on is a row this system is
+    less sure about, whatever score the two that spoke produced — and that is
+    not visible anywhere else in the payload.
+    """
+    if not row.evidence:
+        return 0.0
+    spoke = sum(value is not None for value in row.evidence.values())
+    return spoke / len(row.evidence)
+
+
+def _normalised_contributions(row: Detection) -> list[ChannelContribution]:
+    """§11.3's decomposition as the contract wants it — or nothing at all.
+
+    The contract requires the shares to sum to one, and `learned_contributions`
+    returns `None` on a row with nothing to decompose. An even split there would
+    invent an explanation, so such a row carries an **empty** decomposition
+    instead: the schema permits it, and an empty list says "no explanation"
+    where five equal bars would say "every channel contributed equally".
+    """
+    shares = {channel: value for channel, value in row.contributions.items() if value is not None}
+    if not shares:
+        return []
+    return [ChannelContribution(channel=channel, weight=value) for channel, value in shares.items()]
+
+
+def _guard_verdict(*, flagged: bool, rescued: bool) -> GuardVerdict:
+    """§11.2's call, defined so that each member means something checkable.
+
+    `SENSOR_FAULT` is §15.1's own example value and is what a flagged row gets.
+    `GENUINE_EXTREME` is reserved for rows the guard actually **rescued** — the
+    fusion alone would have flagged them and the damping pulled them back under
+    the same operating point. Anything else is `INDETERMINATE`, which is the
+    honest answer for an ordinary calm row: the guard exists to adjudicate
+    excursions, and it has said nothing about a reading that was never in
+    question.
+
+    Calling every unflagged row `GENUINE_EXTREME` would be the tempting
+    alternative and it would be false for almost all of them.
+    """
+    if flagged:
+        return GuardVerdict.SENSOR_FAULT
+    return GuardVerdict.GENUINE_EXTREME if rescued else GuardVerdict.INDETERMINATE
+
+
+def _guard_reasons(terms: dict[str, float | None]) -> tuple[str, ...]:
+    """Which §11.2 terms argue against this being real weather.
+
+    Named in a fixed order rather than dictionary order, so two identical rows
+    cannot produce two different payloads.
+    """
+    return tuple(
+        reason
+        for name, reason in _TERM_REASONS.items()
+        if (value := terms.get(name)) is not None and value < _TERM_IS_AGAINST_WEATHER
     )
 
 

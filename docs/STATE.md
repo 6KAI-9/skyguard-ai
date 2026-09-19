@@ -1701,10 +1701,11 @@ frontend until P8, so the smoke test has nothing to drive. It is recorded here r
 dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
 first half stands and is P7's real exit.
 
-**3 of 8** (P7.2 split into 2a and 2b when the corrector turned out to need fitted state of its
+**4 of 8** (P7.2 split into 2a and 2b when the corrector turned out to need fitted state of its
 own — see ADR-0051 §4). The order below is the dependency order, not §17.2's prose order: nothing
 can replace a fixture until something can produce a verdict, and nothing can produce a verdict
-until the fitted state is loadable.
+until the fitted state is loadable. **The engine now produces the frozen payload end to end**, so
+everything remaining is plumbing around it rather than engine work.
 
 - [x] **P7.1a — the model bundle** (`services/registry.py`), **ADR-0049**. `ModelBundle`,
       `save_bundle`, `load_bundle`, `runtime_environment`, `StaleBundleError`. The fit leaves the
@@ -1754,13 +1755,24 @@ until the fitted state is loadable.
       Channel B's learned coefficient is negative, so §11.3's published formula can leave `[0, 1]`.
       The human chose normalised `|β·s|` (`fusion.learned_contributions`), with the lost sign
       carried by `fusion.opposing_channels` rather than discarded.
-- [ ] **P7.2b — the correction half, and the frozen `InferenceVerdict`.** Needs its own fitted
-      state in the bundle: Channel C's forecast, the multivariate regression, the inverse-MSE
-      weights and the interval, all derived on `val` — `bench_correction.derive` is the reuse
-      point. **No `InferenceVerdict` is assembled until this lands**, deliberately: the frozen
-      `Correction` has no field distinguishing "the gate refused" from "no corrector exists", so
-      emitting `applied=False` today would dress a missing feature as a considered refusal
-      (ADR-0051 §4).
+- [x] **P7.2b — the correction half, and the frozen `InferenceVerdict`** (`services/inference.py`
+      `infer`, `train_bundle.fit_corrector`), **ADR-0052**. §13's state now travels in the bundle,
+      derived by `bench_correction`'s own protocol rather than a shorter route: the regression per
+      station per variable on the clean record (ADR-0048's *fitted* one), and the inverse-MSE
+      weights, residual interval and §13.2 gate thresholds pooled across stations. **Filling the
+      contract exposed four fields the mock had populated with plausible constants and no ADR had
+      ever defined**, and each is now decided against a named wrong answer: `detection_confidence`
+      is the share of channels that actually spoke — **not** a second copy of the calibrated
+      probability, which is what §15.1's *example* shows and what §11.1's *rule* forbids (the
+      divergence is recorded, rule over example); `GENUINE_EXTREME` means the guard actually
+      **changed the row's outcome**, so most rows are `INDETERMINATE` rather than being told a calm
+      afternoon was extreme; an unflagged row asserts nothing (`UNKNOWN`, no variable, zero
+      confidence) because the contract will not let the gate be expressed by omission; and a row
+      with nothing to decompose carries an **empty** contributions list rather than five equal bars.
+      **One difference between the benchmarked and served configurations is recorded rather than
+      discovered**: `bench_correction` hands the gate oracle health from the labels and calls its
+      own figures an upper bound, while serving has no labels and measures §12.3's health from the
+      window — so the gate will refuse more often in service than in the benchmark.
 - [ ] **P7.3 — persistence.** The migration for verdicts, alerts, health series and feedback, plus
       **§13.3's audit trail**: every correction row queryable and exportable, raw never mutated
       (ADR-0005). `db/models.py`'s docstring already says these arrive by migration at this phase.
@@ -1779,25 +1791,30 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 ## Next action
 
-**Current (2026-09-19): P7 is under way — 3 of 8. The bundle (ADR-0049), the training runner
-(ADR-0050) and the inference service's detection half (ADR-0051) are green. The engine now answers
-in the serving direction.**
+**Current (2026-09-19): P7 is under way — 4 of 8. The bundle (ADR-0049), the training runner
+(ADR-0050) and both halves of the inference service (ADR-0051, ADR-0052) are green. `infer` produces
+the frozen `InferenceVerdict` end to end, so the engine's serving path is complete.**
 
-The immediate next unit of work is **P7.2b, the correction half**, which is what stands between here
-and the frozen `InferenceVerdict`. It needs fitted state the bundle does not yet carry — Channel C's
-forecast, the multivariate regression (the fitted one from ADR-0048 finding 3, not the sign-blind
-predecessor), the inverse-MSE weights and the fused residual interval, all derived on `val`.
-**`bench_correction.derive` is the reuse point**, and the same rule that governed P7.1b governs this:
-compose, do not re-derive.
+The immediate next unit of work is **P7.3, persistence** — the migration for inference verdicts,
+alerts, sensor-health series and feedback, and with it **§13.3's audit trail**: every correction row
+queryable and exportable, the raw observation never mutated (ADR-0005). `db/models.py`'s own
+docstring already says these tables arrive by migration at this phase rather than being declared
+speculatively at P0, so the shape is expected, not a surprise.
 
-Two standing rules for whoever writes it:
+Two standing rules for whoever writes it, and one thing to check first:
 
 - **`calibrated_probability` and `score` travel together and are never merged** (ADR-0034 decision 7,
   §11.1). The raw fused score is not a probability anywhere, including in the deck.
-- **Do not emit an `InferenceVerdict` with `applied=False` as a placeholder.** The frozen
-  `Correction` cannot distinguish "the gate refused" from "no corrector exists", so a placeholder
-  would publish a missing feature as a considered refusal (ADR-0051 §4). That is why P7.2a returns
-  its own `Detection` type instead.
+- **The raw observation table is append-only, enforced by database triggers** created in the
+  migration, not by the ORM — a rule that lives only in the ORM is one any `psql` session walks past.
+  A correction is a new row pointing at the untouched original.
+- **Check what a `Detection`/`InferenceVerdict` actually needs to round-trip before designing the
+  tables.** The verdict carries fields no P0 table anticipated: the four guard terms, the opposing
+  channels, `detection_confidence`, and a per-variable health series. Some of those belong in the
+  alert payload rather than in a column.
+
+**Still open for a human, and now closer:** §17.2's P7 gate has a half that cannot close inside P7
+(the Playwright smoke test needs P8's frontend). It first bites at P7.4. See the task list above.
 
 **One thing to decide before P7.4, and it needs a human:** §17.2's P7 gate has two halves and the
 second — "Playwright smoke passes against live backend" — cannot be met inside P7, because P8 builds

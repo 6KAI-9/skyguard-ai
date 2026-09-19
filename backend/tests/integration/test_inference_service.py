@@ -37,22 +37,28 @@ small and synthetic one.
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import replace
 
 import polars as pl
 import pytest
 
+from app.engine.calibration import IsotonicCalibrator
 from app.engine.channels.coherence import CoherenceChannel
 from app.engine.channels.isolation import IsolationChannel
 from app.engine.channels.persistence import PersistenceChannel
 from app.engine.channels.statistical import StatisticalChannel
 from app.engine.channels.temporal import TemporalChannel
+from app.engine.correction import MAX_INTERVAL_WIDTH, MAX_SPREAD
 from app.engine.features import build_features
 from app.engine.fusion import LearnedFusion
 from app.engine.guard import ExtremeEventGuard
+from app.engine.multivariate import fit_multivariate
 from app.engine.simulator.generator import generate_series
 from app.eval.baselines import select_threshold
+from app.eval.harness import on_regular_hourly_grid
 from app.schemas.common import EvidenceChannel, RootCauseType
-from app.services.inference import detect
+from app.schemas.inference import InferenceVerdict
+from app.services.inference import detect, infer
 from app.services.registry import ModelBundle
 
 SEED = 7
@@ -155,7 +161,16 @@ def bundle(clean: pl.DataFrame) -> ModelBundle:
     # fraction of one. A fixture that hardcoded 0.5 would flag nothing, and the
     # tests would then be measuring an arbitrary constant rather than the
     # detector.
-    threshold = select_threshold(fusion.score(scores), truth)
+    fused = fusion.score(scores)
+    threshold = select_threshold(fused, truth)
+
+    # Fitted in-sample here, which the shipping runner must not do — ADR-0034
+    # requires the cross-fitted calibrator, and `test_training_runner.py` is
+    # where that rule is pinned. This fixture needs *a* calibrator so the
+    # payload's probability field is populated at all; which one it is is not
+    # this file's subject.
+    calibrator = IsotonicCalibrator()
+    calibrator.fit(fused, truth)
 
     return ModelBundle(
         version="test-inference-bundle",
@@ -163,6 +178,7 @@ def bundle(clean: pl.DataFrame) -> ModelBundle:
         guards={STATION: guard},
         scales={STATION: SCALES},
         fusion=fusion,
+        calibrator=calibrator,
         threshold=threshold,
         guard_lambda=0.35,
     )
@@ -303,3 +319,159 @@ def test_a_bundle_without_a_fusion_cannot_detect(bundle: ModelBundle, clean: pl.
 
     with pytest.raises(ValueError, match="fusion"):
         detect(clean, station_id=STATION, bundle=channels_only)
+
+
+# ---------------------------------------------------------------------------
+# the frozen verdict (P7.2b)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def correcting(bundle: ModelBundle, clean: pl.DataFrame) -> ModelBundle:
+    """The same bundle, plus the fitted state §13's corrector needs.
+
+    The regression is fitted on the clean record, as `bench_correction` fits it.
+    The ensemble's weights, interval and gate thresholds are *inputs* here rather
+    than derived — ADR-0042 decision 3 is explicit that `correct` never fits
+    them, and deriving them properly needs the masked-probe protocol on `val`
+    that the training runner runs. What this fixture exercises is the wiring.
+    """
+    frame = on_regular_hourly_grid(clean)
+    models = {
+        variable: fit_multivariate(frame, variable)
+        for variable in ("temperature", "pressure", "humidity")
+    }
+
+    return replace(
+        bundle,
+        multivariate={STATION: models},
+        correction={
+            variable: {
+                "weights": {"temporal": 0.5, "local": 0.3, "multivariate": 0.2},
+                "residual_quantiles": [-1.0, 1.0],
+                "tau_spread": MAX_SPREAD[variable],
+                "tau_width": MAX_INTERVAL_WIDTH[variable],
+            }
+            for variable in ("temperature", "pressure", "humidity")
+        },
+    )
+
+
+def test_every_row_becomes_a_verdict_the_frozen_contract_accepts(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """Construction *is* the assertion: `InferenceVerdict` validates itself.
+
+    The contract enforces three things the engine could get wrong and no other
+    test here would notice — contributions summing to one, severity agreeing
+    with its own score's §11.1 band, and a timezone-aware timestamp. Pydantic
+    raises on all three, so a run that produces a verdict per row has already
+    proved them.
+    """
+    verdicts = infer(
+        _with_spike(clean, at=PROBE_ROW, delta=18.0), station_id=STATION, bundle=correcting
+    )
+
+    assert len(verdicts) == clean.height
+    assert all(isinstance(v, InferenceVerdict) for v in verdicts)
+    assert [v.timestamp for v in verdicts] == clean["time"].to_list()
+    assert all(v.station_id == STATION for v in verdicts)
+
+
+def test_a_correction_never_mutates_the_raw_observation(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """ADR-0005's rule, visible in the payload itself.
+
+    `observed` must still carry exactly what the station sent, even on the row
+    the corrector disagreed with most. A payload where the corrected value had
+    quietly replaced the reading would make "can we trust your correction?"
+    unanswerable by inspection, which is the whole reason the raw row is
+    immutable.
+    """
+    spiked = _with_spike(clean, at=PROBE_ROW, delta=18.0)
+    submitted = spiked["temperature"][PROBE_ROW]
+
+    verdicts = infer(spiked, station_id=STATION, bundle=correcting)
+    row = verdicts[PROBE_ROW]
+
+    assert row.observed.temperature == submitted
+    if row.correction.applied:
+        assert row.correction.value != submitted
+
+
+def test_an_unflagged_row_publishes_no_diagnosis(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """The frozen contract requires a `root_cause`, so the gate must speak in its vocabulary.
+
+    `InferenceVerdict.root_cause` is not optional, so ADR-0046 §4's gate cannot
+    be expressed by omitting the field. It is expressed by asserting nothing:
+    `UNKNOWN`, no faulty variable, and zero confidence. The classifier still
+    never runs on these rows, so no diagnosis is invented — the payload simply
+    says it has none.
+    """
+    verdicts = infer(
+        _with_spike(clean, at=PROBE_ROW, delta=18.0), station_id=STATION, bundle=correcting
+    )
+    detections = detect(
+        _with_spike(clean, at=PROBE_ROW, delta=18.0), station_id=STATION, bundle=correcting
+    )
+
+    unflagged = [v for v, d in zip(verdicts, detections, strict=True) if not d.flagged]
+    assert unflagged
+
+    assert all(v.root_cause.type is RootCauseType.UNKNOWN for v in unflagged)
+    assert all(v.root_cause.faulty_variable is None for v in unflagged)
+    assert all(v.root_cause.confidence == 0.0 for v in unflagged)
+
+
+def test_detection_confidence_is_not_a_second_copy_of_the_probability(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """§11.1 keeps three numbers separate; always-equal is how they get merged.
+
+    §15.1's worked example happens to show `detection_confidence` and
+    `calibrated_probability` with the same value, and the Day-2 mock copied that.
+    Reading it as a rule would mean shipping two names for one number, which is
+    exactly the conflation §11.1 forbids and the schema's own docstring warns
+    about. Here it answers a different question — how much of the evidence was
+    actually available on this row — so the two must be free to disagree.
+    """
+    verdicts = infer(
+        _with_spike(clean, at=PROBE_ROW, delta=18.0), station_id=STATION, bundle=correcting
+    )
+
+    pairs = [
+        (v.anomaly.detection_confidence, v.anomaly.calibrated_probability)
+        for v in verdicts
+        if v.anomaly.calibrated_probability is not None
+    ]
+    assert pairs, "nothing was calibrated, so this proves nothing"
+    assert any(confidence != probability for confidence, probability in pairs)
+
+
+def test_trust_is_reported_for_both_scopes_and_stays_on_its_scale(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """§12.4's two scopes, and §20.1's insistence that neither is a scientific standard."""
+    verdicts = infer(
+        _with_spike(clean, at=PROBE_ROW, delta=18.0), station_id=STATION, bundle=correcting
+    )
+
+    assert all(0 <= v.trust_score.observation <= 100 for v in verdicts)
+    assert all(0 <= v.trust_score.station <= 100 for v in verdicts)
+
+
+def test_a_bundle_without_correction_state_cannot_produce_a_verdict(
+    bundle: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """No placeholder verdicts: a bundle that cannot correct must not pretend to.
+
+    The frozen `Correction` has no field separating "the gate refused" from "no
+    corrector exists", so emitting `applied=False` here would publish a missing
+    feature as a considered refusal (ADR-0051 §4). Refusing is the honest
+    behaviour, and `detect` remains available for the detection half alone.
+    """
+    with pytest.raises(ValueError, match="correct"):
+        infer(clean, station_id=STATION, bundle=bundle)

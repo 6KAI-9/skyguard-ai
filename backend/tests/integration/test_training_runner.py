@@ -272,6 +272,54 @@ def test_the_bundle_carries_four_commensurable_scales_that_match_the_seal(tmp_pa
             )
 
 
+@pytest.mark.slow
+def test_the_bundle_carries_everything_the_corrector_needs(tmp_path: Path) -> None:
+    """§13's corrector is fitted state too, and the service refuses without it.
+
+    Three things have to travel in the bundle or `infer` cannot run: the
+    regression per station per variable, fitted on the clean record; the
+    ensemble's inverse-MSE weights and residual interval; and §13.2's
+    per-variable gate thresholds. None of the three is fitted by `correct`
+    itself — ADR-0042 decision 3 and ADR-0043 decision 7 put them all upstream,
+    derived on `val` by the masked-probe protocol.
+
+    Asserted here rather than left to the service's own tests because a bundle
+    that silently lacked them would make every row a refusal, and a refusal is a
+    legitimate answer — so nothing downstream would look broken.
+    """
+    exit_code = train_bundle.main(
+        [
+            "--raw",
+            str(RAW_DIR),
+            "--scenarios",
+            str(SCENARIOS_DIR),
+            "--stations",
+            *FUSION_STATIONS,
+            "--out",
+            str(tmp_path),
+        ]
+    )
+    assert exit_code == 0
+
+    bundle = load_bundle(tmp_path)
+    variables = ("temperature", "pressure", "humidity")
+
+    assert bundle.multivariate.keys() == set(FUSION_STATIONS)
+    for station in FUSION_STATIONS:
+        assert set(bundle.multivariate[station]) == set(variables)
+
+    # Network-wide, not per station: `bench_correction` pools the probes across
+    # stations, so deriving these per station would be a different protocol.
+    assert set(bundle.correction) == set(variables)
+    for variable in variables:
+        entry = bundle.correction[variable]
+        assert set(entry["weights"]) == {"temporal", "local", "multivariate"}
+        assert len(entry["residual_quantiles"]) == 2
+        assert entry["residual_quantiles"][0] <= entry["residual_quantiles"][1]
+        assert "tau_spread" in entry
+        assert "tau_width" in entry
+
+
 def test_it_refuses_to_build_when_a_scale_contradicts_the_seal(tmp_path: Path) -> None:
     """A recomputed scale that disagrees with the seal stops the build.
 

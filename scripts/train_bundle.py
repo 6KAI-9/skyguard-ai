@@ -60,15 +60,19 @@ if str(_REPO_ROOT / "backend") not in sys.path:
 
 import bench_calibration  # noqa: E402
 import bench_channels  # noqa: E402
+import bench_correction  # noqa: E402
 import bench_guard  # noqa: E402
 import numpy as np  # noqa: E402
 import polars as pl  # noqa: E402
 
 from app.engine.calibration import IsotonicCalibrator, time_blocks  # noqa: E402
+from app.engine.channels.temporal import TemporalChannel  # noqa: E402
+from app.engine.correction import MEASURED_VARIABLES  # noqa: E402
+from app.engine.multivariate import fit_multivariate  # noqa: E402
 from app.engine.physics import vapour_pressure  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.guard_tuning import tune_lambda  # noqa: E402
-from app.eval.harness import load_holdout  # noqa: E402
+from app.eval.harness import load_holdout, on_regular_hourly_grid  # noqa: E402
 from app.faultlab.residual_scale import seasonal_persistence_scale  # noqa: E402
 from app.services.registry import ModelBundle, save_bundle  # noqa: E402
 
@@ -216,6 +220,48 @@ class SupervisedLayer:
     guard_lambda: float
 
 
+def fit_corrector(
+    selection_dir: Path,
+    raw_dir: Path,
+    stations: list[str],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """§13's fitted state: the regression per station, and the ensemble's parameters.
+
+    Composed from `bench_correction` for the same reason everything else here is
+    (ADR-0050): the derivation is a protocol, not a formula. ADR-0043 decision 7
+    fixes it — the inverse-MSE weights and the residual interval come from
+    **masked clean probes** on `val`, and §13.2's gate thresholds come from the
+    fault rows of the same suite. A runner that re-derived any of it would ship a
+    corrector nobody benchmarked.
+
+    The regression is fitted per station on the clean record; the ensemble's
+    parameters are derived **pooled across stations**, which is the level
+    `bench_correction.derive` works at.
+
+    Returns:
+        `(multivariate, correction)` — the first keyed by station then variable,
+        the second by variable alone.
+    """
+    suites: list[bench_correction.Suite] = []
+    probes: list[dict[str, bench_correction.Probe]] = []
+    multivariate: dict[str, dict[str, Any]] = {}
+
+    for station in stations:
+        channel = TemporalChannel(random_state=bench_channels.BENCHMARK_SEED)
+        channel.fit(bench_channels.features_for(raw_dir / f"{station}.parquet"))
+
+        clean = on_regular_hourly_grid(pl.read_parquet(raw_dir / f"{station}.parquet"))
+        models = {variable: fit_multivariate(clean, variable) for variable in MEASURED_VARIABLES}
+        multivariate[station] = models
+
+        suite = bench_correction.load_suite(selection_dir, raw_dir, station, channel, models)
+        suites.append(suite)
+        probes.append(bench_correction.load_probes(suite, channel, models))
+        logger.info("%s: Channel C and the regression fitted on the clean record", station)
+
+    return multivariate, bench_correction.derive(suites, probes)
+
+
 def fit_supervised(
     selection_dir: Path,
     stations: list[str],
@@ -316,11 +362,14 @@ def main(argv: list[str] | None = None) -> int:
 
     supervised: SupervisedLayer | None = None
     scales: dict[str, dict[str, float]] = {}
+    multivariate: dict[str, dict[str, Any]] = {}
+    correction: dict[str, dict[str, Any]] = {}
     if args.scenarios is not None:
         selection_dir = Path(args.scenarios) / bench_channels.SELECTION_SUITE
         scales = scales_for(raw_dir, stations, frozen=frozen_scales(selection_dir))
         logger.info("sigma_r recomputed for %d station(s) and reproduces the seal", len(stations))
         supervised = fit_supervised(selection_dir, stations, fitted, guards)
+        multivariate, correction = fit_corrector(selection_dir, raw_dir, stations)
         logger.info(
             "supervised layer fitted on %s: threshold %.6g, lambda %.2f",
             selection_dir,
@@ -342,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
         },
         guards=guards,
         scales=scales,
+        multivariate=multivariate,
+        correction=correction,
         fusion=None if supervised is None else supervised.fusion,
         calibrator=None if supervised is None else supervised.calibrator,
         threshold=None if supervised is None else supervised.threshold,

@@ -34,11 +34,13 @@ import pickle
 from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import Any
 
 from app.engine.calibration import IsotonicCalibrator
 from app.engine.channels.base import Channel
 from app.engine.fusion import LearnedFusion
 from app.engine.guard import ExtremeEventGuard
+from app.engine.multivariate import MultivariateModel
 
 #: The fitted state itself. Named rather than inlined because the loader and the
 #: writer must never disagree about it.
@@ -124,6 +126,19 @@ class ModelBundle:
     #: parameterised by them — and the training runner refuses to build a bundle
     #: whose recomputed values do not reproduce the seal.
     scales: dict[str, dict[str, float]] = field(default_factory=dict)
+
+    #: §13.1's regression estimator, per station per variable, fitted on the
+    #: clean record. This is ADR-0048 finding 3's *fitted* regression, not the
+    #: sign-blind predecessor it replaced — humidity moves against temperature,
+    #: and an estimator that assumed otherwise predicted the wrong direction.
+    multivariate: dict[str, dict[str, MultivariateModel]] = field(default_factory=dict)
+
+    #: §13.1's ensemble weights, §13.2's interval and the gate's per-variable
+    #: thresholds, keyed by variable. **Derived on `val` and never fitted by the
+    #: corrector** (ADR-0042 decision 3, ADR-0043 decision 7). Network-wide
+    #: rather than per station, because that is the level `bench_correction`
+    #: derives them at: the probes are pooled across stations.
+    correction: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     #: Defaults to the live environment rather than to `{}`. An empty mapping
     #: would compare equal to every environment, so forgetting to pass this
