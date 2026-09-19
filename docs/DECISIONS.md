@@ -4163,3 +4163,66 @@ are reported, so neither can be chosen for its answer.
 The gate is met under either reading, with rolling median, KNN and MICE beaten under every reading
 tried, on this run and on the pre-fix one. No significance test was registered for §13.4 and none is
 added; the rows per cell are few (ADR-0044 §3). The claim is the direction, not a margin.
+
+---
+
+## ADR-0049 — the model bundle: pickle, a manifest outside the payload, and a refusal rather than a warning
+
+**Date:** 2026-09-19
+
+**Status:** Accepted. Opens P7 by moving the fit off the request path. Adds no dependency. Widens
+`[tool.mypy] files` to cover `backend/app/services` on ADR-0017's precedent.
+
+**Context.** Every channel separates `fit` from `score` (ADR-0020), and every benchmark does both on
+every run. A service cannot. Fitting nine stations' five channels on start puts a multi-minute job in
+front of the readiness probe; fitting per request puts it in front of every user. So the fitted state
+has to become an artefact that is built once and loaded. `backend/app/services/registry.py` is that
+artefact's reader and writer, and deliberately nothing else — it does not choose what to fit, and it
+does not score.
+
+**Decision 1 — pickle, not a hand-rolled encoding.** The fitted state is not uniformly serialisable.
+Channels A and E hold plain floats; D holds a fitted robust covariance, B a scikit-learn
+`IsolationForest`, C a set of LightGBM boosters. Only those libraries can write their own objects
+faithfully, and a per-channel JSON encoding would be four more things to keep in step with four
+upstream libraries — four places for the artefact to quietly stop being the model that was measured.
+`pickle` is stdlib, so ROADMAP §1.1's no-new-dependency rule is satisfied without argument.
+
+**What that commits us to, stated rather than discovered later.** Unpickling executes code. A bundle
+is therefore built by our own training runner, on this machine, from data already in this repo, and
+is never fetched from anywhere. This is why the module has no URL-shaped argument in it and why the
+`load_bundle` call site carries the reasoning in a comment rather than a suppression.
+
+**Decision 2 — the manifest lives outside the pickle.** The bundle directory holds `manifest.json`
+beside `bundle.pickle`. The manifest's entire job is to be readable *before* anything is unpickled;
+a field inside the payload could only be read by first performing the act it exists to authorise.
+
+**Decision 3 — a version skew is refused, not warned about.** The manifest records the installed
+versions of the four libraries whose objects end up inside the pickle, and `load_bundle` compares
+them before reading the payload. A mismatch raises `StaleBundleError` naming every library that
+moved, not just the first.
+
+The reasoning is the same one that governs `sigma_r`: **the dangerous failure here has no symptom.**
+A pickle read under a different scikit-learn either raises something unreadable from deep inside the
+library, or — worse — reconstructs an object whose internals have been reinterpreted. The second case
+still scores, still returns numbers in `[0, 1]`, still passes every boundedness check in
+`ChannelOutput`. It is simply a different detector, and every number in `benchmarks/results/` has
+silently stopped describing what is running. A warning would be read once and then filtered.
+
+Only those four libraries are pinned. Pinning libraries the bundle does not contain would make the
+guard fire on upgrades that cannot affect it, and a guard that cries wolf is a guard that gets
+switched off.
+
+**Decision 4 — `environment` defaults to the live environment, never to `{}`.** An empty mapping
+compares equal to every environment, so an empty default would disable the staleness check for
+exactly the caller who forgot to think about it. There is a test whose only job is to hold that
+default in place.
+
+**How it is verified.** The round-trip is asserted **exactly**, per channel, against the in-memory
+channel that produced the bundle — a tolerance there would be a tolerance on "is this the model we
+benchmarked?". All five channels are parametrised rather than one representative: A and E would
+round-trip under almost any encoding, so a representative channel would be representative of the easy
+case. The clean frame comes from `generate_series` rather than hand-built sinusoids, because ADR-0017
+§4 recorded what an exactly periodic fixture does to these estimators.
+
+**What this ADR does not decide.** What the training runner fits on, how a bundle is versioned across
+runs, and what `GET /api/v1/models/status` reports are all open and land next in P7.

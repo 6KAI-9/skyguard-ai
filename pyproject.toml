@@ -102,7 +102,11 @@ strict = true
 warn_unreachable = true
 warn_unused_configs = true
 show_error_codes = true
-files = ["backend/app/engine", "backend/app/eval"]
+# `services` joins on the same argument ADR-0017 used for `eval`: a package is
+# type-checked from its first commit or it is retrofitted later, and retrofitting
+# is how `eval` came to need an ADR of its own. Carrying the engine's state into
+# the request path is exactly where a wrong type stops being a local mistake.
+files = ["backend/app/engine", "backend/app/eval", "backend/app/services"]
 mypy_path = "backend"
 
 [[tool.mypy.overrides]]
