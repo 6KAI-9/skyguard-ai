@@ -56,7 +56,7 @@ from app.engine.multivariate import fit_multivariate
 from app.engine.simulator.generator import generate_series
 from app.eval.baselines import select_threshold
 from app.eval.harness import on_regular_hourly_grid
-from app.schemas.common import EvidenceChannel, RootCauseType
+from app.schemas.common import EvidenceChannel, QCFlag, RootCauseType
 from app.schemas.inference import InferenceVerdict
 from app.services.inference import detect, infer
 from app.services.registry import ModelBundle
@@ -461,6 +461,63 @@ def test_trust_is_reported_for_both_scopes_and_stays_on_its_scale(
 
     assert all(0 <= v.trust_score.observation <= 100 for v in verdicts)
     assert all(0 <= v.trust_score.station <= 100 for v in verdicts)
+
+
+def test_a_healthy_reading_is_not_offered_a_replacement(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """§13 corrects what is wrong. It does not second-guess a good reading.
+
+    `bench_correction` masks the **labelled** cells and scores the corrector on
+    those; it never asks for an estimate of a reading that arrived intact. The
+    serving analogue has to be the same, and getting it wrong is not subtle: the
+    first run of this against a real station proposed a replacement for 1976 of
+    2000 clean rows. Every one of those would have reached §13.3's audit trail as
+    a correction of a reading that needed none, and the dashboard would have
+    shown a healthy station disagreeing with itself almost everywhere.
+
+    A cell is corrected when the row says something is wrong with *that*
+    variable: the reading is missing, Layer-0 flagged it, or the detector flagged
+    the row and §12.2 blamed that variable — which is exactly what a FaultLab
+    label's `variable` field supplies in the benchmark.
+    """
+    verdicts = infer(clean, station_id=STATION, bundle=correcting)
+    detections = detect(clean, station_id=STATION, bundle=correcting)
+
+    healthy = [
+        verdict
+        for verdict, row in zip(verdicts, detections, strict=True)
+        if not row.flagged
+        and all(value is not None for value in row.observed.values())
+        and row.qc.temperature is QCFlag.GOOD
+        and row.qc.pressure is QCFlag.GOOD
+        and row.qc.humidity is QCFlag.GOOD
+    ]
+    assert healthy, "the clean record must contain healthy rows or this proves nothing"
+
+    assert not any(verdict.correction.applied for verdict in healthy)
+
+
+def test_a_missing_reading_is_a_hole_the_corrector_may_fill(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """The counterpart: a cell that is genuinely absent is what §13 exists for.
+
+    Without this the previous test would be satisfied by a corrector that never
+    proposes anything at all, which would be a different bug wearing the same
+    green tick.
+    """
+    values = clean["temperature"].to_list()
+    hole = PROBE_ROW
+    values[hole] = None
+    holed = clean.with_columns(pl.Series("temperature", values, dtype=pl.Float64))
+
+    verdicts = infer(holed, station_id=STATION, bundle=correcting)
+    row = verdicts[hole]
+
+    assert row.observed.temperature is None
+    assert row.correction.applied, "a missing reading is precisely the hole §13 fills"
+    assert row.correction.value is not None
 
 
 def test_a_bundle_without_correction_state_cannot_produce_a_verdict(

@@ -69,6 +69,7 @@ from app.engine.trust import observation_trust, station_trust
 from app.schemas.common import (
     EvidenceChannel,
     GuardVerdict,
+    QCFlag,
     RootCauseType,
     Severity,
     Variable,
@@ -296,7 +297,12 @@ def infer(
         _verdict(
             station_id=station_id,
             row=row,
-            correction=_correction_at(corrections, index, model_version=bundle.version),
+            correction=_correction_at(
+                corrections,
+                index,
+                eligible=_needs_correcting(row),
+                model_version=bundle.version,
+            ),
             observation=trusts[index],
             station=station,
         )
@@ -382,8 +388,49 @@ def _corrections_for(
     return results
 
 
+def _needs_correcting(row: Detection) -> frozenset[str]:
+    """Which of this row's variables §13 is entitled to propose a value for.
+
+    **The corrector answers "what is the correct value" for a reading that is
+    wrong. It is not a second opinion on every reading that arrived.**
+    `bench_correction` makes this structural: it masks the *labelled* cells and
+    scores the corrector on those alone, never asking for an estimate of a
+    reading that came through intact.
+
+    Getting this wrong is not subtle. Run against a real station's clean record,
+    an ungated corrector proposed a replacement for 1976 of 2000 rows — every one
+    of which would have reached §13.3's audit trail as a correction of a reading
+    that needed none.
+
+    A cell qualifies three ways, and they are the serving analogues of what a
+    FaultLab label carries:
+
+    * the reading is **absent** — the hole §13 exists to fill;
+    * **Layer-0 flagged it** (§10.1), which is a statement about that variable
+      specifically;
+    * the **detector flagged the row and §12.2 blamed that variable**. A label's
+      `variable` field is what the benchmark masks by; attribution is what
+      supplies it when there is no label.
+    """
+    flags = {
+        "temperature": row.qc.temperature,
+        "pressure": row.qc.pressure,
+        "humidity": row.qc.humidity,
+    }
+    suspect = {
+        name for name in MEASURED if row.observed[name] is None or flags[name] is not QCFlag.GOOD
+    }
+    if row.flagged and row.faulty_variable is not None:
+        suspect.add(row.faulty_variable)
+    return frozenset(suspect)
+
+
 def _correction_at(
-    corrections: dict[str, CorrectionResult], index: int, *, model_version: str
+    corrections: dict[str, CorrectionResult],
+    index: int,
+    *,
+    eligible: frozenset[str],
+    model_version: str,
 ) -> Correction:
     """§13's proposal for one row, or an honest refusal.
 
@@ -399,6 +446,8 @@ def _correction_at(
     reading, never in place of it (ADR-0005).
     """
     for variable in MEASURED:
+        if variable not in eligible:
+            continue
         result = corrections.get(variable)
         if result is None or result.decision[index] != Decision.AUTO_CORRECT:
             continue

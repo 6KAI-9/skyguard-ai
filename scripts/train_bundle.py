@@ -70,10 +70,12 @@ from app.engine.channels.temporal import TemporalChannel  # noqa: E402
 from app.engine.correction import MEASURED_VARIABLES  # noqa: E402
 from app.engine.multivariate import fit_multivariate  # noqa: E402
 from app.engine.physics import vapour_pressure  # noqa: E402
+from app.engine.qc_layer0 import evaluate_range  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.guard_tuning import tune_lambda  # noqa: E402
 from app.eval.harness import load_holdout, on_regular_hourly_grid  # noqa: E402
 from app.faultlab.residual_scale import seasonal_persistence_scale  # noqa: E402
+from app.schemas.common import QCFlag, Variable  # noqa: E402
 from app.services.registry import ModelBundle, save_bundle  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -175,7 +177,7 @@ def scales_for(
         }
         scales["vapour_pressure"] = seasonal_persistence_scale(
             [
-                None if (t is None or h is None) else vapour_pressure(t, h)
+                _vapour_pressure_or_none(t, h)
                 for t, h in zip(
                     frame["temperature"].to_list(), frame["humidity"].to_list(), strict=True
                 )
@@ -187,6 +189,36 @@ def scales_for(
 
         derived[station] = scales
     return derived
+
+
+def _vapour_pressure_or_none(temperature: float | None, humidity: float | None) -> float | None:
+    """`e` for one reading, or `None` where the pair cannot physically produce one.
+
+    A reading Layer-0 would not pass is not a reading a **clean-record** scale
+    should be fitted on, so it is skipped exactly as a null is —
+    `seasonal_persistence_scale` drops the windows that span it and nothing else.
+
+    This is not hypothetical. Two of the nine vendored stations carry a single
+    relative humidity of exactly zero, which §10.1 classes as suspect because it
+    does not occur at the surface, and which `physics.vapour_pressure` therefore
+    refuses outright. One such reading in a four-year record took down the whole
+    network fit.
+
+    Skipped rather than clamped: substituting the nearest admissible value would
+    invent a reading, and `sigma_r` is the parameter every injected magnitude in
+    every sealed suite was multiplied by.
+
+    The admissible range is read from §10.1's own QC rather than restated here,
+    so this function and the unit layer cannot disagree about what a valid
+    reading is.
+    """
+    if temperature is None or humidity is None:
+        return None
+    if evaluate_range(temperature, Variable.TEMPERATURE) is not QCFlag.GOOD:
+        return None
+    if evaluate_range(humidity, Variable.HUMIDITY) is not QCFlag.GOOD:
+        return None
+    return vapour_pressure(temperature, humidity)
 
 
 def _require_seal(station: str, scales: dict[str, float], sealed: dict[str, float]) -> None:

@@ -4474,7 +4474,50 @@ no score, no flag and no metric, and is annotated as an input in the source.
   The schema permits empty; an even split would say "every channel contributed equally" where the
   truth is "there is no explanation to give".
 
-**How it is verified.** Thirteen integration tests over a genuinely fitted bundle. Construction is
+### 6. The corrector answers for readings that are wrong, not for every reading that arrived
+
+`bench_correction` masks the **labelled** cells and scores the corrector on those alone. It never
+asks for an estimate of a reading that came through intact, and the serving path must match or it is
+a different system. The first wiring did not: run against a real station's clean record it proposed
+a replacement for **1976 of 2000 rows**, on a station with two flagged rows. Every one would have
+reached §13.3's audit trail as a correction of a reading that needed none, and the dashboard would
+have shown a healthy station disagreeing with itself almost everywhere.
+
+A cell is now eligible three ways, each the serving analogue of something a FaultLab label carries:
+the reading is **absent** (the hole §13 exists to fill); **Layer-0 flagged it**, which is a statement
+about that variable specifically; or the **detector flagged the row and §12.2 blamed that variable** —
+a label's `variable` field is what the benchmark masks by, and attribution is what supplies it when
+there is no label. After the fix the same window proposes one correction.
+
+Two tests hold it: no healthy row is offered a replacement, and a genuinely missing reading still
+is. The second exists because the first alone would be satisfied by a corrector that never proposes
+anything, which is a different bug wearing the same green tick.
+
+### 7. Two defects this phase found by running the real thing, not the tests
+
+Both were invisible to a green suite, and both are recorded because the *way* they hid is the
+lesson.
+
+**A single impossible reading stopped the whole network fit.** `scales_for` derives the vapour
+pressure scale through `physics.vapour_pressure`, which refuses a relative humidity of exactly zero —
+correctly, since §10.1 says it does not occur at the surface and classes it as suspect. Two of the
+nine vendored stations carry exactly one such reading. Every test passed throughout, because both
+test stations are among the seven that do not. It surfaced only on `make train` at network scale.
+The reading is now skipped exactly as a null is, using §10.1's own bounds rather than a restated
+range; clamping or substituting would invent a reading, and `sigma_r` is what every injected
+magnitude in every sealed suite was multiplied by.
+
+**The correction-scope defect above was equally invisible**, because a correction on a clean row is
+a well-formed payload that validates, serves and looks entirely reasonable one row at a time. It is
+only wrong in aggregate.
+
+**The standing consequence:** the two-station integration tests do not substitute for running
+`make train` and serving a real window afterwards. Both are now part of finishing a change to the
+runner or the service, not an optional extra.
+
+**How it is verified.** Fifteen integration tests over a genuinely fitted bundle, plus a
+nine-station bundle built through `make train` and served against a real station's window.
+Construction is
 itself an assertion — the contract validates contributions summing to one, severity agreeing with
 its own score's band, and a timezone-aware timestamp — so a run that produces a verdict per row has
 already proved all three. Two are asserted directly because nothing else would catch them: that the

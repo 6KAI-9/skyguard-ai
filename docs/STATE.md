@@ -1720,7 +1720,9 @@ everything remaining is plumbing around it rather than engine work.
       stopped describing what is running. Round-trip equality is asserted **exactly and per
       channel**, all five parametrised rather than one representative — A and E hold plain floats and
       would survive any encoding, so a representative would be representative of the easy case.
-      `backend/app/services` joins mypy's `files` on ADR-0017's precedent. Green at `5ad9c46`:
+      **The "verified at network scale" claim below was true when written and was then broken by
+      P7.2a without anything going red** — see the defect note under P7.2b. `backend/app/services`
+      joins mypy's `files` on ADR-0017's precedent. Green at `5ad9c46`:
       `pytest -q` exits 0 at 1150 passed, `mypy --strict` clean over 43 files, ruff clean.
 - [x] **P7.1b — the training runner** (`scripts/train_bundle.py`, `make train`), **ADR-0050**. It
       **composes the benchmarks' decisions rather than restating them**, which is the whole design:
@@ -1773,6 +1775,32 @@ everything remaining is plumbing around it rather than engine work.
       discovered**: `bench_correction` hands the gate oracle health from the labels and calls its
       own figures an upper bound, while serving has no labels and measures §12.3's health from the
       window — so the gate will refuse more often in service than in the benchmark.
+
+      **A defect this found, and how it hid.** `scales_for` (added in P7.2a) crashed the whole
+      network fit on a **single** relative humidity of exactly zero. `physics.vapour_pressure`
+      refuses that value correctly — §10.1 says an RH of exactly zero does not occur at the surface
+      and classes it as *suspect* — and two of the nine vendored stations carry one such reading
+      each. **Every test passed throughout**, because both test stations are among the seven that do
+      not. It surfaced only when `make train` was re-run at network scale, which is the argument for
+      re-running it after every change to the runner rather than trusting the two-station tests. The
+      reading is now **skipped**, exactly as a null is, using §10.1's own bounds rather than a
+      restated range; clamping or substituting would invent a reading, and `sigma_r` is what every
+      injected magnitude in every sealed suite was multiplied by. A regression test carries the
+      zero-humidity row.
+
+      **A second defect, found the same way and worse.** The first wiring let §13 propose a
+      correction for **every** row: on a real station's clean record it auto-corrected 1976 of 2000
+      readings, on a station with two flagged rows. `bench_correction` masks the *labelled* cells and
+      scores the corrector on those alone — it never asks for an estimate of a reading that arrived
+      intact — so the serving path was not the benchmarked system. A cell is now eligible only when
+      the reading is **absent**, **Layer-0 flagged it**, or **the row is flagged and §12.2 blamed
+      that variable**. The same window now proposes one. Invisible to the suite because a correction
+      on a clean row is a well-formed payload that validates and serves; it is only wrong in
+      aggregate. Both tests and a real serve now cover it (ADR-0052 §6, §7).
+
+      **Standing consequence, and it is not optional:** the two-station integration tests do not
+      substitute for running `make train` and then serving a real window. Both belong to finishing
+      any change to the runner or the service.
 - [ ] **P7.3 — persistence.** The migration for verdicts, alerts, health series and feedback, plus
       **§13.3's audit trail**: every correction row queryable and exportable, raw never mutated
       (ADR-0005). `db/models.py`'s docstring already says these arrive by migration at this phase.

@@ -320,6 +320,32 @@ def test_the_bundle_carries_everything_the_corrector_needs(tmp_path: Path) -> No
         assert "tau_width" in entry
 
 
+def test_a_physically_inadmissible_humidity_does_not_stop_the_build(tmp_path: Path) -> None:
+    """One impossible reading in a four-year record must not fail the whole fit.
+
+    Two of the nine vendored stations carry a single relative humidity of exactly
+    zero. `physics.vapour_pressure` refuses it — correctly, because §10.1 says an
+    RH of exactly zero does not occur at the surface and classes it as *suspect*
+    rather than valid — and that refusal took down `make train` at network scale
+    while every test passed, because neither test station contains one.
+
+    The reading is skipped rather than clamped or substituted. A value Layer-0
+    would flag is not a value a clean-record scale should be fitted on, and
+    inventing a plausible number in its place would quietly move `sigma_r`.
+    """
+    station = "AWS-001"
+    frame = generate_series(station, days=90, seed=SEED)
+    humidity = frame["humidity"].to_list()
+    humidity[100] = 0.0
+    frame.with_columns(pl.Series("humidity", humidity, dtype=pl.Float64)).write_parquet(
+        tmp_path / f"{station}.parquet"
+    )
+
+    scales = train_bundle.scales_for(tmp_path, [station], frozen=None)
+
+    assert scales[station]["vapour_pressure"] > 0.0
+
+
 def test_it_refuses_to_build_when_a_scale_contradicts_the_seal(tmp_path: Path) -> None:
     """A recomputed scale that disagrees with the seal stops the build.
 
