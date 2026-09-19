@@ -29,6 +29,7 @@ station tests the loop, not the rule.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import bench_calibration
@@ -41,6 +42,7 @@ import train_bundle
 
 from app.engine.calibration import IsotonicCalibrator, time_blocks
 from app.engine.fusion import LearnedFusion
+from app.engine.simulator.generator import generate_series
 from app.eval.baselines import select_threshold
 from app.eval.guard_tuning import tune_lambda
 from app.eval.harness import load_holdout
@@ -51,6 +53,10 @@ from app.services.registry import load_bundle
 #: record is complete, which keeps this test about the fit rather than about the
 #: gap-reindexing path `features_for` handles.
 STATION = "AWS-001"
+
+#: Fixes the synthetic record the seal-mismatch test builds; that test needs a
+#: station whose scales it may tamper with, which rules out the real ones.
+SEED = 7
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 RAW_DIR = _REPO_ROOT / "data" / "raw"
@@ -209,6 +215,84 @@ def test_the_guard_ships_at_the_ungated_operating_point(tmp_path: Path) -> None:
     assert bundle.threshold == choice.threshold, (
         "the shipped threshold must be the ungated one the lambda search held fixed"
     )
+
+
+@pytest.mark.slow
+def test_the_bundle_carries_four_commensurable_scales_that_match_the_seal(tmp_path: Path) -> None:
+    """`sigma_r` per variable, plus vapour pressure, all from the sealed estimator.
+
+    §12.1's tree and §12.2's attribution both take `scales` as an *input* — a
+    per-variable change scale they divide by and compare against shared cut
+    points (`3.0` for "large", `1.0` for "~0"). Shared cut points only mean
+    anything if the four scales are commensurable, so all four must come from
+    the same estimator.
+
+    Three of them already exist and are **frozen**: the sealed suites are
+    parameterised by them, `--reseal` must never be passed again, and a benchmark
+    has been measured against them repeatedly. So the runner recomputes them with
+    `seasonal_persistence_scale` — ADR-0017's estimator, the one the suites were
+    built with — and **asserts they reproduce the seal**, rather than taking them
+    on trust or inventing a fourth by a different route.
+
+    The fourth, for vapour pressure, has no frozen value because FaultLab never
+    injects into a derived variable. It is derived here by the same estimator on
+    the same clean record, which is what makes it comparable to the other three.
+    Attribution has had no caller until now, so this is the first time anything
+    has had to answer where that scale comes from.
+    """
+    exit_code = train_bundle.main(
+        [
+            "--raw",
+            str(RAW_DIR),
+            "--scenarios",
+            str(SCENARIOS_DIR),
+            "--stations",
+            *FUSION_STATIONS,
+            "--out",
+            str(tmp_path),
+        ]
+    )
+    assert exit_code == 0
+
+    bundle = load_bundle(tmp_path)
+    frozen = {
+        entry["station_id"]: entry["sigma_r"]
+        for entry in json.loads(
+            (SCENARIOS_DIR / "val" / "MANIFEST.json").read_text(encoding="utf-8")
+        )["stations"]
+    }
+
+    for station in FUSION_STATIONS:
+        scales = bundle.scales[station]
+        assert set(scales) == {"temperature", "pressure", "humidity", "vapour_pressure"}
+        assert all(value > 0.0 for value in scales.values())
+        for variable, sealed in frozen[station].items():
+            assert scales[variable] == sealed, (
+                f"{station}/{variable} does not reproduce the sealed sigma_r"
+            )
+
+
+def test_it_refuses_to_build_when_a_scale_contradicts_the_seal(tmp_path: Path) -> None:
+    """A recomputed scale that disagrees with the seal stops the build.
+
+    The three frozen scales are the parameters every injected magnitude in every
+    sealed suite was multiplied by. If recomputing them from the clean record no
+    longer reproduces the manifest, then either the record or the estimator has
+    moved, and a bundle built anyway would be a detector calibrated against
+    magnitudes that no longer describe the suites it is measured on.
+
+    Cheap to check and catastrophic to miss, so it refuses rather than warns —
+    the same reasoning as ADR-0049's staleness guard.
+    """
+    station = "AWS-001"
+    frame = generate_series(station, days=90, seed=SEED)
+    frame.write_parquet(tmp_path / f"{station}.parquet")
+
+    honest = train_bundle.scales_for(tmp_path, [station], frozen=None)
+    tampered = {station: {**honest[station], "temperature": honest[station]["temperature"] * 2}}
+
+    with pytest.raises(train_bundle.SealMismatchError, match="temperature"):
+        train_bundle.scales_for(tmp_path, [station], frozen=tampered)
 
 
 @pytest.mark.slow

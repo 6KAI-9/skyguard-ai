@@ -115,6 +115,16 @@ class ModelBundle:
     threshold: float | None = None
     guard_lambda: float | None = None
 
+    #: `sigma_r` per variable per station, plus a commensurable one for vapour
+    #: pressure. **An input to §12.1's tree and §12.2's attribution, never
+    #: something they fit** (ADR-0039 decision 3, ADR-0040 decision 4): both
+    #: divide by these and compare against shared cut points, so the four must
+    #: come from one estimator or the cut points mean four different things.
+    #: The three measured variables are frozen — the sealed suites are
+    #: parameterised by them — and the training runner refuses to build a bundle
+    #: whose recomputed values do not reproduce the seal.
+    scales: dict[str, dict[str, float]] = field(default_factory=dict)
+
     #: Defaults to the live environment rather than to `{}`. An empty mapping
     #: would compare equal to every environment, so forgetting to pass this
     #: would silently disable the staleness guard for precisely the caller who

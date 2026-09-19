@@ -15,7 +15,13 @@ import numpy as np
 import polars as pl
 import pytest
 
-from app.engine.fusion import LearnedFusion, contributions, fixed_weight_fusion
+from app.engine.fusion import (
+    LearnedFusion,
+    contributions,
+    fixed_weight_fusion,
+    learned_contributions,
+    opposing_channels,
+)
 from app.schemas.common import EvidenceChannel
 
 A = EvidenceChannel.STATISTICAL
@@ -191,3 +197,65 @@ def test_fitting_on_a_single_class_raises() -> None:
 def test_scoring_before_fitting_raises() -> None:
     with pytest.raises(RuntimeError, match="not been fitted"):
         LearnedFusion(channels=(A, B, C, D, E)).score(_scores(a=[0.5]))
+
+
+# ---------------------------------------------------------------------------
+# decomposing the learned fusion (§11.3, ADR-0036 decision 6)
+# ---------------------------------------------------------------------------
+
+
+def test_learned_contributions_are_the_normalised_magnitudes_of_the_logit_terms() -> None:
+    """`|β_i·s_i| / Σ|β_j·s_j|`, hand-computed.
+
+    §11.3's published formula is `w_i·s_i / Σ w_j·s_j`, which silently assumes
+    non-negative weights. The learned fusion does not supply those — it is a
+    logistic regression, and a channel that is informative *against* the fault
+    verdict gets a negative coefficient. Dividing by a sum of mixed signs can
+    produce shares outside `[0, 1]`, or blow up when the signed total is near
+    zero, and the frozen contract pins every share to `[0, 1]` summing to one.
+
+    So the magnitudes are normalised instead. With `β = {A: 2, B: -1}` and
+    `s = {A: 0.5, B: 0.5}`: the terms are `1.0` and `0.5`, totalling `1.5`, so
+    the shares are exactly `2/3` and `1/3`.
+    """
+    shares = learned_contributions(
+        _scores(a=[0.5], b=[0.5]),
+        coefficients={A: 2.0, B: -1.0},
+    )
+
+    assert shares[A][0] == pytest.approx(2.0 / 3.0)
+    assert shares[B][0] == pytest.approx(1.0 / 3.0)
+    assert math.isclose(math.fsum(series[0] for series in shares.values()), 1.0)
+
+
+def test_a_negative_coefficient_still_yields_a_share_inside_the_contract() -> None:
+    """The share is a magnitude, so it never goes negative — the contract holds.
+
+    This is the price the decomposition pays: the *direction* of a suppressing
+    channel is not expressible in the frozen `weight` field, so it is carried
+    separately by `opposing_channels` rather than lost.
+    """
+    shares = learned_contributions(_scores(a=[0.2], b=[0.9]), coefficients={A: 1.0, B: -4.0})
+
+    assert all(0.0 <= series[0] <= 1.0 for series in shares.values())
+    assert shares[B][0] > shares[A][0], "the suppressor dominates this row's magnitude"
+
+
+def test_opposing_channels_names_exactly_the_negative_coefficients() -> None:
+    """Which channels argue *against* the verdict — the sign the share cannot carry."""
+    assert opposing_channels({A: 2.0, B: -1.0, C: 0.0, D: -0.5}) == frozenset({B, D})
+
+
+def test_a_row_with_nothing_to_decompose_is_none_rather_than_an_even_split() -> None:
+    """Same rule `contributions` already follows: an even split invents an explanation."""
+    shares = learned_contributions(_scores(a=[0.0], b=[0.0]), coefficients={A: 2.0, B: -1.0})
+
+    assert shares[A][0] is None
+    assert shares[B][0] is None
+
+
+def test_a_silent_row_is_not_decomposed() -> None:
+    shares = learned_contributions(_scores(a=[None], b=[None]), coefficients={A: 2.0, B: -1.0})
+
+    assert shares[A][0] is None
+    assert shares[B][0] is None

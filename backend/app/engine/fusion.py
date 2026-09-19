@@ -117,6 +117,69 @@ def contributions(
     }
 
 
+def learned_contributions(
+    scores: Mapping[EvidenceChannel, pl.Series],
+    *,
+    coefficients: Mapping[EvidenceChannel, float],
+) -> dict[EvidenceChannel, pl.Series]:
+    """§11.3's decomposition for the learned fusion: `|βᵢ·sᵢ| / Σ|βⱼ·sⱼ|` per row.
+
+    **Why magnitudes rather than §11.3's literal formula.** `wᵢ·sᵢ / Σ wⱼ·sⱼ`
+    assumes non-negative weights, which the fixed vector supplies and a fitted
+    logistic regression does not: a channel that is informative *against* the
+    fault verdict earns a negative `β`. A signed denominator can then approach
+    zero, and individual shares can leave `[0, 1]` entirely — which the frozen
+    contract forbids, since it pins every share to `[0, 1]` summing to one.
+
+    Normalising the magnitudes keeps the decomposition inside the contract and
+    keeps it a decomposition *of the score actually displayed*, which the
+    fixed-weight alternative would not be: ADR-0030 measured that vector as
+    mispriced, and explaining a learned score with blueprint weights would hand
+    a judge two numbers that disagree.
+
+    **What it costs, and where that cost is paid.** The *direction* of a
+    suppressing channel is not expressible in a non-negative share. It is not
+    discarded — `opposing_channels` carries it, and §11.3's narrative is where
+    it is said out loud.
+
+    Args:
+        scores: Each channel's score series.
+        coefficients: The fitted `βᵢ`, as `LearnedFusion.coefficients` reports
+            them. The intercept plays no part: it is a property of the row's
+            baseline odds, not of any channel, so attributing it to one would
+            be inventing evidence.
+
+    Returns:
+        A share per channel per row, `None` where there is nothing to decompose
+        — every channel silent, or every term exactly zero. An even split there
+        would invent an explanation, which is the rule `contributions` already
+        follows.
+    """
+    chosen = tuple(coefficients)
+    values, silent = _matrix(scores, chosen)
+
+    terms = np.abs(values * np.array([coefficients[channel] for channel in chosen]))
+    total = terms.sum(axis=1)
+    undefined = silent | (total <= 0.0)
+    safe_total = np.where(undefined, 1.0, total)
+
+    return {
+        channel: _with_silence(channel.value, terms[:, index] / safe_total, undefined)
+        for index, channel in enumerate(chosen)
+    }
+
+
+def opposing_channels(coefficients: Mapping[EvidenceChannel, float]) -> frozenset[EvidenceChannel]:
+    """The channels whose evidence argues *against* a fault, by the sign of `βᵢ`.
+
+    This is the information `learned_contributions` cannot put in a non-negative
+    share. A channel here is one where a *higher* score makes the fitted model
+    *less* confident of a fault, so presenting its share as support would invert
+    its meaning for whoever reads the panel.
+    """
+    return frozenset(channel for channel, beta in coefficients.items() if beta < 0.0)
+
+
 class LearnedFusion:
     """§11.1's learned variant: `sigmoid(β₀ + Σ βᵢ·sᵢ)` fitted on labelled `val` rows."""
 

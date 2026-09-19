@@ -65,9 +65,11 @@ import numpy as np  # noqa: E402
 import polars as pl  # noqa: E402
 
 from app.engine.calibration import IsotonicCalibrator, time_blocks  # noqa: E402
+from app.engine.physics import vapour_pressure  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.guard_tuning import tune_lambda  # noqa: E402
 from app.eval.harness import load_holdout  # noqa: E402
+from app.faultlab.residual_scale import seasonal_persistence_scale  # noqa: E402
 from app.services.registry import ModelBundle, save_bundle  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -115,6 +117,93 @@ def version_for(stations: list[str]) -> str:
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:VERSION_DIGEST_CHARS]
     return f"skyguard-{digest}"
+
+
+class SealMismatchError(RuntimeError):
+    """A recomputed `sigma_r` no longer reproduces the sealed suites' manifest."""
+
+
+def frozen_scales(selection_dir: Path) -> dict[str, dict[str, float]]:
+    """The `sigma_r` the sealed suites were parameterised by, per station."""
+    manifest = json.loads((selection_dir / "MANIFEST.json").read_text(encoding="utf-8"))
+    return {entry["station_id"]: entry["sigma_r"] for entry in manifest["stations"]}
+
+
+def scales_for(
+    raw_dir: Path,
+    stations: list[str],
+    *,
+    frozen: dict[str, dict[str, float]] | None,
+) -> dict[str, dict[str, float]]:
+    """The four per-variable change scales each station's diagnostics divide by.
+
+    §12.1's tree and §12.2's attribution both take `scales` as an input and
+    compare the standardised result against cut points they share. Shared cut
+    points are only meaningful if the scales are commensurable, so all four come
+    from one estimator — `seasonal_persistence_scale`, the one ADR-0017 settled
+    on and the one the sealed suites were built with.
+
+    Vapour pressure has no frozen value because FaultLab does not inject into a
+    derived variable, so it is derived here from `e` on the same clean record by
+    the same estimator. Attribution had no caller before P7, which is why this
+    is the first place the question has had to be answered.
+
+    Args:
+        raw_dir: The un-injected record; the same source the channels fit on.
+        stations: Which stations to derive scales for.
+        frozen: The sealed `sigma_r` to verify against, or `None` to skip the
+            check when no sealed suite is in play.
+
+    Returns:
+        `{station: {variable: scale}}` over the three measured variables and
+        `vapour_pressure`.
+
+    Raises:
+        SealMismatchError: If a recomputed measured-variable scale does not
+            reproduce `frozen` exactly.
+    """
+    derived: dict[str, dict[str, float]] = {}
+    for station in stations:
+        frame = pl.read_parquet(raw_dir / f"{station}.parquet")
+        scales = {
+            variable: seasonal_persistence_scale(frame[variable].to_list())
+            for variable in ("temperature", "pressure", "humidity")
+        }
+        scales["vapour_pressure"] = seasonal_persistence_scale(
+            [
+                None if (t is None or h is None) else vapour_pressure(t, h)
+                for t, h in zip(
+                    frame["temperature"].to_list(), frame["humidity"].to_list(), strict=True
+                )
+            ]
+        )
+
+        if frozen is not None:
+            _require_seal(station, scales, frozen.get(station, {}))
+
+        derived[station] = scales
+    return derived
+
+
+def _require_seal(station: str, scales: dict[str, float], sealed: dict[str, float]) -> None:
+    """Raise unless every sealed scale is reproduced exactly.
+
+    Exactly, not approximately: these are the parameters every injected
+    magnitude in every sealed suite was multiplied by, and a bundle built
+    against drifted ones would be calibrated to magnitudes that no longer
+    describe the suites it was measured on.
+    """
+    drifted = [
+        f"{variable}: sealed {was!r}, recomputed {scales[variable]!r}"
+        for variable, was in sorted(sealed.items())
+        if variable in scales and scales[variable] != was
+    ]
+    if drifted:
+        raise SealMismatchError(
+            f"{station}: the recomputed sigma_r no longer reproduces the sealed manifest "
+            f"({'; '.join(drifted)}). Either the record or the estimator has moved, and "
+            f"the sealed suites cannot be re-sealed to match (ADR-0017)."
+        )
 
 
 @dataclass(frozen=True)
@@ -226,8 +315,11 @@ def main(argv: list[str] | None = None) -> int:
     guards = bench_guard.fit_guards(raw_dir, stations)
 
     supervised: SupervisedLayer | None = None
+    scales: dict[str, dict[str, float]] = {}
     if args.scenarios is not None:
         selection_dir = Path(args.scenarios) / bench_channels.SELECTION_SUITE
+        scales = scales_for(raw_dir, stations, frozen=frozen_scales(selection_dir))
+        logger.info("sigma_r recomputed for %d station(s) and reproduces the seal", len(stations))
         supervised = fit_supervised(selection_dir, stations, fitted, guards)
         logger.info(
             "supervised layer fitted on %s: threshold %.6g, lambda %.2f",
@@ -249,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
             for station in stations
         },
         guards=guards,
+        scales=scales,
         fusion=None if supervised is None else supervised.fusion,
         calibrator=None if supervised is None else supervised.calibrator,
         threshold=None if supervised is None else supervised.threshold,

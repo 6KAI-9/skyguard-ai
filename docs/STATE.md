@@ -1701,9 +1701,10 @@ frontend until P8, so the smoke test has nothing to drive. It is recorded here r
 dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
 first half stands and is P7's real exit.
 
-**2 of 7.** The order below is the dependency order, not §17.2's prose order: nothing can replace a
-fixture until something can produce a verdict, and nothing can produce a verdict until the fitted
-state is loadable.
+**3 of 8** (P7.2 split into 2a and 2b when the corrector turned out to need fitted state of its
+own — see ADR-0051 §4). The order below is the dependency order, not §17.2's prose order: nothing
+can replace a fixture until something can produce a verdict, and nothing can produce a verdict
+until the fitted state is loadable.
 
 - [x] **P7.1a — the model bundle** (`services/registry.py`), **ADR-0049**. `ModelBundle`,
       `save_bundle`, `load_bundle`, `runtime_environment`, `StaleBundleError`. The fit leaves the
@@ -1737,10 +1738,29 @@ state is loadable.
       recorded. `models/` is ignored — a bundle is a build artefact carrying no information the repo
       does not already hold. Green: `pytest -q` exits 0 at 1154 passed, `mypy --strict` clean over
       43 files, ruff clean.
-- [ ] **P7.2 — the inference service.** Window in, `InferenceVerdict` out, over the frozen schema.
-      Carries **ADR-0046 §4's gated attachment** of root cause to flagged rows, and wires §11.3's
-      narrative to the root cause it has been refusing since P5 — the narrative needs no change, it
-      already accepts both fields (ADR-0036 decision 2), so this is caller-side.
+- [x] **P7.2a — the inference service, detection half** (`services/inference.py`), **ADR-0051**.
+      The first composition of this engine in the **serving** direction. The order is fixed and
+      each gate between the stages is honoured rather than assumed: the flag is read off the
+      **damped** score at the bundle's **ungated** threshold (ADR-0032 — re-deriving it after
+      damping ships a guard that does nothing while the logs say it is on), and **root cause and
+      attribution run only on flagged rows** (ADR-0046 §4, which requires P7's wiring to *enforce*
+      this). Unflagged rows carry no root cause at all — not `UNKNOWN`, which is an answer the tree
+      can genuinely give. §11.3's narrative **stops refusing its assessment sentence**, which it has
+      done since P5 for want of a root cause; caller-side, as ADR-0036 decision 2 anticipated.
+      Two sub-decisions this forced, both new: **a fourth, commensurable scale for vapour pressure**
+      (attribution had no caller until now, so nothing had had to say where it comes from) derived
+      by ADR-0017's sealed estimator, with the runner **refusing to build** if the three measured
+      ones stop reproducing the seal; and **a decomposition the frozen contract can hold** —
+      Channel B's learned coefficient is negative, so §11.3's published formula can leave `[0, 1]`.
+      The human chose normalised `|β·s|` (`fusion.learned_contributions`), with the lost sign
+      carried by `fusion.opposing_channels` rather than discarded.
+- [ ] **P7.2b — the correction half, and the frozen `InferenceVerdict`.** Needs its own fitted
+      state in the bundle: Channel C's forecast, the multivariate regression, the inverse-MSE
+      weights and the interval, all derived on `val` — `bench_correction.derive` is the reuse
+      point. **No `InferenceVerdict` is assembled until this lands**, deliberately: the frozen
+      `Correction` has no field distinguishing "the gate refused" from "no corrector exists", so
+      emitting `applied=False` today would dress a missing feature as a considered refusal
+      (ADR-0051 §4).
 - [ ] **P7.3 — persistence.** The migration for verdicts, alerts, health series and feedback, plus
       **§13.3's audit trail**: every correction row queryable and exportable, raw never mutated
       (ADR-0005). `db/models.py`'s docstring already says these arrive by migration at this phase.
@@ -1759,23 +1779,25 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 ## Next action
 
-**Current (2026-09-19): P7 is under way — 2 of 7. The bundle (ADR-0049) and the training runner that
-fills it (ADR-0050) are both green. `make train` produces a loadable nine-station bundle.**
+**Current (2026-09-19): P7 is under way — 3 of 8. The bundle (ADR-0049), the training runner
+(ADR-0050) and the inference service's detection half (ADR-0051) are green. The engine now answers
+in the serving direction.**
 
-The immediate next unit of work is **P7.2, the inference service** — the spine every remaining P7
-item hangs off. It takes a station's window and the loaded bundle and produces the frozen
-`InferenceVerdict`, which means it is the first place the whole engine is composed in the serving
-direction rather than the benchmarking one. Three things it owes, none of them optional:
+The immediate next unit of work is **P7.2b, the correction half**, which is what stands between here
+and the frozen `InferenceVerdict`. It needs fitted state the bundle does not yet carry — Channel C's
+forecast, the multivariate regression (the fitted one from ADR-0048 finding 3, not the sign-blind
+predecessor), the inverse-MSE weights and the fused residual interval, all derived on `val`.
+**`bench_correction.derive` is the reuse point**, and the same rule that governed P7.1b governs this:
+compose, do not re-derive.
 
-- **the order is fixed and already measured**: QC layer 0 → features → five channels → learned
-  fusion → guard damping at the bundle's `lambda` → the bundle's ungated threshold → calibration.
-  The threshold is compared against the **damped** score at the **ungated** operating point
-  (ADR-0032). Getting this order wrong produces a working service that is not the measured detector;
-- **ADR-0046 §4's gated attachment** of root cause to flagged rows, and with it §11.3's narrative,
-  which has been refusing its own assessment sentence since P5 for want of a root cause. The
-  narrative needs no change — it already accepts both fields (ADR-0036 decision 2);
+Two standing rules for whoever writes it:
+
 - **`calibrated_probability` and `score` travel together and are never merged** (ADR-0034 decision 7,
   §11.1). The raw fused score is not a probability anywhere, including in the deck.
+- **Do not emit an `InferenceVerdict` with `applied=False` as a placeholder.** The frozen
+  `Correction` cannot distinguish "the gate refused" from "no corrector exists", so a placeholder
+  would publish a missing feature as a considered refusal (ADR-0051 §4). That is why P7.2a returns
+  its own `Detection` type instead.
 
 **One thing to decide before P7.4, and it needs a human:** §17.2's P7 gate has two halves and the
 second — "Playwright smoke passes against live backend" — cannot be met inside P7, because P8 builds

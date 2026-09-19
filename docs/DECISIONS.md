@@ -4295,3 +4295,94 @@ recorded for the shipping variant, arrived at independently here.
 dominate it — and P9's gate is `docker compose up --build` on a clean clone with no network. Whether
 the image ships a bundle or builds one is a real decision and is logged as a follow-up, not settled
 here.
+
+---
+
+## ADR-0051 — the inference service: the serving order, a fourth scale, and a decomposition the contract can hold
+
+**Date:** 2026-09-19
+
+**Status:** Accepted. P7.2a — the detection half. Decision 3 was the human's choice among three
+offered. The correction half is deliberately not in this ADR; see decision 4.
+
+**Context.** `backend/app/services/inference.py` is the first place this engine is composed in the
+**serving** direction. Every benchmark composes the same parts to *measure* them, and the difference
+is not cosmetic: a benchmark scores a suite and reports aggregates, while the service answers one row
+at a time into a frozen contract. Three questions had never had to be answered before, because
+nothing had ever called these modules in this order.
+
+### 1. The order, and the pairing that must not be broken
+
+QC layer 0 → features → five channels → learned fusion → guard damping → **flag read off the damped
+score at the bundle's ungated threshold** → calibration → root cause and attribution **on flagged
+rows only** → narrative last.
+
+The threshold pairing is the one to get right. The guard is a correction applied *at* an operating
+point, not a different detector (ADR-0032), so the threshold must be the one chosen before damping.
+A service that re-derived it after damping would ship a guard that does nothing while every log line
+claimed it was on — `bench_guard` measured that outcome directly.
+
+The root-cause gate is enforced rather than assumed, as ADR-0046 §4 requires in those words. The tree
+answers "given a fault, what kind?", so it names a fault on a clean row too, on a large majority of
+them. Ungated, it would decorate a calm network with confident diagnoses of faults that are not there.
+Unflagged rows therefore carry **no root cause at all** — not `UNKNOWN`, which is an answer the tree
+can genuinely give and would be indistinguishable from one it did.
+
+Both diagnostic stages still *run* over the whole frame, because both read a row's neighbours: a
+spike is defined by what surrounds it. The gate is applied to the answers, never to the input.
+
+### 2. A fourth scale, derived by the sealed estimator and checked against the seal
+
+§12.1's tree and §12.2's attribution both take `scales` as an input they divide by and never fit, and
+both compare the standardised result against cut points they share. Shared cut points are meaningless
+unless the scales are commensurable. Attribution needs a **vapour pressure** scale, and no frozen one
+exists, because FaultLab does not inject into a derived variable. Attribution had no caller until now,
+so nothing had ever had to answer where it comes from.
+
+It is derived by `seasonal_persistence_scale` — ADR-0017's estimator, the one the sealed suites were
+built with — applied to `e` on the same clean record. **Verified rather than assumed:** recomputing
+the three measured variables' `sigma_r` by that estimator reproduces the sealed manifest exactly, so
+the fourth is produced by a route already known to reproduce the other three.
+
+The runner therefore recomputes all four and **refuses to build** if a measured one no longer matches
+the seal (`SealMismatchError`). These are the parameters every injected magnitude in every sealed
+suite was multiplied by; a bundle built against drifted ones would be calibrated to magnitudes that no
+longer describe the suites it was measured on. `--reseal` cannot be the answer (ADR-0017).
+
+### 3. Decomposing a learned fusion whose weights are not all positive
+
+§11.3 publishes `w_i·s_i / Σ w_j·s_j`, which silently assumes non-negative weights. The fixed vector
+supplies those; the shipping learned fusion does not. **Channel B's fitted coefficient is negative** —
+a higher isolation score makes the model *less* confident of a fault. With mixed signs the denominator
+can approach zero and individual shares can leave `[0, 1]`, which the frozen contract forbids: it pins
+every share to `[0, 1]` summing to one.
+
+Three options were put to the human. **Chosen: normalised magnitudes**, `|β_i·s_i| / Σ|β_j·s_j|`
+(`fusion.learned_contributions`). It stays inside the frozen contract and it decomposes *the score
+actually displayed*. The rejected alternatives: decomposing with the fixed weights would explain a
+learned score with a vector ADR-0030 measured as mispriced, handing a judge two numbers that disagree;
+amending the contract would break a Day-2 freeze five teammates build against.
+
+**The cost is real and is paid explicitly.** A non-negative share cannot carry direction, so a
+suppressing channel reads as support. The sign is not discarded: `fusion.opposing_channels` reports it
+from the coefficients, the service carries it on every `Detection`, and §11.3's narrative is where it
+is said out loud. The intercept is attributed to no channel — it is the row's baseline odds, not
+anyone's evidence, and splitting it would be inventing some.
+
+### 4. Why no `InferenceVerdict` yet
+
+Correction needs fitted state this bundle does not have: Channel C's forecast, the multivariate
+regression, inverse-MSE weights and the interval, all derived on `val`. Until it exists, emitting a
+`Correction` with `applied=False` would dress a **missing feature** as a **considered refusal**, and
+the frozen schema has no field that tells those apart. So this module returns its own `Detection` type
+and the frozen verdict is assembled in P7.2b, when correction is real. Nothing incomplete is ever
+serialised into the contract.
+
+**How it is verified.** Seven integration tests over a genuinely fitted single-station bundle —
+real channels, a real guard, a real fusion. Two earlier fixtures were wrong in ways worth recording,
+and both are recorded in the test file rather than quietly fixed: a fusion fitted on identical
+synthetic columns demanded all five channels fire at once, and a fusion fitted on six positives in
+fourteen hundred rows had an intercept so dominant that its highest achievable score was a few per
+cent, so a hardcoded threshold could never fire. The fixture now injects at a base rate in FaultLab's
+region and **selects** its operating point with `select_threshold`, exactly as the runner does. A
+fixture whose model is wrong in ways the real one is not tests only itself.
