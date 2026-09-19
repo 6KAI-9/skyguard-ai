@@ -4,7 +4,15 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **COMPLETE — 7 of 7 items**, tagged `phase-6-green` —
+**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 1 of 7 items.**
+The fit has left the request path: `services/registry.py` writes and loads a bundle of fitted
+per-station channels, refusing one whose library environment has drifted rather than reconstructing a
+detector nobody measured (**ADR-0049**, green at `5ad9c46`). The training runner that fills it is
+next, then the inference service every remaining item hangs off. **P7's gate has a half it cannot
+meet** — §17.2 asks for a Playwright smoke test against a frontend P8 has not built yet; the task
+list below records that rather than dropping it, and how to tag is a human's call.
+
+The phase before it, **P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **COMPLETE — 7 of 7 items**, tagged `phase-6-green` —
 §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
 §12.3's sensor health index (ADR-0041), **§13's corrector: the ensemble and its confidence gate**
 (ADR-0042), **§13.4's correction benchmark** (protocol ADR-0043, findings ADR-0044), and **§12.1's
@@ -1685,9 +1693,81 @@ additionally raises on an empty input and on unequal lengths rather than misalig
 change was verified rather than asserted: `make bench-baselines` re-run afterwards produced a
 `results` block byte-identical to the committed pre-refactor run.
 
+## Task checkboxes — §15, §13.3 / P7 Backend service
+
+Gate for the phase: §17.2's P7 row — `pytest tests/integration/api -q` **and** "Playwright smoke
+passes against live backend". **Note the second half is not satisfiable inside P7**: there is no
+frontend until P8, so the smoke test has nothing to drive. It is recorded here rather than quietly
+dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
+first half stands and is P7's real exit.
+
+**1 of 7.** The order below is the dependency order, not §17.2's prose order: nothing can replace a
+fixture until something can produce a verdict, and nothing can produce a verdict until the fitted
+state is loadable.
+
+- [x] **P7.1a — the model bundle** (`services/registry.py`), **ADR-0049**. `ModelBundle`,
+      `save_bundle`, `load_bundle`, `runtime_environment`, `StaleBundleError`. The fit leaves the
+      request path: fitted per-station channels are written once and loaded, rather than refitted on
+      start or per request. **Pickle**, because only scikit-learn and LightGBM can faithfully write
+      their own objects, and it is stdlib so no dependency is added (§1.1) — with the bill stated in
+      the module docstring and at the call site, not discovered later. The **manifest sits outside
+      the payload**, because its job is to be readable before anything is unpickled. A **library
+      version skew raises rather than warns**: a pickle read under a different scikit-learn can
+      reconstruct a *different detector* that still scores, still stays in `[0, 1]` and still passes
+      every `ChannelOutput` check, at which point every number in `benchmarks/results/` has silently
+      stopped describing what is running. Round-trip equality is asserted **exactly and per
+      channel**, all five parametrised rather than one representative — A and E hold plain floats and
+      would survive any encoding, so a representative would be representative of the easy case.
+      `backend/app/services` joins mypy's `files` on ADR-0017's precedent. Green at `5ad9c46`:
+      `pytest -q` exits 0 at 1150 passed, `mypy --strict` clean over 43 files, ruff clean.
+- [ ] **P7.1b — the training runner.** What the bundle is fitted *on*, and how it is versioned across
+      runs. The composition already exists and must be reused rather than re-derived: channels fit on
+      `data/raw/` (`bench_channels.FIT_SOURCE` — the un-injected record, not a suite's clean rows, for
+      the reason that file's docstring gives), the learned fusion and the isotonic calibrator fit on
+      pooled `val` labels, and the operating threshold is chosen on `val` and applied to `test`
+      (ADR-0018 §1). A runner that re-derived any of that would be a second detector.
+- [ ] **P7.2 — the inference service.** Window in, `InferenceVerdict` out, over the frozen schema.
+      Carries **ADR-0046 §4's gated attachment** of root cause to flagged rows, and wires §11.3's
+      narrative to the root cause it has been refusing since P5 — the narrative needs no change, it
+      already accepts both fields (ADR-0036 decision 2), so this is caller-side.
+- [ ] **P7.3 — persistence.** The migration for verdicts, alerts, health series and feedback, plus
+      **§13.3's audit trail**: every correction row queryable and exportable, raw never mutated
+      (ADR-0005). `db/models.py`'s docstring already says these arrive by migration at this phase.
+- [ ] **P7.4 — real endpoints.** `fixtures.py` is **replaced, not extended**; the handler signatures
+      are the frozen contract and their bodies are not. `make contract-verify` must stay green
+      throughout, which is what stops the freeze eroding while the bodies change.
+- [ ] **P7.5 — alerting and the feedback loop.** `POST /alerts/{id}/feedback` writes a `feedback`
+      row; it does not edit history either (§13.3).
+- [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path).
+- [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
+
+**Two notes carried into this phase from the API's own author, still binding.** `/health` (liveness,
+unversioned, used by the compose healthcheck) and `/api/v1/health` (readiness, frozen) are different
+routes that must keep answering differently — readiness currently reports `ready: false` truthfully,
+and its `model_registry` dependency is the first thing P7.1b makes answerable. Do not collapse them.
+
 ## Next action
 
-**Current (2026-09-18): P6 is complete and tagged `phase-6-green`. P7 is next.**
+**Current (2026-09-19): P7 is under way — 1 of 7. The model bundle is green and committed at
+`5ad9c46` (ADR-0049); the training runner that fills it is next.**
+
+The immediate next unit of work is **P7.1b**, and its whole discipline is *reuse, do not re-derive*:
+the fit source, the selection/scoring suite split and the threshold rule are all already fixed by
+ADR-0018 §1 and `bench_channels`, and a training runner that quietly chose any of them again would
+produce a detector the benchmarks have never measured. After that, P7.2's inference service is the
+spine every remaining P7 item hangs off.
+
+**One thing to decide before P7.4, and it needs a human:** §17.2's P7 gate has two halves and the
+second — "Playwright smoke passes against live backend" — cannot be met inside P7, because P8 builds
+the frontend it would drive. Either P7 tags on the first half with the second recorded as carried to
+P8, or P7 stays untagged until P8 exists. P0 is already untagged on a deliberate deferral, so a
+second untagged phase is a real cost to the ledger's legibility.
+
+---
+
+**The previous phase's closing entry, kept as the record.**
+
+**P6 is complete and tagged `phase-6-green`. P7 is next.**
 
 0. ~~§12.4's trust score~~: **done** (ADR-0047, `engine/trust.py`).
 1. ~~Reproduce §12.1's run~~ — **done** at `516da8a`, byte-identical `results` (gate-evidence block).
