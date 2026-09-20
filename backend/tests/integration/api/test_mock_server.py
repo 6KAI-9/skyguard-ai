@@ -36,8 +36,15 @@ def _client() -> httpx.AsyncClient:
         "/api/v1/alerts",
         "/api/v1/alerts/ALERT-0001",
         "/api/v1/faultlab/scenarios",
+        # `/api/v1/models/status` stays here after P7.4a made it real: it reports
+        # the loaded bundle, and a bundle does not change while the process runs.
         "/api/v1/models/status",
-        "/api/v1/health",
+        # `/api/v1/health` has left this list. It is no longer a mock — it reports
+        # dependency state at a real instant, so `checked_at` moves between calls
+        # by design. A readiness probe that answered identically whether or not
+        # the database was up would be worse than useless. The property below
+        # still binds every route that has not yet been made real, which is the
+        # whole point of removing one route rather than weakening the assertion.
     ],
 )
 async def test_every_get_is_byte_identical_across_calls(path: str) -> None:
@@ -217,13 +224,20 @@ async def test_sealed_scenarios_are_flagged_in_the_listing() -> None:
     assert any(not s["sealed"] for s in scenarios)
 
 
-async def test_model_status_admits_there_is_no_trained_model() -> None:
-    """Truthful on Day 2. A mock claiming a loaded model would let the dashboard
-    ship a badge nobody ever verified."""
+async def test_model_status_admits_when_no_model_is_loaded() -> None:
+    """A dashboard that looks the same with and without a model cannot tell you
+    the model failed to load.
+
+    On Day 2 this was truthful because nothing had ever been trained. After
+    P7.4a it is truthful because the app under test is pointed at a bundle
+    directory that does not exist (see `conftest.py`) — the fresh-clone state.
+    The assertion is unchanged; what it proves is now a property of the code
+    rather than of the calendar."""
     async with _client() as client:
         response = await client.get("/api/v1/models/status")
 
     assert response.json()["temporal_model_loaded"] is False
+    assert response.json()["models"] == []
 
 
 async def test_every_model_metric_names_the_results_file_it_came_from() -> None:

@@ -1710,12 +1710,13 @@ frontend until P8, so the smoke test has nothing to drive. It is recorded here r
 dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
 first half stands and is P7's real exit.
 
-**5 of 8** (P7.2 split into 2a and 2b when the corrector turned out to need fitted state of its
-own — see ADR-0051 §4). The order below is the dependency order, not §17.2's prose order: nothing
-can replace a fixture until something can produce a verdict, and nothing can produce a verdict
-until the fitted state is loadable. **The engine now produces the frozen payload end to end, and
-the schema to record it exists**, so everything remaining is plumbing around it rather than engine
-work.
+**5 of 8, with P7.4 under way at 1 of 3** (P7.2 split into 2a and 2b when the corrector turned out
+to need fitted state of its own — see ADR-0051 §4; P7.4 split into 4a, 4b and 4c on the same
+precedent — see ADR-0054). The order below is the dependency order, not §17.2's prose order:
+nothing can replace a fixture until something can produce a verdict, and nothing can produce a
+verdict until the fitted state is loadable. **The engine now produces the frozen payload end to
+end, the schema to record it exists, and the request path can reach that schema**, so everything
+remaining is plumbing rather than engine work.
 
 - [x] **P7.1a — the model bundle** (`services/registry.py`), **ADR-0049**. `ModelBundle`,
       `save_bundle`, `load_bundle`, `runtime_environment`, `StaleBundleError`. The fit leaves the
@@ -1845,9 +1846,48 @@ work.
       clean and it cost nothing.
       Green: `pytest -q` exits 0 at 1205 passed, `mypy --strict` clean over 50 files, ruff check
       and format clean, `make contract-verify` and `make provenance` both clean.
-- [ ] **P7.4 — real endpoints.** `fixtures.py` is **replaced, not extended**; the handler signatures
-      are the frozen contract and their bodies are not. `make contract-verify` must stay green
-      throughout, which is what stops the freeze eroding while the bodies change.
+- [ ] **P7.4 — real endpoints**, at **1 of 3**. `fixtures.py` is **replaced, not extended**; the
+      handler signatures are the frozen contract and their bodies are not. `make contract-verify`
+      must stay green throughout, which is what stops the freeze eroding while the bodies change.
+      Split into three on ADR-0051 §4's precedent, because one unit would have had to introduce
+      process state, a write path, nine handler bodies, and the retirement of the premise the API
+      suite is built on, all at once.
+
+  - [x] **P7.4a — the database in the request path** (`main.create_app`, `services/runtime.py`,
+        `api/deps.py`, `db/repositories/stations.py`, `scripts/seed_stations.py`, `make migrate`
+        and `make seed`), **ADR-0054**. A lifespan opens the engine and loads the bundle **once**
+        (ADR-0049: the fit leaves the request path, and so does the unpickle), a session
+        dependency gives handlers one session per request, and the two system routes answer from
+        reality. **This closes follow-up 18**, which was not a stale *status* but a stale
+        *string*: readiness said `model_registry: no trained model until P3` four phases after
+        P3, and nothing went red the whole time — a hardcoded status does not rot loudly, it
+        keeps rendering and is believed. Readiness now counts stations rather than issuing
+        `SELECT 1`, because `SELECT 1` is satisfied by an empty file and by a server whose
+        migration never ran. **A missing bundle or a dead database does not stop start-up**: both
+        are reported, because a process that exits cannot be asked what is wrong, and "no bundle"
+        is the honest fresh-clone state P9's gate tests.
+        **Two things worth carrying forward.** `app` must not import from `scripts` — the first
+        attempt did, and mypy caught what would have been a container-start failure, so the
+        repository now declares what it needs as a `Protocol` and the script supplies the rows.
+        And **the frozen contract moved**: three lines, all `description` prose, no route or
+        field, because FastAPI publishes docstrings and the old readiness text ("nothing is wired
+        to it yet") had become false. Regenerated and recorded, as §15.1 requires.
+        Green: `pytest -q` exits 0 at 1219 passed, `mypy --strict` clean over 52 files, ruff
+        check and format clean, `make contract-verify` clean after regeneration, and
+        `alembic upgrade head` + `make seed` verified against an empty scratch database — both
+        migrations applied from nothing, nine stations landed, a second seed inserted none.
+
+  - [ ] **P7.4b — ingest.** `POST /observations` persists the raw rows (append-only, ADR-0005),
+        loads the trailing window the channels need, calls `services.inference.infer`, writes the
+        verdict and raises an alert. This is where P7.3's tables first get written, and where the
+        window question has to be answered: `infer` scores a frame, not a row, so ingest of a
+        single observation must reconstruct enough history around it for the channels to mean
+        anything — and must say what it does when there is not enough.
+
+  - [ ] **P7.4c — the read endpoints.** Stations list, detail, history and health; the alert list
+        and its XAI detail; network consistency over real same-timestamp readings. Retires the
+        rest of `fixtures.py` and, with it, the Day-2 station handles (`AWS-042` and friends) that
+        the mock invented and the vendored network (`AWS-001`…`AWS-009`) does not contain.
 - [ ] **P7.5 — alerting and the feedback loop.** `POST /alerts/{id}/feedback` writes a `feedback`
       row; it does not edit history either (§13.3).
 - [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path).
@@ -1865,25 +1905,36 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 are green. `infer` produces the frozen `InferenceVerdict` end to end, and migration `0002` gives it
 somewhere to be written down.**
 
-The immediate next unit of work is **P7.4, the real endpoints** — `fixtures.py` is **replaced, not
-extended**; the handler signatures are the frozen contract and their bodies are not.
-`make contract-verify` must stay green throughout, which is what stops the freeze eroding while the
-bodies change.
+The immediate next unit of work is **P7.4b, ingest** — `POST /observations` persists the raw rows,
+loads the trailing window, calls `infer`, writes the verdict and raises the alert. It is where
+P7.3's tables are first written and where P7.4a's session dependency is first used for a write.
 
-**Three things P7.3 deliberately left for it, so they are not mistaken for oversights.**
+**The question P7.4b has to answer before it writes any code.** `services.inference.infer` scores a
+**frame**, not a row: every channel normalises against fitted per-station state and several need
+preceding context. Ingest, though, is defined by §15.1 as "single or batch". So the handler must
+reconstruct a trailing window from `observations` around whatever arrived, and it must decide —
+and state — what it does when there is not enough history to score honestly. Returning a confident
+verdict computed from four rows would be the same class of error as a hardcoded status string: a
+well-formed payload that nothing contradicts.
 
-1. **Nothing writes the new tables yet.** `infer` still returns a verdict rather than persisting
-   one, and there is no repository for verdicts, alerts or health — only the §13.3 audit query.
-   Those read and write paths belong with the handlers that call them; writing them at P7.3 would
-   have been guessing at signatures the frozen contract already fixes.
-2. **`acknowledged` and `human_decision` on `AlertSummary` must be computed from the latest
-   `feedback` row** (ADR-0053 §2). They are not columns, and they cannot become columns without
+**Two things carried from P7.3, still binding.**
+
+1. **`acknowledged` and `human_decision` on `AlertSummary` must be computed from the latest
+   `feedback` row** (ADR-0053 §2). They are not columns and cannot become columns without
    reintroducing the UPDATE §13.3 forbids. The contract still carries both, so a handler that
-   forgets to derive them will return a default rather than fail — worth a test that pins an
-   acknowledged alert to a feedback row that exists.
-3. **Follow-up 18 below closes here.** `GET /api/v1/models/status` still answers from the fixture
-   and readiness still reports `model_registry` as not ready with the detail "no trained model
-   until P3" — a string that has been wrong twice over since P7.1b.
+   forgets to derive them returns a default rather than failing — worth a test that pins an
+   acknowledged alert to a feedback row that exists. This lands with P7.4c or P7.5.
+2. **Raw is append-only** (ADR-0005). Ingest writes observations and never revises one, so a
+   re-sent reading is a duplicate to be rejected on `uq_observations_station_time` (TM-16), not an
+   update.
+
+**One new gap, opened deliberately by P7.4a and recorded rather than left implicit.**
+`GET /models/status` serves an **empty** `metrics` list. §14.6 admits a metric onto a surface only
+as a programmatic copy from a named `benchmarks/results/*.json`, and which run is *the published
+one* has never been decided — the directory holds several per benchmark. §15.1 asks this route for
+a "metric snapshot", so the gap is real. It wants a deliberate choice of published run (and
+probably a `make bench-report` output to point at), not a plausible number picked here. **Owner:
+ML Core + whoever owns the deck. Due: with §14.6's generated-numbers pass, before P10.**
 
 Two standing rules for whoever writes it, and one thing to check first:
 
@@ -2238,11 +2289,16 @@ repeating that with its own deadline would be the same failure twice.
    right and neither is decided. **Owner: ML Core + whoever owns the container. Due: before P9's
    packaging run**, and it should be settled with an ADR rather than by whoever hits it first.
 
-18. **`GET /api/v1/models/status` still answers from the fixture, and readiness still reports
-   `model_registry` as not ready with the detail "no trained model until P3"** — a string that was
-   accurate when written and is now wrong twice over, since a trained model exists and P3 is long
-   past. Both are `P7.4` work and are listed there; this entry exists so that the stale *string* is
-   not mistaken for a stale *status* by anyone reading the endpoint before then.
+18. ~~**`GET /api/v1/models/status` still answers from the fixture, and readiness still reports
+   `model_registry` as not ready with the detail "no trained model until P3"**~~ — **DONE** at
+   P7.4a (ADR-0054). Both routes now derive their answers from the engine and the bundle the
+   lifespan actually loaded, and a test asserts the exact string "until P3" is gone. **The lesson
+   is the one this entry was written to preserve:** nothing ever went red. The route returned a
+   well-formed payload for four phases while saying something false, because a hardcoded status
+   does not rot loudly — it keeps rendering, and it is believed precisely because it looks like a
+   measurement. It has replaced itself with a *new* gap, recorded rather than hidden: the route
+   serves an empty `metrics` list, because §14.6 will not let a number onto a surface without a
+   named results file and nobody has chosen the published run. See "Next action".
 
 16. **Commit `0ab54af` carries the wrong message.** It is the Channel B commit — `isolation.py`, its
    tests, ADR-0027 and the four-channel results file — but its message repeats `e4fdd71`'s roadmap

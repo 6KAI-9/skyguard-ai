@@ -4694,3 +4694,162 @@ recorded while the alert it comments on stays exactly as raised; an operator cha
 both rows surviving; the closed feedback set; the replay and re-judgement rules; the payload
 round-tripping to an equal `InferenceVerdict`; the indexed columns agreeing with it; and the export
 carrying every field §13.3 names, in both formats, including when there is nothing to export.
+
+---
+
+## ADR-0054 — the database in the request path, and two routes that stopped lying
+
+**Date:** 2026-09-20
+
+**Status:** Accepted. P7.4a — the first third of P7.4. **Moves the frozen contract**
+(decision 5), which §15.1 requires be said out loud, and **retires the Day-2 determinism
+property for one route** (decision 4).
+
+**Context.** P7.3 built the tables; nothing reached them. Every handler still served
+`api/v1/fixtures.py`, and `main.py` had no lifespan, no engine and no bundle — so there was no
+way for a handler to read anything real. P7.4 is "the real endpoints", and it is too large for
+one unit: it needs state in the process, a write path, nine handler bodies, and it invalidates
+the premise the API test suite is built on. It is therefore split the way P7.2 was split when
+the corrector turned out to need fitted state of its own.
+
+- **P7.4a** (this): the database in the request path — a lifespan, a session dependency, station
+  seeding, and the two system routes answering real state.
+- **P7.4b**: ingest — persist the raw row, load the trailing window, `infer`, persist the verdict
+  and raise the alert.
+- **P7.4c**: the read endpoints, retiring the rest of `fixtures.py`.
+
+These two routes go first because everything else needs what they need, and because they were the
+two that had already gone wrong.
+
+### 1. A stale status string is worse than a missing one
+
+Readiness reported `model_registry: not ready`, detail **"no trained model until P3"**. That was
+accurate the day it was written. By P7.1b a bundle existed; by P7.2b the engine was serving
+verdicts end to end; P3 was four phases past. STATE.md carried it as follow-up 18 for exactly this
+reason — the *status* was stale, and the danger was that someone would read the *string* and
+believe it.
+
+This is the failure mode worth naming, because it is not a bug in any ordinary sense: nothing
+raised, no test went red, and the route returned a well-formed payload the whole time. A hardcoded
+status does not rot loudly. It keeps rendering, and it is believed precisely because it looks like
+a measurement. The fix is not a better string; it is deriving the answer from the thing it
+describes, so that the only way it can be wrong now is for the system to be wrong.
+
+### 2. Neither a missing bundle nor a dead database stops the process starting
+
+`load_bundle_or_reason` catches every failure and turns it into a sentence; the lifespan records
+it and serves anyway. This is deliberate, and it is the more useful failure. A process that
+refuses to start tells an operator nothing except that it is gone. A process that starts and
+reports `model_registry: not ready — no bundle at models/current; run make train` can be asked
+what is wrong over HTTP.
+
+It is also the state the system is genuinely in on a fresh clone, which is the state P9's gate
+tests (ADR-0050: a clean clone with no network).
+
+The stale-bundle refusal ADR-0049 introduced survives this unchanged: `StaleBundleError` becomes a
+not-ready answer naming the skew, never a warning nobody reads. A pickle read under a different
+scikit-learn can reconstruct a *different detector* that still scores and still passes every bounds
+check, so it must not be served.
+
+### 3. Readiness asks the database something real
+
+The check counts stations rather than issuing `SELECT 1`. `SELECT 1` proves only that a connection
+opened — which is true of an empty SQLite file and true of a PostgreSQL server whose migration
+never ran. A service that reported ready in that state would then 500 on every request that touched
+a table. Naming a table the schema defines makes the check fail exactly when the schema is absent,
+which is the operational case that matters: the container came up, the database is *there*, and
+`alembic upgrade head` did not run.
+
+An empty-but-migrated registry is reported as ready with `0 station(s) registered`. The service can
+serve; it simply has nothing to show until `make seed` runs. Conflating "no data" with "broken"
+would make the probe fire during a normal first boot.
+
+### 4. One route leaves the determinism property, and the property stays
+
+`test_mock_server.py` asserts every GET is byte-identical across calls, on the argument that a mock
+whose answers move produces frontend bugs that do not exist. That argument is exactly right *for a
+mock*. `/api/v1/health` is no longer one: it reports dependency state at a real instant, so
+`checked_at` moves by design, and a readiness probe that answered identically whether or not the
+database was up would be worse than useless.
+
+So the route is removed from that test's path list, with the reason written at the removal, and
+**the assertion itself is untouched** — it still binds every route that has not yet been made real,
+which is the whole point of removing one entry rather than loosening the check. §1.1 forbids
+weakening a test to make a suite pass; this is the other thing, a premise that genuinely expired for
+one route and still holds for the rest.
+
+`/models/status` **stays** in the list. It reports the loaded bundle, and a bundle does not change
+while the process runs, so it is still byte-identical — a useful reminder that "real" and
+"nondeterministic" are not the same property.
+
+### 5. The frozen contract moved, and it moved by three lines of description
+
+`make contract-verify` failed, and §15.1's rule is to say so out loud rather than regenerate
+quietly. What changed: the `description` of `GET /api/v1/health`, and the addition of a
+`description` for `GET /api/v1/models/status`, which previously had none. **No route, no method, no
+field, no type and no status code changed** — the diff is three lines, all prose.
+
+It had to move. FastAPI publishes a handler's docstring as the operation description, and the old
+one said *"The mock reports the honest state of a Day-2 system: the process is up, and nothing is
+wired to it yet."* Keeping the contract byte-stable would have meant keeping that sentence in the
+published document after it became false — the same failure as decision 1, committed on purpose to
+avoid a regeneration. Generated clients are unaffected: a description is not a type.
+
+### 6. `app` must not import from `scripts`
+
+The seeding rows come from `scripts/data_acquisition.STATIONS`, where each station's coordinates
+were discovered and confirmed against Meteostat's own metadata — the same list the parquet files in
+`data/raw/` were fetched against. Restating them in `app` would create a second copy of a latitude
+with no way to tell which copy the data belongs to.
+
+The first attempt therefore had `app/db/repositories/stations.py` import `data_acquisition`, and
+**mypy caught it**: `scripts` is on pytest's `pythonpath` and is not part of the application
+package. That is not a typing inconvenience, it is a container failure in waiting — the module
+would import in every test and fail at start-up wherever `scripts/` was not on `sys.path`.
+
+So the dependency runs the other way. The repository declares what it needs as a **`Protocol`** —
+the seven attributes of a station spec — and takes the rows as an argument;
+`scripts/seed_stations.py` supplies `STATIONS`. The application package knows *how* to write a
+station and the script knows *which*, neither imports the other, and the single source of the
+coordinates is unchanged.
+
+### 7. `create_app` is a factory, and the module-level `app` remains
+
+Handlers now hold state, and state constructed at import time can only be replaced by
+monkey-patching. `create_app(database_url=..., model_dir=...)` builds an application bound to one
+database and one bundle; `app = create_app()` keeps `uvicorn main:app`, the contract export and
+every existing importer working unchanged.
+
+The readiness tests build several applications in one process and run each through its **real
+lifespan** — `httpx.ASGITransport` does not fire lifespan events, so entering `lifespan_context`
+by hand is what makes them a test of the wiring rather than of a half-constructed app. It also
+avoids adding `asgi-lifespan` for one line of behaviour, which §1.1 would have required a
+justification for.
+
+**`model_dir=None` means "fall back to settings", not "no bundle".** The tests spell "no bundle" as
+a directory that does not exist, which is both unambiguous and the real fresh-clone case. The
+distinction is not pedantic: a test that fell back to settings would load the developer's own 57 MB
+`models/current`, so `/models/status` would report a temporal model on a machine where `make train`
+had been run and none on a machine where it had not. A suite whose answers depend on who runs it is
+not a suite.
+
+### 8. `/models/status` serves no metric at all, and says why
+
+§15.1 asks for a "metric snapshot". This route serves versions and an **empty** `metrics` list.
+
+§14.6 allows a metric onto a surface only as a programmatic copy from a named
+`benchmarks/results/*.json`, and the schema makes `source` required for exactly that reason. But
+*which* run is the published one is a decision nobody has made — the directory holds several per
+benchmark. Emitting a plausible number here would route straight around the provenance gate that
+the rest of the project is gated by. Leaving the list empty is the honest state, and the gap is
+recorded in STATE.md rather than papered over.
+
+**How it is verified.** Fifteen tests. Station seeding inserts the whole vendored network, takes its
+coordinates from the acquisition spec, and is idempotent on a second run. Readiness distinguishes
+migrated from unmigrated, names the loaded bundle, is the conjunction of its dependencies, and is
+stamped at a real aware-UTC instant. Liveness still answers 200 on the same request cycle where
+readiness says no — the distinction §15.1 insists on, asserted rather than assumed. `/models/status`
+reports the real bundle version, one entry per fitted station, the temporal model only when one is
+loaded, and nothing at all when no bundle is. Beyond the suite, `alembic upgrade head` and
+`make seed` were run against an empty scratch database: both migrations applied from nothing, then
+nine stations landed and a second run inserted none.

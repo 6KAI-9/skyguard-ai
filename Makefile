@@ -21,7 +21,7 @@ UV := uv
         provenance contract contract-verify ci ci-python frontend-lint frontend-build \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-guard bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
-        bench-report train hooks clean
+        bench-report train migrate seed hooks clean
 
 ## ---------------------------------------------------------------------------
 ## Setup
@@ -63,6 +63,16 @@ test-fast:  ## unit + property only; the loop you run on every save
 
 provenance:  ## ROADMAP §14.6 — no unsourced metric may reach a document
 	$(UV) run python scripts/check_number_provenance.py
+
+## Bringing a database up. Both are safe to re-run, which is what lets them sit
+## in a container entrypoint: `migrate` is a no-op at head, and `seed` inserts
+## only what is missing and never updates (ADR-0054). Run them in this order —
+## seeding an unmigrated database has no table to write to.
+migrate:  ## Apply every Alembic revision to the configured database
+	$(UV) run alembic -c backend/alembic.ini upgrade head
+
+seed:  ## Insert the vendored network (§6.2) into the stations table
+	$(UV) run python scripts/seed_stations.py
 
 ## The Day-2 freeze (ROADMAP §15.1). `contract` republishes the schema;
 ## `contract-verify` is the gate that makes the freeze mean something — it fails

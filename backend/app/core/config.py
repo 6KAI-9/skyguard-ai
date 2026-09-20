@@ -7,6 +7,8 @@ who has not started Docker. No application code branches on which one is in use.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -34,6 +36,15 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="sqlite+aiosqlite:///./skyguard.db",
         description="Async SQLAlchemy URL. Postgres in compose, SQLite locally.",
+    )
+
+    model_dir: Path = Field(
+        default=Path("models/current"),
+        description=(
+            "Where `make train` writes the bundle ADR-0049 loads at startup. A "
+            "missing directory is a reported state, not a crash: the service "
+            "still serves, and readiness says the model registry is not ready."
+        ),
     )
 
     @property

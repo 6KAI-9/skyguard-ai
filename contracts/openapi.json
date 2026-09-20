@@ -2143,7 +2143,7 @@
     },
     "/api/v1/health": {
       "get": {
-        "description": "Whether this process can actually do its job right now.\n\nDistinct from `/health` at the app root, which answers only \"is the process\nalive\". The distinction earns its keep exactly when the database is down:\nliveness must still answer 200 so the orchestrator can tell a wedged process\nfrom a healthy one with a sick dependency, while readiness must say no.\n\nThe mock reports the honest state of a Day-2 system: the process is up, and\nnothing is wired to it yet.",
+        "description": "Whether this process can actually do its job right now.\n\nDistinct from `/health` at the app root, which answers only \"is the process\nalive\". The distinction earns its keep exactly when the database is down:\nliveness must still answer 200 so the orchestrator can tell a wedged process\nfrom a healthy one with a sick dependency, while readiness must say no.\n\n`ready` is the conjunction of the dependencies, computed here so that a\ncaller cannot derive it differently from the way the orchestrator does.",
         "operationId": "readiness_api_v1_health_get",
         "responses": {
           "200": {
@@ -2165,6 +2165,7 @@
     },
     "/api/v1/models/status": {
       "get": {
+        "description": "Which model produced this, answerable without anyone taking it on trust.\n\nOne entry per fitted station, because §10.5 requires each channel's\nnormalising reference to come from the station it scores — a single\nnetwork-level row would describe a model this system does not have.\n\n**`metrics` is empty, and that is a statement rather than an omission.**\n§14.6 lets a metric reach a surface only as a programmatic copy from a named\n`benchmarks/results/*.json`, and *which* run is the published one is a\ndecision nobody has made: the directory holds several. Emitting a plausible\nnumber here would route straight around the provenance gate. The follow-up\nis recorded in STATE.md; until it is answered, this route reports versions\nand says nothing about quality.",
         "operationId": "model_status_api_v1_models_status_get",
         "responses": {
           "200": {
@@ -2479,7 +2480,7 @@
     },
     "/health": {
       "get": {
-        "description": "Liveness. Answers if and only if the process can serve a request.",
+        "description": "Liveness. Answers if and only if the process can serve a request.\n\nIt must keep answering while the database is down — that is how an\norchestrator tells a wedged process from a healthy one with a sick\ndependency — so it touches neither the database nor the bundle.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
