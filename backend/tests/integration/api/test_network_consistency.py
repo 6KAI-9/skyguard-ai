@@ -14,11 +14,48 @@ read as evidence that fed a verdict.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
+from sqlalchemy import text
 
 from app.schemas.stations import DEFAULT_MINIMUM_REPORTING_STATIONS
 from main import app
+
+#: The network these assertions describe. P7.4c-2 moved this route off
+#: `fixtures.NETWORK_TEMPERATURES` and onto the `observations` table, so the
+#: readings are written here instead of invented in the app. Every assertion
+#: below is unchanged: ADR-0008's rules are about the *view*, not about where
+#: its numbers came from.
+#:
+#: `AWS-006` is the outlier, replacing the fixture's `AWS-042` — a handle the
+#: mock invented and the vendored network (`AWS-001`..`AWS-009`) does not have.
+_AT = datetime(2026, 9, 15, 9, 0, tzinfo=UTC)
+_NETWORK: dict[str, float] = {
+    "AWS-001": 30.0,
+    "AWS-002": 30.5,
+    "AWS-003": 31.0,
+    "AWS-004": 29.5,
+    "AWS-005": 30.2,
+    "AWS-006": 44.0,
+}
+
+
+@pytest.fixture(autouse=True)
+async def _network() -> None:
+    """Put the network in the database the route now reads."""
+    async with app.state.runtime.session_factory() as session:
+        for station_id, temperature in _NETWORK.items():
+            await session.execute(
+                text(
+                    "INSERT INTO observations (station_id, observed_at, temperature_c, "
+                    "pressure_hpa, pressure_reference, relative_humidity_pct, source) "
+                    "VALUES (:s, :at, :t, 1006.0, 'MSL', 70.0, 'test')"
+                ),
+                {"s": station_id, "at": _AT, "t": temperature},
+            )
+        await session.commit()
 
 
 def _client() -> httpx.AsyncClient:
@@ -80,7 +117,7 @@ async def test_a_withheld_z_score_is_null_and_never_zero() -> None:
     """
     values = [d["robust_z"] for d in (await _get(reporting=2)).json()["deviations"]]
 
-    assert values, "the fixture produced no rows, so this asserts nothing"
+    assert values, "no rows came back, so this asserts nothing"
     assert all(value is None for value in values)
     assert 0 not in values and 0.0 not in values
 
@@ -94,16 +131,16 @@ async def test_the_floor_is_caller_visible_and_adjustable() -> None:
 
 
 async def test_the_outlier_station_has_the_largest_deviation() -> None:
-    """AWS-042 is the spiking station in the fixture network.
+    """AWS-006 is the spiking station in the network written above.
 
-    Not a claim about the algorithm's quality — it is a fixed fixture — but it
+    Not a claim about the algorithm's quality — the readings are fixed — but it
     does prove the z-scores are computed against the network rather than being
     a constant, which a shape-only assertion would not catch.
     """
     body = (await _get()).json()
     by_magnitude = sorted(body["deviations"], key=lambda d: abs(d["robust_z"]), reverse=True)
 
-    assert by_magnitude[0]["station_id"] == "AWS-042"
+    assert by_magnitude[0]["station_id"] == "AWS-006"
 
 
 async def test_the_panel_carries_no_verdict_fields() -> None:

@@ -29,9 +29,14 @@ def _client() -> httpx.AsyncClient:
     [
         "/api/v1/stations",
         "/api/v1/stations/AWS-042",
-        "/api/v1/stations/AWS-042/history",
         "/api/v1/stations/AWS-042/health",
-        "/api/v1/stations/network-consistency",
+        # `/history` and `/network-consistency` have left this list. P7.4c-2
+        # moved both onto the `observations` table, so what they return depends
+        # on what has been ingested rather than on a constant — and `AWS-042` is
+        # not a station the vendored network contains, so the history path now
+        # answers 404 rather than a fixture series. Their behaviour is asserted
+        # in `test_station_routes.py` and `test_network_consistency.py`, against
+        # readings the tests write themselves.
         # `/api/v1/alerts` and `/api/v1/alerts/ALERT-0001` have left this list.
         # They are no longer mocks: both read the alert stream, so what they
         # return depends on what has been ingested rather than on a constant.

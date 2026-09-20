@@ -26,9 +26,13 @@ quietly re-based** — the rule that corrected P6's "5 of 6". A tally that drift
 as a hardcoded status string (ADR-0054, ADR-0055 §2): it keeps rendering, nothing goes red, and it
 is believed because it looks like a count.
 
-**P7's gate has a half it cannot meet** — §17.2 asks for a Playwright smoke test against a frontend
-P8 has not built yet; the task list below records that rather than dropping it, and how to tag is a
-human's call.
+**P7's gate has a half it cannot meet, and the human has now said how to tag it (2026-09-21).**
+§17.2 asks for a Playwright smoke test against a frontend P8 has not built yet. **Decision: P7 tags
+on the first half.** When the API is fully wired, mark P7 complete, tag `phase-7-green`, and
+**transfer the Playwright smoke explicitly to the P8 ledger**, where a frontend exists to drive.
+Leaving a second phase untagged beside P0 was judged the larger cost to the ledger's legibility.
+The transfer is a move, not a drop: it is written into P8's checkboxes when the tag is cut, so the
+obligation survives with the phase that can discharge it.
 
 The phase before it, **P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **COMPLETE — 7 of 7 items**, tagged `phase-6-green` —
 §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
@@ -1717,7 +1721,9 @@ Gate for the phase: §17.2's P7 row — `pytest tests/integration/api -q` **and*
 passes against live backend". **Note the second half is not satisfiable inside P7**: there is no
 frontend until P8, so the smoke test has nothing to drive. It is recorded here rather than quietly
 dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
-first half stands and is P7's real exit.
+first half stands and is P7's real exit. **Resolved 2026-09-21 by human decision**: tag on the
+first half and carry the smoke test into P8's ledger rather than hold the tag — see the phase
+header. Do not cut the tag until the API is fully wired (P7.4c-2, P7.5, P7.6, P7.7).
 
 **5 of 9, with P7.4 under way at 2 of 3** (P7.2 split into 2a and 2b when the corrector turned out
 to need fitted state of its own — see ADR-0051 §4; P7.4 split into 4a, 4b and 4c on the same
@@ -1968,8 +1974,30 @@ remaining is plumbing rather than engine work.
           Green: 15 tests in `test_alerts.py`, **each written before the code and watched to fail
           first**; contract moved by two `description` fields and no `operationId`.
 
-    - [ ] **P7.4c-2 — the station routes.** List, detail, history, health, and network consistency
-          over real same-timestamp readings. Retires the rest of `fixtures.py` and, with it, the
+    - [ ] **P7.4c-2 — the station routes**, at **2 of 5**. History and network consistency are
+          done (**ADR-0058**); list, detail and health remain.
+          **History** (`observations.load_history`, `stations.get_station_history`) serves stored
+          readings, downsamples to the requested interval while reporting the raw count, and
+          carries the anomaly score off the **latest** verdict per observation. Its window ends at
+          **the station's own latest reading, not at `now`** — the demo runs on vendored
+          historical data (§3), so a wall-clock window renders an empty chart on a full database.
+          A seeded station that never reported gets an empty series, not a 404.
+          **`expected` is left empty rather than filled with something plausible.** The mock
+          emitted a generated curve and every chart drawn against it showed the system tracking
+          its own prediction to within 0.3 °C forever. A dense `expected` needs the temporal
+          forecast persisted — the same gap as health, closed by the same work.
+          **Network consistency** was ignoring the variable it was asked about: it read
+          `fixtures.NETWORK_TEMPERATURES` whatever `?variable=` said and echoed the label back, so
+          a pressure request returned temperatures around 30 in a field read as hPa. Nothing
+          raised — both are floats. It now selects its column through a fixed mapping and takes
+          readings at **one instant**, never a tolerance window (ADR-0008).
+          `test_network_consistency.py` was **adapted, not retired**: ADR-0008's rules still hold,
+          only their data source moved.
+          Green: 9 tests in `test_station_routes.py`, each written before the code and watched to
+          fail first, plus 10 carried unchanged.
+
+    - [ ] **P7.4c-2 remainder — list, detail and health.** The three surfaces that need §12.3's
+          health: Retires the rest of `fixtures.py` and, with it, the
           Day-2 station handles (`AWS-042` and friends) the mock invented and the vendored network
           (`AWS-001`…`AWS-009`) does not contain.
           **Blocked on a gap P7.4c-1 found, and on a decision only a human can take** (ADR-0056
@@ -1978,14 +2006,15 @@ remaining is plumbing rather than engine work.
           everything except the number — `engine.health.assess` returns a whole `HealthReport`
           whose fields map almost exactly onto the table's columns. So `StationSummary.health`,
           `StationDetail.health_by_variable` and all of `/stations/{id}/health` have no source.
-          **And the contract disagrees with the engine about what degradation risk even is.**
-          `VariableHealth.degradation_risk` is a float in [0, 1] (the fixture invented 0.62, 0.08,
-          0.11); §12.3 produces the three-level `DegradationRisk` enum and the column stores
-          `'LOW' | 'MEDIUM' | 'HIGH'`. ADR-0041 decision 5 kept that enum out of
-          `schemas/common.py` precisely so a contract change would not arrive as a side effect of
-          an engine item, and the bill is now due. Mapping levels onto floats would put invented
-          numbers on a surface (§14.6 forbids it); widening the field is a deliberate move of the
-          freeze. **Do not pick one silently.**
+          **The contract half of that blocker is resolved — ADR-0057, applied 2026-09-21.**
+          `VariableHealth.degradation_risk` was a float in [0, 1]; it is now the three-level
+          `DegradationRisk` enum, declared in `schemas/common.py` and imported by
+          `engine/health.py` so one definition stands behind the field, the column's CHECK
+          constraint and §12.3. Mapping the levels onto floats was rejected as fake precision on a
+          surface (§14.6). **This is the first *type* change to the frozen contract and it is
+          breaking for generated clients** — `number` became a `$ref` to a string enum.
+          **What remains blocking is the write path**, not the shape: nothing persists
+          `HealthReport`. That is this task's first unit of work.
 - [ ] **P7.5 — alerting and the feedback loop.** `POST /alerts/{id}/feedback` writes a `feedback`
       row; it does not edit history either (§13.3).
 - [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path).
@@ -2008,14 +2037,18 @@ and — above the operating point — an alert. P7.3's tables have a caller.**
 station routes** — list, detail, history, health, and network consistency over real same-timestamp
 readings — which retires the rest of `fixtures.py` and the Day-2 station handles with it.
 
-**It cannot start honestly until a human answers one question**, and the question is in ADR-0056
-§7. `/stations/{id}/health` and the two health fields on the station list and detail have **no
-source**: nothing writes `sensor_health`, and `inference._health_for` computes §12.3's health only
-to discard everything but the number. Worse, the frozen contract and the engine disagree about what
-degradation risk *is* — a float in [0, 1] on one side, the three-level `DegradationRisk` enum on the
-other. Neither resolution is free: inventing floats for the levels violates §14.6, and widening the
-field moves a frozen contract. **The station routes that do not touch health — history and network
-consistency — are unblocked and can go first if the answer is slow.**
+**The contract question that blocked it is answered (ADR-0057): the field is the enum.** What is
+still missing is the *data*, not the shape — nothing writes `sensor_health`, and
+`inference._health_for` computes §12.3's health only to discard everything except the number while
+`engine.health.assess` returns a whole `HealthReport` whose fields map onto the table's columns.
+Persisting that report is the first unit of P7.4c-2.
+
+**History and network consistency went first** on that basis and are done (**ADR-0058**). What
+remains of P7.4c-2 is **the station list, the detail route and the health route** — the three
+surfaces that need §12.3's health — and the first unit of that work is **persisting
+`HealthReport`**, not writing a handler. `engine.health.assess` already produces every field
+`sensor_health` has a column for; `inference._health_for` throws all but the number away. Closing
+that also gives history a dense `expected`, which is currently left empty for the same reason.
 
 **What P7.4c inherits from P7.4b, and should not re-litigate.** Ingest already settled the
 window question — `CONTEXT_HOURS` is composed from the feature library, not written down — and
@@ -2061,14 +2094,25 @@ Two standing rules for whoever writes it, and one thing to check first:
   channels, `detection_confidence`, and a per-variable health series. Some of those belong in the
   alert payload rather than in a column.
 
-**Still open for a human, and now closer:** §17.2's P7 gate has a half that cannot close inside P7
-(the Playwright smoke test needs P8's frontend). It first bites at P7.4. See the task list above.
+**Both of the questions that stood here are answered (2026-09-21).**
 
-**One thing to decide before P7.4, and it needs a human:** §17.2's P7 gate has two halves and the
-second — "Playwright smoke passes against live backend" — cannot be met inside P7, because P8 builds
-the frontend it would drive. Either P7 tags on the first half with the second recorded as carried to
-P8, or P7 stays untagged until P8 exists. P0 is already untagged on a deliberate deferral, so a
-second untagged phase is a real cost to the ledger's legibility.
+1. **How to tag P7** — tag on the first half, transfer the Playwright smoke to P8's ledger. Written
+   into the phase header above. Not a drop: the obligation moves to the phase that can discharge it.
+2. **What `degradation_risk` is** — the level, not a float. **ADR-0057**, applied. The contract's
+   `VariableHealth.degradation_risk` is now `DegradationRisk` (`LOW | MEDIUM | HIGH`), the enum
+   lives in `schemas/common.py` and `engine/health.py` imports it, and the field is `$ref`-typed in
+   `contracts/openapi.json`. **This is the first type change to the frozen contract and it is
+   breaking** — anyone generating a client must regenerate.
+
+**A defect in the suite, found while doing the above and deliberately not fixed inside that task.**
+`backend/tests/unit/test_main.py::test_liveness_and_readiness_answer_differently` **fails when run
+on its own** (`AttributeError: 'State' object has no attribute 'runtime'`) and passes only in a
+full-suite run, because `tests/integration/api/conftest.py`'s autouse fixture has by then set
+`app.state.runtime` on the module-level app. Verified pre-existing: it fails identically at
+`84f5da4` with later work stashed. It is the failure that conftest's own docstring warns about — a
+suite whose answers depend on how it is invoked. **Fix: give `test_main.py` its own runtime
+fixture.** Left as its own task under §21's no-unprompted-refactor rule rather than folded into
+P7.4c.
 
 ---
 

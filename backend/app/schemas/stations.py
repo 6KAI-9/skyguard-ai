@@ -16,7 +16,7 @@ from datetime import datetime
 
 from pydantic import Field
 
-from app.schemas.common import PressureReference, Severity, Variable
+from app.schemas.common import DegradationRisk, PressureReference, Severity, Variable
 from app.schemas.inference import ContractModel, ObservedValues
 
 #: Below this many reporting stations a robust z-score is not worth computing:
@@ -124,9 +124,18 @@ class DriftEstimate(ContractModel):
 
 
 class VariableHealth(ContractModel):
+    """One variable's health, with §12.3's own risk level (ADR-0057).
+
+    `degradation_risk` was a float in [0, 1] until P7.4c. §12.3 produces three
+    levels and `sensor_health.degradation_risk` stores exactly those strings, so
+    the float was fake precision — there is no fourth level between MEDIUM and
+    HIGH for a number to express, and any value put there was a presentation
+    choice dressed as a measurement (§14.6).
+    """
+
     health: int = Field(ge=0, le=100)
     drift: DriftEstimate | None = None
-    degradation_risk: float = Field(ge=0.0, le=1.0)
+    degradation_risk: DegradationRisk
 
 
 class HealthPoint(ContractModel):

@@ -100,6 +100,27 @@ class RootCauseType(StrEnum):
     UNKNOWN = "UNKNOWN"
 
 
+class DegradationRisk(StrEnum):
+    """§12.3's three levels, and the wire form of `VariableHealth.degradation_risk`.
+
+    **It lives here on purpose, and ADR-0041 decision 5 is why that sentence is
+    needed.** That decision kept this enum out of this module so a contract
+    change could not arrive as a *side effect* of an engine item. ADR-0057 makes
+    the same change deliberately: the field it fills was a float in [0, 1]
+    invented on Day 2, §12.3 has no fourth level between MEDIUM and HIGH to
+    express, and `sensor_health.degradation_risk` already stores these three
+    strings. Widening the contract is the change that makes all three agree.
+
+    `app.engine.health` imports this rather than declaring its own, the way
+    every other shared enum here is used, so the CHECK constraint transcribed
+    into migration 0002 has exactly one definition behind it.
+    """
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
 class FaultType(StrEnum):
     """FaultLab injection taxonomy (§9.1). What we injected, not what we detected."""
 

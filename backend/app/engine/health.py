@@ -31,10 +31,17 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
 import numpy as np
 import numpy.typing as npt
+
+# ADR-0057 moved this enum into the contract module. It used to be declared
+# here and kept out of `schemas.common` by ADR-0041 decision 5, so that a
+# contract change could not arrive as a side effect of an engine item. The
+# change was then made on purpose instead: §12.3's three levels are what
+# `VariableHealth.degradation_risk` now carries. Re-exported below so every
+# existing `from app.engine.health import DegradationRisk` keeps working.
+from app.schemas.common import DegradationRisk
 
 __all__ = [
     "MAX_HEALTH",
@@ -88,20 +95,6 @@ _FAILURE_THRESHOLD = 5.0
 #: `root_cause.py` made, measuring a level where the spec means an excess.)
 #: <!-- threshold: a volatility cut point, an input, not a measurement -->
 _INSTABILITY_SCALE = 10.0
-
-
-class DegradationRisk(StrEnum):
-    """§12.3's three levels.
-
-    Deliberately **not** in `app.schemas.common`: that module feeds the OpenAPI
-    document frozen at P0 and gated byte-for-byte by `make contract-verify`, and a
-    new enum there would be a contract change arriving as a side effect of an
-    engine item (ADR-0041 decision 5).
-    """
-
-    LOW = "LOW"
-    MEDIUM = "MEDIUM"
-    HIGH = "HIGH"
 
 
 @dataclass(frozen=True)

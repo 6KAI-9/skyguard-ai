@@ -5191,3 +5191,208 @@ latest decision wins while the earlier one survives in the table; two decisions 
 are broken by insertion order; the detail serves the stored verdict, reconstructed to an equal
 object; an unknown alert is 404 on both the read and the feedback route; and posting feedback makes
 the alert acknowledged, asked of the list route rather than of the acknowledgement.
+
+## ADR-0057 — degradation risk is a level, not a float: a contract change made on purpose
+
+**Date:** 2026-09-21
+
+**Status:** Accepted, by explicit human decision. **This is the first change to the frozen contract
+that moves a field's type rather than its prose**, and it is breaking for generated clients.
+Supersedes the `degradation_risk` half of ADR-0041 decision 5.
+
+**Context.** `VariableHealth.degradation_risk` was frozen on Day 2 as a **float in [0, 1]**, and
+the mock filled it with 0.62, 0.08 and 0.11. §12.3 does not produce a number. It produces three
+levels — `LOW`, `MEDIUM`, `HIGH` — via `engine.health.assess`, and `sensor_health.degradation_risk`
+is a `String(8)` column with a CHECK constraint naming exactly those three strings. Three
+representations of one quantity, two of which agreed and one of which was invented before the
+engine existed.
+
+ADR-0056 §7 surfaced this when P7.4c went looking for the station routes' data source. It was
+recorded there and deliberately not resolved, because both ways out cost something.
+
+### 1. The two options, and why the float was the worse one
+
+**Map the levels onto floats.** `LOW → 0.1`, `MEDIUM → 0.5`, `HIGH → 0.9`, or any other triple.
+This keeps the contract byte-stable and is the smaller diff.
+
+It is also fake precision on an API surface, which is what §14.6 exists to stop. A float in [0, 1]
+tells a client that 0.62 and 0.58 are different answers; §12.3 has no fourth level between MEDIUM
+and HIGH, so they are the same answer wearing different numbers. The chosen constants would appear
+in the UI, in the deck, and in anything generated from the contract, with nothing behind them but
+the mapping table — a number nobody measured, which is precisely the pattern §1.1 forbids and
+§14.6 gates. **The human's decision, verbatim: "We are not inventing fake floats to satisfy an
+outdated contract."**
+
+**Widen the field to the enum.** Larger diff, breaking for clients, and it makes the contract,
+the engine and the database say the same thing.
+
+### 2. Why this is not the failure ADR-0041 decision 5 guarded against
+
+ADR-0041 kept `DegradationRisk` out of `app.schemas.common` on the grounds that a new enum there
+would be "a contract change arriving as a side effect of an engine item". That was right, and the
+guard worked: §12.3's health index shipped without quietly moving the freeze.
+
+The distinction that matters now is **side effect versus decision**. The enum is moving into
+`schemas/common.py` as the subject of its own ADR, with the human's explicit instruction, at a
+phase boundary where the contract is being regenerated anyway — not as a quiet consequence of
+building something else. ADR-0041's rule is upheld by the manner of the change, not violated by
+its content.
+
+**One thing ADR-0056 §7 got slightly wrong and this corrects**: the guard was never "the engine
+must not import from `app.schemas`". It already imports `EvidenceChannel`, `QCFlag`,
+`RootCauseType` and `Variable` from there. The rule was about *adding* to the contract, not about
+direction of import.
+
+### 3. One definition, imported, never transcribed
+
+`DegradationRisk` is declared in `app.schemas.common` and imported by `app.engine.health`, which
+re-exports it so every existing `from app.engine.health import DegradationRisk` keeps working. No
+call site changed.
+
+A second enum with the same three members would have been the easier edit and the wrong one: the
+CHECK constraint transcribed into migration `0002` would then be pinned to whichever of the two a
+writer happened to import, and the two could drift apart with nothing failing until a row was
+rejected in production.
+
+### 4. What moved in the contract, exactly
+
+- **Added**: `components.schemas.DegradationRisk`, a string enum of `LOW | MEDIUM | HIGH`.
+- **Changed**: `VariableHealth.degradation_risk` from `{"type": "number", "minimum": 0.0,
+  "maximum": 1.0}` to `{"$ref": "#/components/schemas/DegradationRisk"}`.
+
+No route, method, status code or `operationId` moved. **This is breaking**: a generated client
+that typed the field as `number` will not compile against the new document, which is the intended
+and desirable outcome — a client that silently kept treating levels as numbers is the failure this
+change exists to prevent. Teammates generating from `contracts/openapi.json` need to regenerate.
+
+The mock's own values changed with it, since a float no longer validates: the fixture-backed health
+route now serves `HIGH`, `LOW`, `LOW` where it served 0.62, 0.08, 0.11. Those are still invented —
+the route is fixture-backed until P7.4c-2 — but a level is at least the right *kind* of thing.
+
+### 5. What this unblocks
+
+`/stations/{id}/health` now has a contract its data source can actually satisfy, which was the
+blocking half of ADR-0056 §7. **The other half is still open**: nothing writes `sensor_health`,
+and `inference._health_for` computes §12.3's health only to discard everything except the number
+while `assess` returns a whole `HealthReport`. Persisting that report is the remaining work before
+the health route can be honest, and it is P7.4c-2's, not this ADR's.
+
+**How it is verified.** Five tests in `backend/tests/unit/test_station_schemas.py`, each written
+before the change and watched to fail first: the three levels validate and round-trip to the enum
+member; **a float is refused**, which is the half that matters, because a field left permissive
+would keep accepting the fixture's 0.62 and the mismatch would survive the rename; and the contract
+enum is asserted to *be* the engine enum, `is`-identical, so a future copy cannot be introduced
+without failing. Beyond them, `make contract-verify` is clean after regeneration, and the whole
+suite is green.
+
+## ADR-0058 — history and the network view leave the mock, and two inventions go with them
+
+**Date:** 2026-09-21
+
+**Status:** Accepted. P7.4c-2, first half — the two station routes that do not need §12.3's health.
+**Moves the frozen contract by `description` fields only**; no route, field, type or `operationId`.
+
+**Context.** ADR-0057 settled the contract question blocking P7.4c-2, but the *data* question
+underneath it is still open: nothing writes `sensor_health`, so the three health-bearing surfaces
+cannot be honest yet. History and network consistency do not touch health, so they go first — the
+order the human set.
+
+Both were fixture-backed, and both were fixture-backed in a way that hid something. That is the
+interesting part of this unit; the wiring is ordinary.
+
+### 1. History's mock was drawing a system that always agreed with itself
+
+The handler walked backwards from a fixed instant emitting `28.0 + 4.0 * ((index % 24) / 24.0)` as
+`expected` and that same value plus `0.3` as `observed`. Every chart any teammate drew against it
+showed observed tracking expected to within a third of a degree, forever, at every station.
+
+Nothing was wrong with that as a *shape* to build against, which is what §15.1 asked the mock for.
+It becomes a problem at exactly this moment — the point where the route starts telling the truth —
+because the truth looks nothing like it, and a reviewer comparing the two could reasonably conclude
+the new one is broken.
+
+**`expected` is now left empty rather than filled with something plausible.** The only per-row
+expectation this system persists is the corrector's, and it exists only for rows a correction was
+applied to. A dense `expected` needs the temporal forecast stored alongside health — the same gap
+ADR-0056 §7 records, and the same fix will close both. An empty `expected` is a visibly missing
+value; a generated curve is an invisible wrong one.
+
+### 2. The window ends at the station's latest reading, not at `now`
+
+The demo runs on vendored historical data with no live feed (§3). A window anchored to the wall
+clock renders an **empty chart on a database full of readings**, and renders a *different* empty
+chart every time it is asked. Anchoring to the record answers the question the operator is actually
+asking — show me this station's last `hours` of data — and makes the route deterministic for a
+fixed database, which is what the mock's determinism property was protecting in the first place.
+
+A station that has been seeded but never reported is **not** a 404. It is a real state with an
+empty series, and answering 404 would tell the operator the handle was wrong when it was not. The
+existence check is therefore asked of `stations`, not of `observations`.
+
+### 3. Downsampling buckets are anchored at the first row, and keep a real reading
+
+Anchoring at `start` would make the bucket boundaries depend on `hours`, so asking for 24 hours and
+48 hours of the same data would return two different sets of points across the overlap — the chart
+would change shape for a reason that has nothing to do with the readings.
+
+Each bucket yields its **first** reading rather than a mean. A bucket mean is a number nobody
+measured, reported at an instant nobody observed, and `HistoryPoint` puts a timestamp directly
+beside the value. `downsampled_from` carries the raw count, because a chart drawn from 3 points out
+of 6 is a different claim from one drawn from all 6.
+
+The verdict is joined through the **latest** verdict per observation, since
+`(observation_id, model_version)` is unique rather than `observation_id` alone (ADR-0053 §4): a new
+bundle re-judging an old reading writes a second verdict beside the first, and an unordered join
+would show whichever the planner reached first.
+
+### 4. The network view was ignoring the variable it was asked about
+
+`GET /stations/network-consistency?variable=pressure` returned **temperatures**. The handler read
+`fixtures.NETWORK_TEMPERATURES` unconditionally and echoed the requested `variable` back into the
+response, so a client received values around 30 in a field it had every reason to read as hPa.
+Nothing raised; both are floats, and the field was correctly labelled.
+
+This is the third instance of the same shape in this phase — a well-formed answer that nothing
+contradicts (ADR-0054's readiness string, ADR-0055 §2's unscorable verdict, ADR-0056 §4's
+non-persisting acknowledgement). It is worth naming that they were all found the same way: by
+making the thing real and asking it a question the mock had never been asked.
+
+The variable now selects its column through a **fixed mapping**, not an f-string. FastAPI has
+already validated it against an enum, so interpolating would be safe today; it is the habit that is
+unsafe, because it survives the validation being relaxed.
+
+### 5. "The same moment" is one instant, not a tolerance window
+
+Readings are taken at the most recent instant *any* station reported, and only rows stamped exactly
+that instant are returned. ADR-0008 is explicit that this view shows what the neighbours read at the
+same moment; widening to a tolerance window would quietly turn it into a comparison of readings
+taken at different times, which is the one thing it is not allowed to be.
+
+Stations absent from that instant are simply absent, and `reporting_stations` carries the count —
+which is how the panel can say the network was quiet rather than implying it was unanimous. An
+empty database yields `reporting_stations: 0` and `sufficient_coverage: false`, not a crash and not
+a confident zero.
+
+### 6. What was retired, and what was adapted instead
+
+`/api/v1/stations/AWS-042/history` and `/api/v1/stations/network-consistency` left the
+byte-identical-across-calls list, with the reason written where they were. Both read the database
+now, and `AWS-042` is not a station the vendored network contains, so the history path answers 404
+rather than a fixture series.
+
+`test_network_consistency.py` was **adapted, not retired** — the distinction matters and is worth
+recording. The alert and ingest mock tests were removed because the behaviour they described had
+ceased to exist. These tests describe ADR-0008's *rules* — z-scores withheld below the floor, a
+withheld score null and never zero, the outlier carrying the largest deviation, no verdict fields on
+the panel — and every one of those still holds. Only where their numbers come from changed, so the
+file gained a fixture that writes the network into `observations` and every assertion stayed as it
+was. The outlier station moved from `AWS-042` to `AWS-006`, a station that exists.
+
+**How it is verified.** Nine tests in `backend/tests/integration/api/test_station_routes.py`, each
+written before the code and watched to fail first. History serves the stored readings; downsamples
+to the requested interval while reporting the raw count; carries the recorded anomaly score rather
+than re-scoring; 404s an unknown handle; and returns an empty series, not a 404, for a station that
+has never reported. The network view reads the stored readings, **answers about the variable it was
+asked** — the test that pins the defect in decision 4 — withholds every z-score below the floor with
+the note ADR-0008 requires, and says nobody reported on an empty database. Ten further tests in
+`test_network_consistency.py` carry ADR-0008's rules unchanged against real rows.

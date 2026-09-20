@@ -176,3 +176,107 @@ def _float_or_none(value: object) -> float | None:
     """A dropped variable stays dropped. Coercing null to 0.0 here would erase
     exactly the signal MISSING and COMMUNICATION detection depends on."""
     return None if value is None else float(value)  # type: ignore[arg-type]
+
+
+_STATION_EXISTS = text("SELECT 1 FROM stations WHERE id = :station_id")
+
+_LATEST_OBSERVED = text("SELECT max(observed_at) FROM observations WHERE station_id = :station_id")
+
+#: The reading, plus what the engine last said about it.
+#:
+#: The verdict is joined by `observation_id` through the **latest** row for that
+#: observation, because `(observation_id, model_version)` is unique rather than
+#: `observation_id` alone: a new bundle re-judging an old reading writes a second
+#: verdict beside the first (ADR-0053 §4). A chart should show the current
+#: answer, and an unordered join would show whichever the planner reached first.
+_HISTORY = text(
+    "SELECT o.observed_at, o.temperature_c, o.pressure_hpa, o.relative_humidity_pct, "
+    "v.anomaly_score "
+    "FROM observations o "
+    "LEFT JOIN inference_verdicts v ON v.id = ("
+    "  SELECT v2.id FROM inference_verdicts v2 WHERE v2.observation_id = o.id "
+    "  ORDER BY v2.id DESC LIMIT 1"
+    ") "
+    "WHERE o.station_id = :station_id AND o.observed_at >= :start AND o.observed_at <= :end "
+    "ORDER BY o.observed_at"
+)
+
+
+async def station_exists(session: AsyncSession, station_id: str) -> bool:
+    """Whether the registry knows this handle.
+
+    Asked of `stations` and not of `observations`: a station that has been
+    seeded but has never reported is a real station with an empty chart, and
+    answering 404 for it would tell the operator the handle was wrong.
+    """
+    return await session.scalar(_STATION_EXISTS, {"station_id": station_id}) is not None
+
+
+async def latest_observed_at(session: AsyncSession, station_id: str) -> datetime | None:
+    """The most recent instant this station reported, or None if it never has."""
+    value = await session.scalar(_LATEST_OBSERVED, {"station_id": station_id})
+    return None if value is None else as_utc(value)
+
+
+async def load_history(
+    session: AsyncSession, *, station_id: str, start: datetime, end: datetime
+) -> list[dict[str, object]]:
+    """Every stored reading in `[start, end]`, oldest first, in schema names."""
+    result = await session.execute(_HISTORY, {"station_id": station_id, "start": start, "end": end})
+    return [
+        {
+            "observed_at": as_utc(row["observed_at"]),
+            "temperature": _float_or_none(row["temperature_c"]),
+            "pressure": _float_or_none(row["pressure_hpa"]),
+            "humidity": _float_or_none(row["relative_humidity_pct"]),
+            "anomaly_score": _float_or_none(row["anomaly_score"]),
+        }
+        for row in result.mappings().all()
+    ]
+
+
+#: Variable to column. A fixed mapping rather than an f-string: the variable
+#: arrives from a query parameter, and building SQL out of it — even one FastAPI
+#: has already validated against an enum — puts a user-supplied string into a
+#: statement, which is a habit that survives the validation being relaxed.
+_VARIABLE_COLUMNS: dict[str, str] = {
+    "temperature": "temperature_c",
+    "pressure": "pressure_hpa",
+    "humidity": "relative_humidity_pct",
+}
+
+_NETWORK_LATEST = text("SELECT max(observed_at) FROM observations")
+
+
+async def load_network_readings(
+    session: AsyncSession, *, variable: str
+) -> tuple[datetime | None, dict[str, float]]:
+    """Every station's reading of one variable at the network's latest instant.
+
+    "The same moment" is taken to be the most recent instant *any* station
+    reported, and only readings stamped exactly that instant are returned.
+    ADR-0008 is explicit that this view shows what the neighbours read at the
+    same moment; widening it to a tolerance window would quietly turn it into a
+    comparison of readings taken at different times, which is the thing it is
+    not allowed to be.
+
+    Stations that did not report at that instant are simply absent — the caller
+    reports how many did, which is how the panel can say the network was quiet
+    rather than implying it was unanimous.
+    """
+    column = _VARIABLE_COLUMNS[variable]
+
+    at = await session.scalar(_NETWORK_LATEST)
+    if at is None:
+        return None, {}
+
+    result = await session.execute(
+        text(
+            f"SELECT station_id, {column} AS value FROM observations "
+            "WHERE observed_at = :at AND "
+            f"{column} IS NOT NULL ORDER BY station_id"
+        ),
+        {"at": at},
+    )
+    readings = {str(row["station_id"]): float(row["value"]) for row in result.mappings().all()}
+    return as_utc(at), readings

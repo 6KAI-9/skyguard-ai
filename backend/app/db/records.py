@@ -64,7 +64,7 @@ PortableJSON = JSON().with_variant(JSONB, "postgresql")
 
 #: The closed sets, written once. Each is transcribed from the enum that owns
 #: it — `Severity`, `GuardVerdict`, `RootCauseType` and `Variable` in
-#: `app.schemas.common`, `DegradationRisk` in `app.engine.health`, and
+#: `app.schemas.common`, `DegradationRisk` there too since ADR-0057, and
 #: `HumanDecision` for the three §13.5 labels. They are repeated here as SQL
 #: CHECK constraints rather than imported because a constraint has to be a
 #: literal in the migration that creates it: the database must reject a bad row

@@ -15,13 +15,15 @@ moving.
 from __future__ import annotations
 
 import statistics
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 
+from app.api.deps import SessionDep
 from app.api.v1 import fixtures
-from app.schemas.common import Variable
+from app.db.repositories import observations as observation_repository
+from app.schemas.common import DegradationRisk, Variable
 from app.schemas.inference import ObservedValues
 from app.schemas.stations import (
     DEFAULT_MINIMUM_REPORTING_STATIONS,
@@ -61,6 +63,7 @@ async def list_stations() -> StationList:
     summary="Network context view: same-timestamp cross-station deviation (ADR-0008)",
 )
 async def network_consistency(
+    session: SessionDep,
     variable: Annotated[Variable, Query()] = Variable.TEMPERATURE,
     minimum_stations: Annotated[int, Query(ge=1)] = DEFAULT_MINIMUM_REPORTING_STATIONS,
     reporting: Annotated[
@@ -82,15 +85,21 @@ async def network_consistency(
     A z-score from two stations is a confident-looking number with nothing
     behind it, and ADR-0008 requires the panel to say so.
     """
-    readings = dict(fixtures.NETWORK_TEMPERATURES)
+    at, readings = await observation_repository.load_network_readings(
+        session, variable=variable.value
+    )
     if reporting is not None:
         readings = dict(list(readings.items())[:reporting])
 
+    # A network that has never reported has no instant to report at. The field
+    # is required by the contract, so the request instant stands in — and
+    # `reporting_stations: 0` beside it is what actually carries the meaning.
+    timestamp = at if at is not None else datetime.now(UTC)
     count = len(readings)
 
     if count < minimum_stations:
         return NetworkConsistency(
-            timestamp=fixtures.FIXTURE_NOW,
+            timestamp=timestamp,
             variable=variable,
             reporting_stations=count,
             minimum_stations=minimum_stations,
@@ -109,7 +118,7 @@ async def network_consistency(
     scale = mad * _MAD_TO_SIGMA
 
     return NetworkConsistency(
-        timestamp=fixtures.FIXTURE_NOW,
+        timestamp=timestamp,
         variable=variable,
         reporting_stations=count,
         minimum_stations=minimum_stations,
@@ -129,6 +138,37 @@ async def network_consistency(
             for sid, value in readings.items()
         ],
     )
+
+
+def _downsampled(rows: list[dict[str, object]], interval_seconds: int) -> list[dict[str, object]]:
+    """The first reading of each interval-wide bucket.
+
+    **Buckets are anchored at the first row in the window, not at `start`.**
+    Anchoring at `start` would make the boundaries depend on `hours`, so asking
+    for 24 hours and 48 hours of the same data would return two different sets
+    of points for the overlapping region — the chart would change shape for a
+    reason that has nothing to do with the readings.
+
+    "First of each bucket" is picked over "last" or "mean" because it is the
+    only one of the three that returns a value the station actually reported at
+    the timestamp reported beside it. A bucket mean is a number nobody measured,
+    at an instant nobody observed.
+    """
+    if not rows:
+        return []
+
+    first = rows[0]["observed_at"]
+    kept: list[dict[str, object]] = []
+    seen: set[int] = set()
+
+    for row in rows:
+        elapsed = (row["observed_at"] - first).total_seconds()  # type: ignore[operator]
+        bucket = int(elapsed // interval_seconds)
+        if bucket not in seen:
+            seen.add(bucket)
+            kept.append(row)
+
+    return kept
 
 
 def _require_station(station_id: str) -> None:
@@ -151,47 +191,72 @@ async def get_station(station_id: StationId) -> StationDetail:
 )
 async def get_station_history(
     station_id: StationId,
+    session: SessionDep,
     hours: Annotated[int, Query(ge=1, le=24 * 30)] = 24,
     interval_seconds: Annotated[int, Query(ge=60)] = 3600,
 ) -> StationHistory:
-    """Observed against expected over a window.
+    """Observed against expected over a window, from the stored record.
 
-    The fixture walks backwards from `FIXTURE_NOW` in fixed steps so the series
-    is identical on every call - a chart that renders differently on refresh is
-    indistinguishable from a chart with a bug.
+    **The window ends at the station's own latest reading, not at `now`.** The
+    demo runs on vendored historical data with no live feed (§3), so a window
+    anchored to the wall clock would render an empty chart on a database full of
+    readings — and would render a *different* empty chart every time it was
+    asked. Anchoring to the record makes the route answer the question the
+    operator is actually asking: show me this station's last `hours` of data.
+
+    A station that has been seeded but has never reported is not an error. It
+    gets an empty series anchored at the request instant, because there is no
+    record to anchor to.
     """
-    _require_station(station_id)
-
-    end = fixtures.FIXTURE_NOW
-    start = end - timedelta(hours=hours)
-    step = timedelta(seconds=interval_seconds)
-    points: list[HistoryPoint] = []
-
-    cursor = start
-    index = 0
-    while cursor <= end:
-        # A plain deterministic wobble, not a weather model. The engine supplies
-        # real expectations from P3; this only has to be stable.
-        expected_t = 28.0 + 4.0 * ((index % 24) / 24.0)
-        points.append(
-            HistoryPoint(
-                timestamp=cursor,
-                observed=ObservedValues(
-                    temperature=expected_t + 0.3, pressure=1006.2, humidity=72.1
-                ),
-                expected=ObservedValues(temperature=expected_t, pressure=1006.0, humidity=71.0),
-                anomaly_score=0.04,
-            )
+    if not await observation_repository.station_exists(session, station_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"unknown station {station_id!r}"
         )
-        cursor += step
-        index += 1
+
+    end = await observation_repository.latest_observed_at(session, station_id)
+    if end is None:
+        now = datetime.now(UTC)
+        return StationHistory(
+            station_id=station_id,
+            start=now - timedelta(hours=hours),
+            end=now,
+            interval_seconds=interval_seconds,
+            downsampled_from=0,
+            points=[],
+        )
+
+    start = end - timedelta(hours=hours)
+    rows = await observation_repository.load_history(
+        session, station_id=station_id, start=start, end=end
+    )
+
+    points = [
+        HistoryPoint(
+            timestamp=row["observed_at"],  # type: ignore[arg-type]
+            observed=ObservedValues(
+                temperature=row["temperature"],  # type: ignore[arg-type]
+                pressure=row["pressure"],  # type: ignore[arg-type]
+                humidity=row["humidity"],  # type: ignore[arg-type]
+            ),
+            # Left empty, deliberately, and not filled with a plausible curve.
+            # The mock emitted a generated expectation here and every chart drawn
+            # against it showed the system tracking its own prediction. The only
+            # per-row expectation this system persists is the corrector's, and it
+            # exists only for rows a correction was applied to; a dense
+            # "expected" needs the temporal forecast stored alongside health,
+            # which is the same gap ADR-0056 section 7 records.
+            expected=ObservedValues(),
+            anomaly_score=row["anomaly_score"],  # type: ignore[arg-type]
+        )
+        for row in _downsampled(rows, interval_seconds)
+    ]
 
     return StationHistory(
         station_id=station_id,
         start=start,
         end=end,
         interval_seconds=interval_seconds,
-        downsampled_from=len(points),
+        downsampled_from=len(rows),
         points=points,
     )
 
@@ -224,10 +289,18 @@ async def get_station_health(station_id: StationId) -> StationHealth:
                     confidence_interval=(0.009, 0.033),
                     time_to_threshold_hours=1680.0,
                 ),
-                degradation_risk=0.62,
+                # ADR-0057: §12.3's level, not a float. These are still invented
+                # fixture values — the route is fixture-backed until P7.4c-2 —
+                # but a level is at least the right *kind* of thing, where 0.62
+                # claimed a precision §12.3 has no way to produce.
+                degradation_risk=DegradationRisk.HIGH,
             ),
-            Variable.PRESSURE: VariableHealth(health=station.health, degradation_risk=0.08),
-            Variable.HUMIDITY: VariableHealth(health=station.health, degradation_risk=0.11),
+            Variable.PRESSURE: VariableHealth(
+                health=station.health, degradation_risk=DegradationRisk.LOW
+            ),
+            Variable.HUMIDITY: VariableHealth(
+                health=station.health, degradation_risk=DegradationRisk.LOW
+            ),
         },
         series=[
             HealthPoint(

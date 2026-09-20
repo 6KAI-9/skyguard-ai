@@ -325,6 +325,16 @@
         "title": "Correction",
         "type": "object"
       },
+      "DegradationRisk": {
+        "description": "§12.3's three levels, and the wire form of `VariableHealth.degradation_risk`.\n\n**It lives here on purpose, and ADR-0041 decision 5 is why that sentence is\nneeded.** That decision kept this enum out of this module so a contract\nchange could not arrive as a *side effect* of an engine item. ADR-0057 makes\nthe same change deliberately: the field it fills was a float in [0, 1]\ninvented on Day 2, §12.3 has no fourth level between MEDIUM and HIGH to\nexpress, and `sensor_health.degradation_risk` already stores these three\nstrings. Widening the contract is the change that makes all three agree.\n\n`app.engine.health` imports this rather than declaring its own, the way\nevery other shared enum here is used, so the CHECK constraint transcribed\ninto migration 0002 has exactly one definition behind it.",
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "title": "DegradationRisk",
+        "type": "string"
+      },
       "DependencyState": {
         "additionalProperties": false,
         "properties": {
@@ -1807,12 +1817,10 @@
       },
       "VariableHealth": {
         "additionalProperties": false,
+        "description": "One variable's health, with §12.3's own risk level (ADR-0057).\n\n`degradation_risk` was a float in [0, 1] until P7.4c. §12.3 produces three\nlevels and `sensor_health.degradation_risk` stores exactly those strings, so\nthe float was fake precision — there is no fourth level between MEDIUM and\nHIGH for a number to express, and any value put there was a presentation\nchoice dressed as a measurement (§14.6).",
         "properties": {
           "degradation_risk": {
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Degradation Risk",
-            "type": "number"
+            "$ref": "#/components/schemas/DegradationRisk"
           },
           "drift": {
             "anyOf": [
@@ -2413,7 +2421,7 @@
     },
     "/api/v1/stations/{id}/history": {
       "get": {
-        "description": "Observed against expected over a window.\n\nThe fixture walks backwards from `FIXTURE_NOW` in fixed steps so the series\nis identical on every call - a chart that renders differently on refresh is\nindistinguishable from a chart with a bug.",
+        "description": "Observed against expected over a window, from the stored record.\n\n**The window ends at the station's own latest reading, not at `now`.** The\ndemo runs on vendored historical data with no live feed (§3), so a window\nanchored to the wall clock would render an empty chart on a database full of\nreadings — and would render a *different* empty chart every time it was\nasked. Anchoring to the record makes the route answer the question the\noperator is actually asking: show me this station's last `hours` of data.\n\nA station that has been seeded but has never reported is not an error. It\ngets an empty series anchored at the request instant, because there is no\nrecord to anchor to.",
         "operationId": "get_station_history_api_v1_stations__id__history_get",
         "parameters": [
           {
