@@ -1,19 +1,31 @@
 """Ingest — single or batch in, inference verdicts out (§15.1).
 
-The mock echoes the canonical verdict once per accepted observation, rebased
-onto the submitted station and timestamp. That is enough for a frontend to build
-the ingest path against, and it is honest about what it is: no engine exists
-until P6, and a mock that returned varied scores would look like inference and
-be indistinguishable from a bug once inference is real.
+P7.4b replaced this handler's body. It used to echo the canonical fixture
+verdict once per submitted row, rebased onto the station and timestamp, which
+was the honest Day-2 answer: no engine existed, and a mock returning varied
+scores would have looked like inference and been indistinguishable from a bug
+once inference was real.
+
+The signature has not moved — it is the frozen contract — and neither has the
+status code. Everything underneath it has.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, HTTPException, status
 
-from app.api.v1 import fixtures
-from app.schemas.inference import InferenceVerdict
+from app.api.deps import RuntimeDep, SessionDep
 from app.schemas.observations import IngestRequest, IngestResponse
+from app.services.ingest import NoModelLoadedError
+
+# Aliased, and the handler below keeps the plain name `ingest`, because FastAPI
+# derives `operationId` from the handler's function name and the frozen contract
+# publishes it as `ingest_api_v1_observations_post`. That string is the method
+# name every generated client gets, so renaming the handler for local tidiness
+# would rename a method in P8's client. The collision is real -- the service
+# function is also called `ingest` -- but an alias costs one line and the freeze
+# costs a regeneration nobody asked for. Do not "clean this up" (section 15.1).
+from app.services.ingest import ingest as ingest_rows
 
 router = APIRouter(prefix="/observations", tags=["observations"])
 
@@ -24,19 +36,32 @@ router = APIRouter(prefix="/observations", tags=["observations"])
     status_code=status.HTTP_202_ACCEPTED,
     summary="Ingest single or batch, returns inference verdicts",
 )
-async def ingest(payload: IngestRequest) -> IngestResponse:
-    """202 rather than 201: the verdicts are provisional until the engine exists.
+async def ingest(
+    payload: IngestRequest, session: SessionDep, runtime: RuntimeDep
+) -> IngestResponse:
+    """202 rather than 201: the verdicts describe readings, not created resources.
 
-    The status code is part of the frozen contract, so it is chosen now with the
-    end state in mind. Ingest will stay asynchronous when it is real — a batch of
-    a thousand rows is not a synchronous create — and a client written against
-    201 today would have to change.
+    The status code is part of the frozen contract and was chosen on Day 2 with
+    this end state in mind. Ingest stays asynchronous now that it is real — a
+    batch of a thousand rows is not a synchronous create — and a client written
+    against 201 would have had to change.
+
+    A row that cannot be scored is reported in `rejected` with the reason, and
+    its raw reading is still stored: `IngestResponse` has no third state for
+    "kept but not scored", and adding one would move the freeze.
     """
-    verdicts: list[InferenceVerdict] = [
-        fixtures.CANONICAL_VERDICT.model_copy(
-            update={"station_id": obs.station_id, "timestamp": obs.observed_at}
-        )
-        for obs in payload.observations
-    ]
+    try:
+        outcome = await ingest_rows(session, payload.observations, bundle=runtime.bundle)
+    except NoModelLoadedError as error:
+        # 503 rather than an empty 202. A client cannot tell "nothing was wrong
+        # with your rows" from "this service has no model" by looking at an
+        # empty list, and readiness is already reporting the same fact.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
+        ) from error
 
-    return IngestResponse(verdicts=verdicts, accepted=len(verdicts), rejected=[])
+    return IngestResponse(
+        verdicts=outcome.verdicts,
+        accepted=outcome.accepted,
+        rejected=outcome.rejected,
+    )

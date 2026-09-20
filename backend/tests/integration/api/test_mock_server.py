@@ -101,37 +101,45 @@ async def test_unknown_station_and_alert_are_404_not_empty_success() -> None:
     assert alert.status_code == 404
 
 
-async def test_ingest_returns_one_verdict_per_observation() -> None:
+# `test_ingest_returns_one_verdict_per_observation` was here, and is gone. It
+# asserted the Day-2 mock's behaviour — one echoed fixture verdict per submitted
+# row, for `AWS-042` and `AWS-011` — and P7.4b retired the premise it rested on:
+# ingest now stores, scores and persists for real. It is removed rather than
+# adapted, because the thing it described no longer exists; what replaces it
+# lives in `test_ingest.py`, against a migrated database and a fitted bundle,
+# where a verdict can be checked against something that produced it.
+#
+# The two refusals below stay, and are not mock behaviour: FastAPI validates the
+# body before the handler runs, so they bind the real route exactly as they bound
+# the mock. This is the same removal-with-a-reason `/api/v1/health` got above.
+
+
+async def test_ingest_without_a_bundle_is_503_not_an_empty_success() -> None:
+    """What this app — no lifespan, no bundle — must say when asked to score.
+
+    An empty `202` would be the worse answer and the easy one: a client cannot
+    tell "nothing was wrong with your rows" from "this service has no model" by
+    looking at an empty list, and `/api/v1/models/status` on this same app
+    already admits no model is loaded. The two must not disagree.
+    """
     payload = {
         "observations": [
             {
-                "station_id": "AWS-042",
+                "station_id": "AWS-001",
                 "observed_at": "2026-09-15T09:30:00Z",
-                "temperature_c": 55.2,
-                "pressure_hpa": 1006.2,
-                "relative_humidity_pct": 72.1,
-                "pressure_reference": "MSL",
-                "source": "simulator",
-            },
-            {
-                "station_id": "AWS-011",
-                "observed_at": "2026-09-15T09:31:00Z",
                 "temperature_c": 30.9,
                 "pressure_hpa": 1008.1,
                 "relative_humidity_pct": 80.0,
                 "pressure_reference": "MSL",
                 "source": "simulator",
-            },
+            }
         ]
     }
     async with _client() as client:
         response = await client.post("/api/v1/observations", json=payload)
 
-    body = response.json()
-
-    assert response.status_code == 202
-    assert body["accepted"] == 2
-    assert [v["station_id"] for v in body["verdicts"]] == ["AWS-042", "AWS-011"]
+    assert response.status_code == 503
+    assert "no model bundle is loaded" in response.json()["detail"]
 
 
 async def test_ingest_rejects_a_naive_timestamp() -> None:

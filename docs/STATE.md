@@ -4,18 +4,27 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 5 of 8 items.**
-The engine's serving path is complete and now has somewhere to write. `services/registry.py` takes
-the fit out of the request path (**ADR-0049**), `scripts/train_bundle.py` fills the bundle by
-composing the benchmarks' own decisions (**ADR-0050**), and `services/inference.py` produces the
-frozen `InferenceVerdict` end to end (**ADR-0051**, **ADR-0052**). **P7.3's migration lands the
-persistence half** (**ADR-0053**): verdicts, alerts, sensor-health series and feedback, plus
-§13.3's audit trail — and with it a widening of ADR-0005, because §13.3 asks for append-only over
-*history*, not over the raw reading alone. Everything remaining is plumbing between the two.
+**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 5 of 9 items,
+with P7.4 at 2 of 3.** The engine's serving path is complete, has somewhere to write, and now
+writes. `services/registry.py` takes the fit out of the request path (**ADR-0049**),
+`scripts/train_bundle.py` fills the bundle by composing the benchmarks' own decisions
+(**ADR-0050**), and `services/inference.py` produces the frozen `InferenceVerdict` end to end
+(**ADR-0051**, **ADR-0052**). **P7.3's migration lands the persistence half** (**ADR-0053**):
+verdicts, alerts, sensor-health series and feedback, plus §13.3's audit trail — and with it a
+widening of ADR-0005, because §13.3 asks for append-only over *history*, not over the raw reading
+alone. **P7.4a puts the database in the request path** (**ADR-0054**) and **P7.4b closes the loop**
+(**ADR-0055**): a posted reading is stored, a window is rebuilt around it, `infer` scores it, the
+verdict is written and an alert is raised above the operating point. What remains in P7.4 is the
+read side.
 
-**The header above used to say "1 of 7" and was two items stale** — it was written at P7.1a and
-not touched when 1b, 2a and 2b landed, while the task list below tracked the tally correctly. The
-count is corrected here rather than quietly re-based, on the same rule that corrected P6's "5 of 6".
+**Two tallies in this file have now been corrected the same way, and the rule is worth stating
+once.** The header used to say "1 of 7" while the task list said 5; it was written at P7.1a and not
+touched when 1b, 2a and 2b landed. The denominator then said 8 after P7.4 was split into three,
+when the list below had carried nine top-level boxes since the split. **Both were found by counting
+the checkboxes rather than reading the sentence, and both are corrected in place rather than
+quietly re-based** — the rule that corrected P6's "5 of 6". A tally that drifts is the same failure
+as a hardcoded status string (ADR-0054, ADR-0055 §2): it keeps rendering, nothing goes red, and it
+is believed because it looks like a count.
 
 **P7's gate has a half it cannot meet** — §17.2 asks for a Playwright smoke test against a frontend
 P8 has not built yet; the task list below records that rather than dropping it, and how to tag is a
@@ -1710,9 +1719,12 @@ frontend until P8, so the smoke test has nothing to drive. It is recorded here r
 dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
 first half stands and is P7's real exit.
 
-**5 of 8, with P7.4 under way at 1 of 3** (P7.2 split into 2a and 2b when the corrector turned out
+**5 of 9, with P7.4 under way at 2 of 3** (P7.2 split into 2a and 2b when the corrector turned out
 to need fitted state of its own — see ADR-0051 §4; P7.4 split into 4a, 4b and 4c on the same
-precedent — see ADR-0054). The order below is the dependency order, not §17.2's prose order:
+precedent — see ADR-0054). **The denominator was 8 and is 9**: the list below has carried nine
+top-level checkboxes since P7.4 was split, and the total was never re-counted — the same drift that
+made the header read "1 of 7", caught the same way, by counting the boxes rather than trusting the
+sentence. Corrected here rather than quietly re-based, on the rule that corrected P6's "5 of 6". The order below is the dependency order, not §17.2's prose order:
 nothing can replace a fixture until something can produce a verdict, and nothing can produce a
 verdict until the fitted state is loadable. **The engine now produces the frozen payload end to
 end, the schema to record it exists, and the request path can reach that schema**, so everything
@@ -1846,7 +1858,7 @@ remaining is plumbing rather than engine work.
       clean and it cost nothing.
       Green: `pytest -q` exits 0 at 1205 passed, `mypy --strict` clean over 50 files, ruff check
       and format clean, `make contract-verify` and `make provenance` both clean.
-- [ ] **P7.4 — real endpoints**, at **1 of 3**. `fixtures.py` is **replaced, not extended**; the
+- [ ] **P7.4 — real endpoints**, at **2 of 3**. `fixtures.py` is **replaced, not extended**; the
       handler signatures are the frozen contract and their bodies are not. `make contract-verify`
       must stay green throughout, which is what stops the freeze eroding while the bodies change.
       Split into three on ADR-0051 §4's precedent, because one unit would have had to introduce
@@ -1877,12 +1889,59 @@ remaining is plumbing rather than engine work.
         `alembic upgrade head` + `make seed` verified against an empty scratch database — both
         migrations applied from nothing, nine stations landed, a second seed inserted none.
 
-  - [ ] **P7.4b — ingest.** `POST /observations` persists the raw rows (append-only, ADR-0005),
-        loads the trailing window the channels need, calls `services.inference.infer`, writes the
-        verdict and raises an alert. This is where P7.3's tables first get written, and where the
-        window question has to be answered: `infer` scores a frame, not a row, so ingest of a
-        single observation must reconstruct enough history around it for the channels to mean
-        anything — and must say what it does when there is not enough.
+  - [x] **P7.4b — ingest** (`services/ingest.py`, `db/repositories/observations.py`,
+        `db/repositories/verdicts.py`, `api/v1/observations.py`), **ADR-0055**. `POST /observations`
+        stores the raw row, rebuilds the trailing window around it, calls `infer`, writes the
+        verdict and raises the alert. **P7.3's tables have a caller**, and P7.4a's session
+        dependency is used for a write.
+        **The window question is answered by composing it, not by stating it.**
+        `CONTEXT_HOURS = max(max(ROLLING_WINDOWS_HOURS), max(LAG_HOURS))` — 168 today, and it grows
+        by itself if §10.3 deepens. A number written down here would have gone stale silently: the
+        window would simply be too short, the affected features would come back null, every channel
+        would still score, and the verdict would still look ordinary.
+        **What it does with too little history is refuse, and that is the point of the unit.**
+        `inference._verdict` maps a null score to `0.0` and `severity_for_score(0.0)` is `NORMAL`,
+        so an unscorable row pushed through `infer` returns a well-formed payload asserting the
+        reading is fine — indistinguishable from a row the detector examined and cleared, with
+        nothing raising. **This is ADR-0054's stale string reached from the other side**, and the
+        check therefore sits *before* `infer`, because afterwards the null has already become a
+        number. Five refusals — too little history, **a window that reaches back but is too
+        sparse**, a station the bundle has no fitted state for, a duplicate `(station, instant)`
+        (TM-16, never an UPDATE), and an unknown station — each reported in `rejected` with a
+        reason, **while the raw row is still stored**, since `IngestResponse` has no third state
+        for "kept but not scored" and adding one would move the freeze. Those reasons begin with
+        the words "stored, but not scored" for that reason.
+        **The sparsity refusal is a defect this unit found in itself, by probe rather than by
+        suite.** Guarding where the record *starts* is not guarding whether it contains anything:
+        a station that reported once sixty days ago and then went quiet cleared the reach check by
+        sixty days, and three reported hours in a 169-hour window came back
+        `202 accepted=1 rejected=[] severity=NORMAL score=0.0013` — the exact payload the bullet
+        above says must never be served. **The suite was green**, because every history test stored
+        a contiguous record and varied only how far back it reached. The floor that closes it is
+        §10.3's own `MINIMUM_WINDOW_COVERAGE` via `minimum_samples`, not a percentage
+        invented here — and named rather than copied, so this ledger cannot drift from it, so it moves when §10.3 moves — decision 1's rule applied a second time. Row
+        *presence* is counted and per-variable nullness never is: a reported hour with a dropped
+        temperature is MISSING/COMMUNICATION signal, and counting it as absence would refuse
+        exactly the faults detection is for.
+        Alerts are raised by `score >= bundle.threshold`, the operating point ADR-0051 wired into
+        serving, never by the severity band — every false-alarm number in `benchmarks/results/`
+        describes the operating point. No bundle loaded is a **503**, not an empty 202.
+        **The frozen contract moved by one `description` and nothing else.** The first cut renamed
+        the handler `ingest` → `ingest_observations` for a local name collision, and
+        `make contract-verify` caught that FastAPI derives `operationId` from the handler name:
+        the method name every generated client gets, including P8's, would have been renamed for
+        tidiness. The handler keeps its name, the service is imported as `ingest_rows`, and **the
+        reason is recorded at the import** so the alias is not tidied away later. The docstring
+        itself did move — it said the verdicts were "provisional until the engine exists" — which
+        is ADR-0054's case exactly. Regenerated and recorded, as §15.1 requires.
+        **One mock test was retired, and P7.4c will retire nine more.**
+        `test_mock_server.py::test_ingest_returns_one_verdict_per_observation` described the Day-2
+        echo for `AWS-042` and `AWS-011`; with a real handler and no bundle it answers 503 and
+        failed as it should. Removed rather than adapted, **with the reason written where the test
+        used to be** — the treatment `/api/v1/health` got in ADR-0054. The two refusals beside it
+        stay: FastAPI validates the body before the handler, so they bound the real route all
+        along. **This is the shape of P7.4c**: `fixtures.py` is replaced, not extended, and each
+        route that becomes real retires the assertions describing its mock.
 
   - [ ] **P7.4c — the read endpoints.** Stations list, detail, history and health; the alert list
         and its XAI detail; network consistency over real same-timestamp readings. Retires the
@@ -1900,22 +1959,29 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 ## Next action
 
-**Current (2026-09-20): P7 is under way — 5 of 8. The bundle (ADR-0049), the training runner
-(ADR-0050), both halves of the inference service (ADR-0051, ADR-0052) and persistence (ADR-0053)
-are green. `infer` produces the frozen `InferenceVerdict` end to end, and migration `0002` gives it
-somewhere to be written down.**
+**Current (2026-09-21): P7 is under way — 5 of 9, with P7.4 at 2 of 3. The bundle (ADR-0049), the
+training runner (ADR-0050), both halves of the inference service (ADR-0051, ADR-0052), persistence
+(ADR-0053), the database in the request path (ADR-0054) and now ingest (ADR-0055) are green. A
+reading posted to `POST /observations` becomes a stored row, a scored window, a persisted verdict
+and — above the operating point — an alert. P7.3's tables have a caller.**
 
-The immediate next unit of work is **P7.4b, ingest** — `POST /observations` persists the raw rows,
-loads the trailing window, calls `infer`, writes the verdict and raises the alert. It is where
-P7.3's tables are first written and where P7.4a's session dependency is first used for a write.
+The immediate next unit of work is **P7.4c, the read endpoints** — stations list, detail, history
+and health; the alert list and its XAI detail; network consistency over real same-timestamp
+readings. It retires the rest of `fixtures.py` and, with it, the Day-2 station handles (`AWS-042`
+and friends) the mock invented and the vendored network (`AWS-001`…`AWS-009`) does not contain.
 
-**The question P7.4b has to answer before it writes any code.** `services.inference.infer` scores a
-**frame**, not a row: every channel normalises against fitted per-station state and several need
-preceding context. Ingest, though, is defined by §15.1 as "single or batch". So the handler must
-reconstruct a trailing window from `observations` around whatever arrived, and it must decide —
-and state — what it does when there is not enough history to score honestly. Returning a confident
-verdict computed from four rows would be the same class of error as a hardcoded status string: a
-well-formed payload that nothing contradicts.
+**What P7.4c inherits from P7.4b, and should not re-litigate.** Ingest already settled the
+window question — `CONTEXT_HOURS` is composed from the feature library, not written down — and
+already settled what happens when the record is too short: refuse, say so, store the row anyway.
+A read endpoint serving history has the mirror-image version of the same problem and the same
+answer: **a gap in the record is reported, never interpolated into a continuous-looking series.**
+
+**The trap P7.4c has that P7.4b did not.** Ingest's refusals are visible — a client sees the
+`rejected` list. A read endpoint's failure mode is an empty or partial list that looks like a
+quiet, successful answer: no stations, no alerts, a history with holes. `fixtures.py` currently
+guarantees every one of those routes returns something plausible, so **the retirement of the
+fixture is the moment each route stops being able to fake an answer**, and every one of them needs
+a test that distinguishes "nothing to report" from "did not look".
 
 **Two things carried from P7.3, still binding.**
 

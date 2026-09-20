@@ -4853,3 +4853,213 @@ reports the real bundle version, one entry per fitted station, the temporal mode
 loaded, and nothing at all when no bundle is. Beyond the suite, `alembic upgrade head` and
 `make seed` were run against an empty scratch database: both migrations applied from nothing, then
 nine stations landed and a second run inserted none.
+
+## ADR-0055 — ingest: a row is not a frame, and the interesting answer is "no"
+
+**Date:** 2026-09-21
+
+**Status:** Accepted. P7.4b — the second third of P7.4. **Moves the frozen contract by one
+`description` field** (decision 7), which §15.1 requires be said out loud, and **pins the handler's
+function name** so that `operationId` did *not* move with it.
+
+**Context.** P7.3 built `inference_verdicts`, `alerts` and the audit trail and left them empty —
+there was no caller. P7.4a put a session and a loaded bundle in the request path and made two
+system routes answer from reality, but nothing yet *wrote*. `POST /observations` is the first
+handler that writes, and the first that has to reconcile two shapes which do not match.
+
+§15.1 defines ingest as "single or batch": one reading at a time is the normal case for a live
+stream. `services.inference.infer` scores a **frame** — every channel normalises against fitted
+per-station state, the rolling library reaches 168 hours back, every lag is defined by position,
+and `build_features` refuses a gapped grid outright. A single row carries none of that.
+
+So ingest stores the reading, rebuilds the window around it from the record it already has, scores
+the window, and keeps the answer for the row that arrived. Almost all of the difficulty is in the
+cases where it must decline to answer.
+
+### 1. The context requirement is read off the feature library, never written down
+
+`CONTEXT_HOURS = max(max(ROLLING_WINDOWS_HOURS), max(LAG_HOURS))`. It is 168 today because §10.3's
+deepest rolling window is 168 and the lags reach 24.
+
+It is composed rather than stated because of how this would fail otherwise. If someone adds a
+336-hour window and this stays at 168, nothing breaks loudly: the window ingest loads is simply too
+short, the affected feature columns come back null, every channel still scores, and every verdict
+near the edge of the record is computed from a quietly smaller feature set. The number would still
+look ordinary. Deriving it means the only way to get it wrong is to change the library and the
+constant follows.
+
+### 2. The decision this module exists to make is when *not* to answer
+
+`inference._verdict` maps a null score to `0.0`, and `severity_for_score(0.0)` is `NORMAL`. An
+unscorable row pushed through `infer` therefore returns a well-formed payload asserting the reading
+is fine — **indistinguishable from a row the detector examined and cleared**, and nothing raises.
+
+This is the same failure ADR-0054 removed from the readiness route, arrived at from the opposite
+direction: there, a hardcoded string kept rendering after it became false; here, a real code path
+would manufacture a confident verdict out of insufficient input. Both produce a well-formed answer
+that nothing contradicts, and both are believed because they look like measurements.
+
+The consequence is structural: **the check cannot live inside `infer`, because by then the null has
+already become a number.** It happens before the call, in `_score_station`, and the tests pin it
+there.
+
+**There are two ways to arrive at that verdict, and the first cut of this module only closed one.**
+Guarding *where the record starts* is not the same as guarding *whether it contains anything*. A
+station that reported once sixty days ago and then went quiet passes an `earliest_observation`
+check by sixty days, `on_regular_hourly_grid` fills the context window with null rows, every
+channel still scores, and the fused score comes back near zero.
+
+This was not reasoned about — it was measured, by posting exactly that reading at a database
+holding three reported hours in a 169-hour window. The answer was
+`202 accepted=1 rejected=[] severity=NORMAL score=0.0013 calibrated_probability=0.0`: a confident
+clean bill of health computed from 1.8% of a window, with nothing in the response to distinguish it
+from a reading the detector examined. **The suite was green at the time**, because every history
+test stored a contiguous record and only ever varied how far back it reached.
+
+**The floor that closes it is the feature library's own, not a number chosen here.** §10.3 already
+declares `MINIMUM_WINDOW_COVERAGE = 0.75` — "high enough that the statistic still describes the
+window it is named after, low enough that an ordinary instrument outage does not blank a whole week
+of features" — and `minimum_samples(window)` applies it. Ingest requires that same coverage of the
+window it reconstructs. This is decision 1's rule a second time: the requirement is *read off* the
+library, so it moves when §10.3 moves, and the alternative would have been to invent a percentage
+here and have two coverage rules that can disagree.
+
+**Row presence is counted, never per-variable nullness.** A reported hour whose temperature is
+absent is signal — it is what MISSING and COMMUNICATION detection are *for*, and
+`_float_or_none` preserves it deliberately. Folding it into a coverage count would make ingest
+refuse precisely the faults the system exists to find.
+
+### 3. "Refused" means stored but not scored, and the reason says so
+
+`IngestResponse` has exactly two places to put a row — `verdicts` and `rejected`. There is no third
+state for "kept but not scored", and inventing one would move the freeze on a route P8 has not yet
+built a client against.
+
+So a row that cannot be scored is reported in `rejected`, **and its raw reading is still stored**: a
+reading we cannot score is still data, and ADR-0005 makes `observations` the append-only record of
+what arrived, not of what we managed to understand. Because the field name alone would suggest the
+row was discarded, every reason string for this class begins with the words "stored, but not
+scored". A client that shows the user `rejected` verbatim then tells the truth without knowing any
+of this.
+
+Four refusals, and what each one refuses to guess:
+
+| Refusal | What guessing would have cost |
+|---|---|
+| Too little history | A `NORMAL` verdict this system has not earned (decision 2) |
+| Station absent from the bundle | Scoring against another station's fitted reference — §10.5 fits per station, so the numbers would look ordinary and mean nothing |
+| Duplicate `(station, instant)` | An UPDATE. §13.3 and ADR-0005 forbid it: a re-sent reading is a second claim about one moment, and which is right is not knowable here (TM-16) |
+| Unknown station | A station row conjured from a typo in a payload, after which every network-level view quietly includes it |
+| Window too sparse | The same `NORMAL` verdict, reached from the other side: the record reaches back far enough but is mostly absent (decision 2) |
+
+The history refusal reports how much record it *did* find, so the answer is actionable rather than
+merely negative.
+
+### 4. An alert is raised by the operating point, not by the severity band
+
+The rule is `score >= bundle.threshold` — exactly the rule ADR-0051 wired into serving: the flag is
+read off the damped score at the bundle's ungated operating point.
+
+Alerting off the severity band instead would have been the easier read and would have raised alerts
+for rows the detector did not flag. Every false-alarm number in `benchmarks/results/` describes the
+operating point; an alert stream driven by anything else is not the system that was measured.
+Severity remains a presentation layer (§11.1).
+
+### 5. No bundle is a 503, not an empty 202
+
+A client cannot distinguish "nothing was wrong with your rows" from "this service has no model" by
+looking at an empty list. Readiness already reports the second state, and an ingest route that
+returned 202 there would contradict it. `NoModelLoadedError` becomes a 503 naming the remedy.
+
+### 6. The column names change at the repository boundary, once
+
+The schema says `observed_at`, `temperature_c`, `pressure_hpa`, `relative_humidity_pct` — explicit
+about units, because §6.5 is explicit that a schema vague about units is how a pressure residual
+becomes meaningless. The engine says `time`, `temperature`, `pressure`, `humidity`, because that is
+what every channel, feature and benchmark was written against.
+
+Renaming once, here, is cheaper than either side moving: the alternatives are a migration touching
+every table or a rewrite touching every benchmark, both churn in service of a naming preference.
+The window query builds the full `ENGINE_COLUMNS` frame **even when it has no rows**, because an
+empty frame with the wrong columns fails later and further from the cause than one with no rows.
+
+`as_utc` in `db/repositories/__init__.py` carries a deliberate asymmetry with
+`session._adapt_datetime`, which *refuses* to guess a timezone for a caller's naive datetime. At the
+boundary where a human or an external feed supplies a timestamp, missing information must be refused
+(§6.5). On the way back out of our own database, the timezone is a fact the schema already fixed —
+SQLite defines `CURRENT_TIMESTAMP` as UTC — so labelling it is not a guess.
+
+### 7. The contract moved by one `description`, and the handler kept its name so that it was only that
+
+FastAPI publishes handler docstrings as `description` **and derives `operationId` from the handler's
+function name.** The first cut of this work renamed the handler `ingest` → `ingest_observations`,
+because the module now imports a service function also called `ingest` and the two collided at
+module scope. `make contract-verify` caught what that cost: `operationId` moved from
+`ingest_api_v1_observations_post` to `ingest_observations_api_v1_observations_post`.
+
+**That is not a prose change.** `operationId` is the method name every generated client gets, and
+P8 generates its frontend client from this document. Renaming a handler for local tidiness would
+have renamed a method in somebody else's code.
+
+ADR-0054's precedent is that the contract moves when keeping it byte-stable would mean publishing a
+false sentence — it moved three lines of prose because readiness said "nothing is wired to it yet"
+and that had become untrue. The test is whether there is an honest alternative. Here there was:
+importing the service as `ingest_rows` costs one line and no falsehood. So the handler keeps the
+plain name, `operationId` is byte-identical, and **the reason is recorded at the import** rather
+than only here, because the next person to read that alias will otherwise tidy it away and move the
+contract silently.
+
+What did move is the docstring, which had become false in the same way readiness had: it said the
+verdicts were "provisional until the engine exists", and the engine exists. One line of
+`contracts/openapi.json` changed; no route, method, field, type, status code or `operationId`.
+Regenerated and recorded, as §15.1 requires.
+
+### 8. Three exceptions were renamed to the codebase's convention
+
+`DuplicateObservation`, `UnknownStation` and `NoModelLoaded` gained the `Error` suffix that
+`StaleBundleError` already had, on ruff's N818 rather than on taste. Noted only because the names
+appear in this ADR's earlier drafts and in no released interface.
+
+### 9. One mock test was retired, because P7.4b removed the thing it described
+
+`test_mock_server.py::test_ingest_returns_one_verdict_per_observation` asserted the Day-2
+behaviour — one echoed fixture verdict per submitted row, for `AWS-042` and `AWS-011`, stations the
+mock invented and the vendored network does not contain. With a real handler and no bundle loaded,
+that route now answers **503**, and the test failed exactly as it should have.
+
+It is **removed rather than adapted**, with the reason written at the removal, which is the
+treatment `/api/v1/health` got in ADR-0054 when it left the determinism list. Adapting it would
+have produced a test that asserts real behaviour while sitting in a file whose stated subject is
+the mock's determinism, and the replacement — a verdict checked against something that actually
+produced it — needs a migrated database and a fitted bundle, which is `test_ingest.py`.
+
+What stays in that file are the two ingest refusals (naive timestamp, empty batch). They were never
+mock behaviour: FastAPI validates the body before the handler runs, so they bound the real route all
+along. In their place is one test pinning what this bundle-less app must say when asked to score —
+503, not an empty 202 — because `/api/v1/models/status` on the same app already admits no model is
+loaded and the two must not disagree.
+
+**This is the P7.4 pattern, and P7.4c will hit it nine more times.** `fixtures.py` is replaced, not
+extended; each route that becomes real retires the mock assertions describing it, and the retirement
+is recorded where the test used to be rather than in a commit nobody re-reads.
+
+**How it is verified.** Eighteen tests in `backend/tests/integration/api/test_ingest.py`, against a
+migrated and seeded SQLite database and a genuinely fitted bundle — fitted rather than stubbed,
+because a bundle that could not really score would let the wiring pass while producing nothing, and
+with its operating point *selected* on the fitted scores rather than assumed, since this fusion's
+intercept at a realistic base rate makes a round number like 0.5 flag nothing and turn every alert
+assertion into a measurement of a constant.
+
+A reading comes back with a verdict; the raw row is persisted exactly as sent; the verdict
+round-trips out of its JSON payload to an equal object; a batch returns in submission order. A
+reading with no history is **not** reported as `NORMAL` and a reading with too little history is
+still stored — the two tests decision 2 exists for. **A sparse window is refused even though the
+record reaches back**, which is the defect above, pinned with the measured payload quoted in the
+test. The context requirement is asserted against the feature library's own longest reach rather
+than against 168, and the sparsity floor against `minimum_samples` rather than against 127 — both
+sides of it, since a floor tested only from below is indistinguishable from "the window must be
+complete", which would refuse most real stations and one of the nine vendored ones. An alert is raised for a flagged
+reading and points at its verdict; a clean reading raises none. A re-sent reading is rejected rather
+than applied twice; an unknown station is refused with its name; a station the bundle cannot score
+is refused rather than guessed; ingest refuses outright with no bundle loaded; a naive timestamp is
+refused at the boundary.

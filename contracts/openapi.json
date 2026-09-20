@@ -2187,7 +2187,7 @@
     },
     "/api/v1/observations": {
       "post": {
-        "description": "202 rather than 201: the verdicts are provisional until the engine exists.\n\nThe status code is part of the frozen contract, so it is chosen now with the\nend state in mind. Ingest will stay asynchronous when it is real — a batch of\na thousand rows is not a synchronous create — and a client written against\n201 today would have to change.",
+        "description": "202 rather than 201: the verdicts describe readings, not created resources.\n\nThe status code is part of the frozen contract and was chosen on Day 2 with\nthis end state in mind. Ingest stays asynchronous now that it is real — a\nbatch of a thousand rows is not a synchronous create — and a client written\nagainst 201 would have had to change.\n\nA row that cannot be scored is reported in `rejected` with the reason, and\nits raw reading is still stored: `IngestResponse` has no third state for\n\"kept but not scored\", and adding one would move the freeze.",
         "operationId": "ingest_api_v1_observations_post",
         "requestBody": {
           "content": {
