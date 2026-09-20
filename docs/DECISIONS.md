@@ -4523,3 +4523,174 @@ its own score's band, and a timezone-aware timestamp — so a run that produces 
 already proved all three. Two are asserted directly because nothing else would catch them: that the
 raw observation is unchanged on the row the corrector disagreed with most (ADR-0005), and that
 `detection_confidence` and the probability actually differ somewhere.
+
+---
+
+## ADR-0053 — persistence: history is append-only, and the human override is a row
+
+**Date:** 2026-09-20
+
+**Status:** Accepted. P7.3 — the migration for verdicts, alerts, sensor-health series and feedback,
+and §13.3's audit trail. **Amends ADR-0005**, whose append-only guarantee covered `observations`
+alone, and **changes a table declared at P0** by dropping `corrections.human_decision`.
+
+**Context.** ADR-0052 closed the engine's serving path: `infer` produces the frozen
+`InferenceVerdict` end to end. Nothing had anywhere to put it. `db/models.py` held the P0 spine —
+station, observation, correction — and said in its own docstring that verdicts, alerts and health
+series would "arrive with the phases that produce them, added by migration rather than declared
+speculatively now." This is that migration.
+
+Reading §13.3 closely before building it turned what looked like four `CREATE TABLE` statements into
+three decisions about what history *is*.
+
+### 1. Append-only covers history in general, not `observations` in particular
+
+ADR-0005 made the raw reading immutable and proved it with database triggers rather than ORM
+manners, on the argument that a rule living only in application code protects only the callers who
+go through that code. §13.3's second sentence extends the same demand past the raw row:
+
+> Raw is **never** mutated. A human override writes a `feedback` row; **it does not edit history
+> either.**
+
+"Either" is doing the work. An alert whose `acknowledged` flag is UPDATEd in place has had its
+history edited exactly as surely as a mutated reading would — the difference is only that nobody
+thinks of a boolean as history. So migration `0002` attaches UPDATE and DELETE triggers to **all
+five** tables that record what happened: `corrections`, `inference_verdicts`, `alerts`,
+`sensor_health` and `feedback`. The list is a module constant in the migration precisely so that
+adding a table without adding it there is visible rather than silent.
+
+The per-table justifications differ and are worth separating, because "immutable by policy" invites
+an exception the day something is inconvenient:
+
+- **`corrections`** is the record of what we *proposed*, not of what we now think. Revising a
+  proposal in place destroys the only evidence that we ever proposed something else.
+- **`inference_verdicts`** is what the model said. A re-judgement under a new bundle is a new fact
+  about a new model, and overwriting would erase that the answer changed at all.
+- **`sensor_health`** has a reason peculiar to itself: the drift slope and its confidence interval
+  are fitted *across* the series, so editing yesterday's point silently rewrites today's degradation
+  outlook. The number that moved is not the number you edited.
+- **`feedback`** is the training signal §13.5's loop runs on. "The operator changed their mind at
+  14:10" is a different datum from "the operator said GENUINE" — and it is the one that tells you
+  the guard was confusing. An UPDATE throws exactly that away.
+
+### 2. `corrections.human_decision` is dropped, and the contract does not change
+
+P0 gave `corrections` a nullable `human_decision` column — "accepted | rejected | flagged_genuine,
+or NULL while awaiting review". It was declared before `feedback` existed and it cannot survive
+beside it: a column that is NULL until a human reviews can only ever be filled by an UPDATE, which
+is the operation §13.3 forbids. Leaving it would have been publishing a loaded gun beside a sign
+asking people not to fire it.
+
+`alerts` is therefore created **without** `acknowledged` and **without** `human_decision`, although
+`AlertSummary` in the frozen contract carries both. They are **derived from the latest `feedback`
+row** rather than stored. This is the whole point of the arrangement: the current state is a
+question you ask of the history, not a second copy of it that must be kept in step.
+
+**The frozen contract is untouched, and that was checked rather than assumed** — `make
+contract-verify` reports `openapi.json` matches the live application. The API still answers with
+both fields; only their storage changed. A schema freeze constrains what we publish, not how we
+write it down.
+
+### 3. §13.3 names two fields `0001` had nowhere to put
+
+> Every correction row stores: `observation_id, raw_value, corrected_value, method, confidence,
+> prediction_interval, reason_text, model_version, created_at`.
+
+`raw_value` and `reason_text` were missing. Both are added.
+
+`raw_value` is **nullable**, and the reason matters: a MISSING reading is corrected from absence,
+so there is nothing to record, and a zero would be a fabrication in the one column an auditor reads
+to find out what we replaced. It is copied onto the correction row although the observation is one
+join away, because §13.3 asks for it *on the correction row* — an auditor reading the trail should
+see what we replaced beside what we replaced it with, without being asked to trust a join they
+cannot see.
+
+`reason_text` is NOT NULL. It is added with a `server_default` that exists for the length of the
+migration and is then removed: a NOT NULL column cannot be added to a table that might hold rows
+without one, and leaving the default in place afterwards would let a future insert omit the reason
+and receive an empty string instead of an error.
+
+### 4. The verdict is stored twice, and something checks that the two agree
+
+`inference_verdicts` holds the whole frozen payload as JSON **and** a dozen scalar columns beside it.
+The payload is the record — it round-trips back into an `InferenceVerdict` that compares equal to
+the one served. The columns are an index, so that "every CRITICAL alert at this station last week"
+is a query rather than a scan that deserialises thirty thousand documents.
+
+Two representations of one fact drift unless something checks, so a test reconstructs the verdict
+from the payload and asserts the indexed columns match what it holds. The alternative designs were
+both worse: fully normalised, and the verdict you reconstruct is not provably the verdict you
+served; payload only, and the alert list becomes the slowest screen in the product.
+
+**Uniqueness is on `(observation_id, model_version)`, not `observation_id`.** Replaying a window
+through the same bundle must not double the record — P7.6's stream simulator will lean on that. A
+*new* bundle re-judging an old reading is a genuine new fact and gets a new row.
+
+### 5. The export speaks §13.3's vocabulary, not the schema's
+
+The column is `proposed_value`, because from the writer's side that is what it is: a proposal, never
+applied. §13.3 calls the field `corrected_value`, because from the auditor's side that is what it
+is. The export uses §13.3's name, and the test that guards it reads its expected field list **out of
+the roadmap** rather than out of the module — otherwise it would only be proving that the code
+agrees with itself.
+
+`prediction_interval` is **one** CSV column holding `[30.9, 32.5]`, not two. Splitting it into
+`pi_lower` and `pi_upper` would read better in a spreadsheet and would quietly drop a field §13.3
+names from the export.
+
+### 6. The migration duplicates the trigger helper rather than importing it
+
+`0002`'s `_create_append_only_triggers` is a near-copy of `0001`'s, parameterised by table. A
+migration is a historical record: one that imports a helper from application code — or from a
+sibling revision — starts failing the day that code is refactored, and a migration that cannot be
+replayed from empty is not a migration. The cost is a few repeated lines; the alternative is a
+history that rots.
+
+The same reasoning fixes the closed sets as SQL literals in both the migration and `records.py`
+rather than importing `Severity`, `GuardVerdict`, `Variable`, `DegradationRisk` and `HumanDecision`:
+a CHECK constraint has to be a literal in the migration that creates it, and the database must
+reject a bad row even when the writer never imported our enums.
+
+### 7. `backend/app/db` joins mypy's `files`
+
+On ADR-0017's precedent for `eval` and ADR-0049's for `services`: a package is type-checked from its
+first commit or it is retrofitted later, and retrofitting is what needed an ADR last time. The
+package was already clean, so it cost nothing now. It is also where the request path meets persisted
+state, and a wrong type there is written down rather than merely returned.
+
+### A defect this found, and it was a test passing for the wrong reason
+
+`test_schema_governance.py::test_a_correction_cannot_reference_an_observation_that_does_not_exist`
+inserts an orphan correction and asserts the database refuses it. After the migration made
+`reason_text` NOT NULL, that test **kept passing** — on the NOT NULL violation, never reaching the
+foreign key it exists to check. One sibling test failed loudly and led here; this one would have sat
+green indefinitely, guarding nothing.
+
+It is the same shape as the two defects ADR-0052 recorded: the suite stayed green while the thing
+under test stopped being tested. Both of that pair were found by running the real system rather than
+the tests. This one was found by reading why a *neighbouring* test failed — which is the argument for
+treating a single failure in a shared fixture as a question about every test using it, not just the
+one that went red.
+
+The fix is to supply the columns, not to relax them: `INSERT_CORRECTION` now names `raw_value` and
+`reason_text`, and the orphan test reaches its foreign key again.
+
+### What is deliberately not here
+
+**No repository for verdicts, alerts or health.** P7.3 is the migration plus §13.3's trail; the
+read and write paths for those tables belong to P7.4, where `fixtures.py` is replaced and there is a
+caller to shape them around. Writing them now would be guessing at handler signatures that the
+frozen contract already fixes.
+
+**Nothing writes these tables yet.** `infer` still returns a verdict rather than persisting one.
+That wiring is P7.4's, and it is named there rather than being smuggled in here.
+
+**How it is verified.** Twenty-seven integration tests against a really-migrated SQLite database,
+every one of them writing raw SQL rather than going through the ORM — which is the only way to test
+a guarantee that must hold for a maintenance script, a `psql` session, or next year's teammate. They
+cover: the four tables created and the spine surviving; a one-revision downgrade leaving the spine
+intact; UPDATE refused on all five history tables and DELETE on the verdict; a human override
+recorded while the alert it comments on stays exactly as raised; an operator changing their mind and
+both rows surviving; the closed feedback set; the replay and re-judgement rules; the payload
+round-tripping to an equal `InferenceVerdict`; the indexed columns agreeing with it; and the export
+carrying every field §13.3 names, in both formats, including when there is nothing to export.

@@ -4,13 +4,22 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 1 of 7 items.**
-The fit has left the request path: `services/registry.py` writes and loads a bundle of fitted
-per-station channels, refusing one whose library environment has drifted rather than reconstructing a
-detector nobody measured (**ADR-0049**, green at `5ad9c46`). The training runner that fills it is
-next, then the inference service every remaining item hangs off. **P7's gate has a half it cannot
-meet** — §17.2 asks for a Playwright smoke test against a frontend P8 has not built yet; the task
-list below records that rather than dropping it, and how to tag is a human's call.
+**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 5 of 8 items.**
+The engine's serving path is complete and now has somewhere to write. `services/registry.py` takes
+the fit out of the request path (**ADR-0049**), `scripts/train_bundle.py` fills the bundle by
+composing the benchmarks' own decisions (**ADR-0050**), and `services/inference.py` produces the
+frozen `InferenceVerdict` end to end (**ADR-0051**, **ADR-0052**). **P7.3's migration lands the
+persistence half** (**ADR-0053**): verdicts, alerts, sensor-health series and feedback, plus
+§13.3's audit trail — and with it a widening of ADR-0005, because §13.3 asks for append-only over
+*history*, not over the raw reading alone. Everything remaining is plumbing between the two.
+
+**The header above used to say "1 of 7" and was two items stale** — it was written at P7.1a and
+not touched when 1b, 2a and 2b landed, while the task list below tracked the tally correctly. The
+count is corrected here rather than quietly re-based, on the same rule that corrected P6's "5 of 6".
+
+**P7's gate has a half it cannot meet** — §17.2 asks for a Playwright smoke test against a frontend
+P8 has not built yet; the task list below records that rather than dropping it, and how to tag is a
+human's call.
 
 The phase before it, **P6 · Root cause, attribution and correction** (ROADMAP.md §12, §13) is **COMPLETE — 7 of 7 items**, tagged `phase-6-green` —
 §12.1's stage-1 rule tree (ADR-0039), §12.2's faulty-variable attribution (ADR-0040),
@@ -1701,11 +1710,12 @@ frontend until P8, so the smoke test has nothing to drive. It is recorded here r
 dropped, and it is the one phase gate in this build that cannot close on its own phase's work. The
 first half stands and is P7's real exit.
 
-**4 of 8** (P7.2 split into 2a and 2b when the corrector turned out to need fitted state of its
+**5 of 8** (P7.2 split into 2a and 2b when the corrector turned out to need fitted state of its
 own — see ADR-0051 §4). The order below is the dependency order, not §17.2's prose order: nothing
 can replace a fixture until something can produce a verdict, and nothing can produce a verdict
-until the fitted state is loadable. **The engine now produces the frozen payload end to end**, so
-everything remaining is plumbing around it rather than engine work.
+until the fitted state is loadable. **The engine now produces the frozen payload end to end, and
+the schema to record it exists**, so everything remaining is plumbing around it rather than engine
+work.
 
 - [x] **P7.1a — the model bundle** (`services/registry.py`), **ADR-0049**. `ModelBundle`,
       `save_bundle`, `load_bundle`, `runtime_environment`, `StaleBundleError`. The fit leaves the
@@ -1801,9 +1811,40 @@ everything remaining is plumbing around it rather than engine work.
       **Standing consequence, and it is not optional:** the two-station integration tests do not
       substitute for running `make train` and then serving a real window. Both belong to finishing
       any change to the runner or the service.
-- [ ] **P7.3 — persistence.** The migration for verdicts, alerts, health series and feedback, plus
-      **§13.3's audit trail**: every correction row queryable and exportable, raw never mutated
-      (ADR-0005). `db/models.py`'s docstring already says these arrive by migration at this phase.
+- [x] **P7.3 — persistence** (`db/records.py`, migration `0002`, `db/repositories/audit.py`),
+      **ADR-0053**. Four tables — `inference_verdicts`, `alerts`, `sensor_health`, `feedback` —
+      and §13.3's audit trail, queryable and exportable in both CSV and JSON.
+      **The substance was a sentence in §13.3, not the four `CREATE TABLE`s**: *"A human override
+      writes a `feedback` row; it does not edit history **either**."* Read literally, "either"
+      widens ADR-0005's guarantee from the raw reading to everything that records what happened,
+      so **all five** history tables — the four new ones and `corrections` — carry UPDATE and
+      DELETE triggers, in both dialects, listed in a module constant so that adding a table
+      without adding it there is visible rather than silent.
+      **Two consequences it forced, both schema changes to tables declared at P0.**
+      `corrections.human_decision` is **dropped**: a column that is NULL until a human reviews can
+      only ever be filled by the UPDATE the rule forbids. And `alerts` is created **without**
+      `acknowledged` or `human_decision`, which are **derived from the latest `feedback` row**
+      instead — the current state is a question you ask of the history, not a second copy that
+      must be kept in step. **The frozen contract does not move**: both fields are still on
+      `AlertSummary`, and `make contract-verify` reports the live app matches `openapi.json`.
+      §13.3's two missing columns are added — `raw_value`, **nullable** because a MISSING reading
+      is corrected from absence and a zero there would be a fabrication, and `reason_text`, NOT
+      NULL with a `server_default` that exists for the length of the migration and no longer.
+      The verdict is stored as the **frozen payload and a dozen indexed columns**: the payload is
+      the record and round-trips to an equal `InferenceVerdict`, the columns are its index, and a
+      test asserts the two agree because two representations of one fact drift unless something
+      checks. Uniqueness is `(observation_id, model_version)` — a replay is idempotent, a
+      re-judgement under a new bundle is a new row beside the old one.
+      **A defect this found, and it was a *passing* test.** After `reason_text` became NOT NULL,
+      `test_schema_governance.py`'s orphan-correction check kept passing on the NOT NULL violation
+      without ever reaching the foreign key it exists to test. A sibling test failed loudly and
+      led to it; alone it would have sat green indefinitely, guarding nothing. The fix supplies the
+      columns rather than relaxing them. **The lesson is narrow and worth keeping:** one failure in
+      a shared fixture is a question about every test that uses it, not only the one that went red.
+      `backend/app/db` joins mypy's `files` on ADR-0017's precedent, while the package was still
+      clean and it cost nothing.
+      Green: `pytest -q` exits 0 at 1205 passed, `mypy --strict` clean over 50 files, ruff check
+      and format clean, `make contract-verify` and `make provenance` both clean.
 - [ ] **P7.4 — real endpoints.** `fixtures.py` is **replaced, not extended**; the handler signatures
       are the frozen contract and their bodies are not. `make contract-verify` must stay green
       throughout, which is what stops the freeze eroding while the bodies change.
@@ -1819,15 +1860,30 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 ## Next action
 
-**Current (2026-09-19): P7 is under way — 4 of 8. The bundle (ADR-0049), the training runner
-(ADR-0050) and both halves of the inference service (ADR-0051, ADR-0052) are green. `infer` produces
-the frozen `InferenceVerdict` end to end, so the engine's serving path is complete.**
+**Current (2026-09-20): P7 is under way — 5 of 8. The bundle (ADR-0049), the training runner
+(ADR-0050), both halves of the inference service (ADR-0051, ADR-0052) and persistence (ADR-0053)
+are green. `infer` produces the frozen `InferenceVerdict` end to end, and migration `0002` gives it
+somewhere to be written down.**
 
-The immediate next unit of work is **P7.3, persistence** — the migration for inference verdicts,
-alerts, sensor-health series and feedback, and with it **§13.3's audit trail**: every correction row
-queryable and exportable, the raw observation never mutated (ADR-0005). `db/models.py`'s own
-docstring already says these tables arrive by migration at this phase rather than being declared
-speculatively at P0, so the shape is expected, not a surprise.
+The immediate next unit of work is **P7.4, the real endpoints** — `fixtures.py` is **replaced, not
+extended**; the handler signatures are the frozen contract and their bodies are not.
+`make contract-verify` must stay green throughout, which is what stops the freeze eroding while the
+bodies change.
+
+**Three things P7.3 deliberately left for it, so they are not mistaken for oversights.**
+
+1. **Nothing writes the new tables yet.** `infer` still returns a verdict rather than persisting
+   one, and there is no repository for verdicts, alerts or health — only the §13.3 audit query.
+   Those read and write paths belong with the handlers that call them; writing them at P7.3 would
+   have been guessing at signatures the frozen contract already fixes.
+2. **`acknowledged` and `human_decision` on `AlertSummary` must be computed from the latest
+   `feedback` row** (ADR-0053 §2). They are not columns, and they cannot become columns without
+   reintroducing the UPDATE §13.3 forbids. The contract still carries both, so a handler that
+   forgets to derive them will return a default rather than fail — worth a test that pins an
+   acknowledged alert to a feedback row that exists.
+3. **Follow-up 18 below closes here.** `GET /api/v1/models/status` still answers from the fixture
+   and readiness still reports `model_registry` as not ready with the detail "no trained model
+   until P3" — a string that has been wrong twice over since P7.1b.
 
 Two standing rules for whoever writes it, and one thing to check first:
 

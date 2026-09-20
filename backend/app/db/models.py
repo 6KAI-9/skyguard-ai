@@ -13,6 +13,13 @@ session walks straight past.
 Only the immutable spine is modelled at P0. Inference verdicts, alerts and
 sensor-health series arrive with the phases that produce them (P6, P7), added by
 migration rather than declared speculatively now.
+
+**They arrived at P7.3**, in `records.py` and migration `0002`, and they brought
+the append-only rule with them: §13.3 asks for it over history in general, not
+over `observations` alone (ADR-0053). `corrections` is append-only from that
+migration onwards too, and its `human_decision` column is gone — a human
+override is a `feedback` row, and a nullable decision column here was an
+invitation to UPDATE the very history it was meant to record.
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -130,8 +138,12 @@ class Correction(Base):
     """A proposed replacement value for one variable of one raw observation.
 
     Never applied in place. The raw row stays exactly as the station sent it, and
-    this table is the audit log of everything we came to think about it —
-    including the human verdict, when a person gave one.
+    this table is the audit log of everything we proposed about it.
+
+    **Append-only from migration `0002`** (ADR-0053), and it carries no human
+    verdict of its own. §13.3 puts the override in a `feedback` row precisely so
+    that recording one cannot edit the record it comments on; a `human_decision`
+    column here could only be maintained by the UPDATE that rule forbids.
     """
 
     __tablename__ = "corrections"
@@ -141,6 +153,15 @@ class Correction(Base):
 
     #: temperature | pressure | humidity — which variable this corrects.
     variable: Mapped[str] = mapped_column(String(16))
+
+    #: The reading as it arrived, copied here although it is one join away.
+    #: §13.3 names `raw_value` as a field of the correction row itself, and the
+    #: reason is the export: an auditor reading the trail must see what we
+    #: replaced beside what we replaced it with, without being asked to trust a
+    #: join they cannot see. Null when there was nothing to replace — a MISSING
+    #: reading is corrected from absence, and a zero here would be a fabrication.
+    raw_value: Mapped[float | None] = mapped_column(Float, default=None)
+
     proposed_value: Mapped[float] = mapped_column(Float)
 
     method: Mapped[str] = mapped_column(String(64))
@@ -155,9 +176,10 @@ class Correction(Base):
     pi_lower: Mapped[float | None] = mapped_column(Float, default=None)
     pi_upper: Mapped[float | None] = mapped_column(Float, default=None)
 
-    #: accepted | rejected | flagged_genuine, or NULL while awaiting review.
-    #: Low-confidence corrections are routed here rather than auto-applied.
-    human_decision: Mapped[str | None] = mapped_column(String(16), default=None)
+    #: Why this correction was proposed, in words, for the auditor who was not
+    #: in the room. §13.3 names it; 0001 had nowhere to put it. It is generated
+    #: from the evidence like §11.3's narrative, never hardcoded.
+    reason_text: Mapped[str] = mapped_column(Text)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

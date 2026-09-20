@@ -37,10 +37,17 @@ INSERT_OBSERVATION = text(
     "VALUES (:station, :at, :t, :p, :ref, :rh, :src)"
 )
 
+#: `raw_value` and `reason_text` arrived in migration `0002` (ADR-0053) because
+#: §13.3 names both. `reason_text` is NOT NULL, so omitting it here would make
+#: every insert below fail on the column rather than on the rule under test —
+#: which is precisely what happened to the orphan-correction test when the
+#: migration first landed: it kept passing, on a NOT NULL violation, without
+#: ever reaching the foreign key it exists to check.
 INSERT_CORRECTION = text(
     "INSERT INTO corrections "
-    "(observation_id, variable, proposed_value, method, model_version, confidence) "
-    "VALUES (:obs, :var, :value, :method, :version, :confidence)"
+    "(observation_id, variable, raw_value, proposed_value, method, model_version, "
+    " confidence, reason_text) "
+    "VALUES (:obs, :var, :raw, :value, :method, :version, :confidence, :reason)"
 )
 
 INSERT_STATION = text(
@@ -181,10 +188,12 @@ def test_a_correction_records_a_new_value_without_touching_the_raw_row(engine: E
             {
                 "obs": observation_id,
                 "var": "temperature",
+                "raw": 31.8,
                 "value": 31.7,
                 "method": "ensemble_v1",
                 "version": "skyguard-temporal-lgbm-0.1.0",
                 "confidence": 0.94,
+                "reason": "temporal residual exceeded the fitted scale",
             },
         )
 
@@ -210,10 +219,12 @@ def test_a_correction_cannot_reference_an_observation_that_does_not_exist(engine
             {
                 "obs": 999_999,
                 "var": "temperature",
+                "raw": 31.8,
                 "value": 31.7,
                 "method": "ensemble_v1",
                 "version": "skyguard-temporal-lgbm-0.1.0",
                 "confidence": 0.94,
+                "reason": "an orphan correction nothing can audit",
             },
         )
 

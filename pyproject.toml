@@ -106,7 +106,17 @@ show_error_codes = true
 # type-checked from its first commit or it is retrofitted later, and retrofitting
 # is how `eval` came to need an ADR of its own. Carrying the engine's state into
 # the request path is exactly where a wrong type stops being a local mistake.
-files = ["backend/app/engine", "backend/app/eval", "backend/app/services"]
+files = [
+    "backend/app/engine",
+    "backend/app/eval",
+    "backend/app/services",
+    # `db` joins at P7.3 on the same argument, while it is still cheap: the
+    # package had six files and was already clean, so this costs nothing now
+    # and would have cost an ADR later. It is also where the request path meets
+    # persisted state, and a wrong type there is written down rather than
+    # merely returned.
+    "backend/app/db",
+]
 mypy_path = "backend"
 
 [[tool.mypy.overrides]]

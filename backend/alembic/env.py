@@ -25,6 +25,11 @@ from alembic import context
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import settings
+
+# Imported for its side effect: declaring the P7.3 serving tables on `Base`.
+# Without it `target_metadata` describes only the P0 spine, and the next
+# autogenerate would cheerfully propose dropping four tables full of history.
+from app.db import records  # noqa: F401  (deliberately unused; imported to register)
 from app.db.models import Base
 from app.db.session import create_sync_engine
 
