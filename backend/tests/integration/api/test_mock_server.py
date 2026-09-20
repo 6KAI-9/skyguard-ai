@@ -15,7 +15,6 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.schemas.inference import InferenceVerdict
 from main import app
 
 
@@ -33,8 +32,12 @@ def _client() -> httpx.AsyncClient:
         "/api/v1/stations/AWS-042/history",
         "/api/v1/stations/AWS-042/health",
         "/api/v1/stations/network-consistency",
-        "/api/v1/alerts",
-        "/api/v1/alerts/ALERT-0001",
+        # `/api/v1/alerts` and `/api/v1/alerts/ALERT-0001` have left this list.
+        # They are no longer mocks: both read the alert stream, so what they
+        # return depends on what has been ingested rather than on a constant.
+        # Asserting that an empty database answers identically twice would be
+        # asserting nothing. The property below still binds every route that has
+        # not yet been made real.
         "/api/v1/faultlab/scenarios",
         # `/api/v1/models/status` stays here after P7.4a made it real: it reports
         # the loaded bundle, and a bundle does not change while the process runs.
@@ -57,37 +60,17 @@ async def test_every_get_is_byte_identical_across_calls(path: str) -> None:
     assert first.content == second.content
 
 
-async def test_alert_detail_carries_a_verdict_that_validates() -> None:
-    """The detail route promises the *full* XAI payload (§15.1), not a summary."""
-    async with _client() as client:
-        response = await client.get("/api/v1/alerts/ALERT-0001")
-
-    verdict = InferenceVerdict.model_validate(response.json()["verdict"])
-
-    assert verdict.station_id == "AWS-042"
-    assert verdict.explanation.contributions
-    assert verdict.anomaly.extreme_guard.verdict
-
-
-async def test_alert_detail_verdict_is_rebased_onto_its_own_station() -> None:
-    """A canonical verdict copied without rebasing would report the wrong station."""
-    async with _client() as client:
-        response = await client.get("/api/v1/alerts/ALERT-0002")
-
-    body = response.json()
-
-    assert body["alert"]["station_id"] == "AWS-063"
-    assert body["verdict"]["station_id"] == "AWS-063"
-
-
-async def test_alert_filters_narrow_the_result() -> None:
-    async with _client() as client:
-        everything = await client.get("/api/v1/alerts")
-        critical = await client.get("/api/v1/alerts", params={"severity": "CRITICAL"})
-
-    assert everything.json()["total"] == 3
-    assert critical.json()["total"] == 1
-    assert critical.json()["alerts"][0]["id"] == "ALERT-0001"
+# Three alert tests were here, and are gone. They asserted the Day-2 mock:
+# that `/alerts/{id}` returned the canonical verdict rebased onto `AWS-042` and
+# `AWS-063`, and that the three invented alerts filtered down to one. P7.4c
+# retired the premise — the alert stream is now whatever ingest raised, and the
+# stations the mock invented are not in the vendored network.
+#
+# They are removed rather than adapted, because what they described no longer
+# exists. Everything they covered is asserted in `test_alerts.py`, against rows
+# the test wrote itself: the detail serves the stored verdict, and every filter
+# §15.1 names narrows the stream. This is the same removal-with-a-reason
+# `/api/v1/health` and the ingest echo got before it.
 
 
 async def test_unknown_station_and_alert_are_404_not_empty_success() -> None:

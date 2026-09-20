@@ -5063,3 +5063,131 @@ reading and points at its verdict; a clean reading raises none. A re-sent readin
 than applied twice; an unknown station is refused with its name; a station the bundle cannot score
 is refused rather than guessed; ingest refuses outright with no bundle loaded; a naive timestamp is
 refused at the boundary.
+
+## ADR-0056 — the alert stream reads from the record, and two fields that are not columns
+
+**Date:** 2026-09-21
+
+**Status:** Accepted. P7.4c, first half — the alert routes. **Moves the frozen contract by two
+`description` fields** (decision 5), which §15.1 requires be said out loud. **Takes `POST
+/alerts/{id}/feedback`'s persistence from P7.5** (decision 4), which STATE.md's P7.3 note
+explicitly permits.
+
+**Context.** P7.4b gave ingest somewhere to write: a flagged reading becomes a verdict row and an
+alert row. Nothing read them back. `/alerts`, `/alerts/{id}` and `/alerts/{id}/feedback` still
+served `fixtures.ALERTS` — three invented alerts at `AWS-042` and `AWS-063`, stations the mock
+invented and the vendored network (`AWS-001`…`AWS-009`) does not contain.
+
+P7.4c is "the read endpoints", and it is larger than one unit: seven handlers across four
+different sources. This ADR covers the alert half, which is the half whose data already exists.
+The station half is blocked on something P7.4c discovered, recorded in decision 7.
+
+### 1. `acknowledged` and `human_decision` are derived on every read, never stored
+
+ADR-0053 §2 fixed this and P7.4c is where it becomes real. They are not columns on `alerts` and
+cannot become columns without reintroducing the UPDATE §13.3 forbids: acknowledging an alert would
+rewrite the row that records it was raised. So `alerts` stays a record of what happened, `feedback`
+stays a record of what a human said about it, and the API joins them on the way out.
+
+**The reason this lives in a repository rather than in three lines of handler.** Both fields have
+defaults on `AlertSummary` — `False` and `None`. A handler that forgets the join returns a
+well-formed alert saying nobody has looked at this one. Nothing raises, no test that only checks
+shape goes red, and an operator is shown an untouched alert they personally dismissed. One join in
+one place is what stops that being re-decided per route.
+
+`acknowledged` is derived from the decision rather than stored beside it — it is exactly "the left
+join found a row" — so the two cannot disagree.
+
+### 2. The tiebreaker is not belt-and-braces, and it was measured
+
+The latest feedback row is selected `ORDER BY created_at DESC, id DESC`. The second term matters:
+**SQLite's `CURRENT_TIMESTAMP` has one-second resolution.** Two decisions recorded on one alert
+inside the same second carry an identical timestamp — checked directly, both rows came back stamped
+`2026-09-20 21:22:32` — so ordering by the timestamp alone is a tie, and a tie is broken by whatever
+the query planner returns first. For two *opposing* verdicts, `confirmed` and `false_alarm`, that is
+a coin flip on what the operator sees.
+
+**The tests covering this passed before the fix**, because SQLite happened to return the higher id.
+That is the whole problem with the case: it is not reproducible by running it. It was established by
+mutating the production query to `id ASC` and confirming both tests went red, then restoring
+`id DESC`. A test that cannot be made to fail is not evidence, and these two now are.
+
+### 3. The detail route serves the stored verdict, and does not recompute it
+
+`/alerts/{id}` reads `inference_verdicts.payload` back and validates it. Re-scoring the reading with
+today's bundle would answer a different question and could contradict the alert shown beside it on
+the same page. §13.3 asks for the record of what was decided, which is what was written down when it
+was decided.
+
+`payload` is read defensively for one non-obvious reason: the two supported backends return it
+differently. SQLite stores the JSON as text and hands back the string `store_verdict` wrote;
+PostgreSQL's `JSONB` comes back already parsed by the driver. One code path validates whichever
+arrived, rather than one that happens to work wherever it was last run.
+
+### 4. Feedback persists here, and P7.5 keeps its alerting half
+
+STATE.md's P7.3 note says the derivation "lands with P7.4c or P7.5". The write is taken now because
+the derivation ships in *this* unit, and a derivation whose only input can be produced by
+hand-inserting a row is half-tested. The route's own test posts feedback over HTTP and then asks the
+list route what the alert says — which is the only way to tell a persisted decision from an
+acknowledged one.
+
+That distinction is the point. The mock returned a well-formed `AlertFeedbackAck` and stored
+nothing, and no test of the ack could have noticed: this is the same shape as the readiness string
+(ADR-0054) and the unscorable-row verdict (ADR-0055 §2). The reply looked like the thing it was
+describing.
+
+It appends and never updates. An operator who changes their mind writes a second row; the first
+stays as evidence of what was believed when, which is also why the reader takes the latest rather
+than a flag.
+
+### 5. Two `description` fields moved; no `operationId` did
+
+`/alerts/{id}` gained a description (the handler had no docstring), and `/alerts/{id}/feedback`'s
+changed because it said "the mock does not persist — it acknowledges", which is now false. No route,
+method, field, type, status code or `operationId` moved: ADR-0055 §7's rule held, and the handler
+names were left alone deliberately. Regenerated and recorded, as §15.1 requires.
+
+### 6. Three mock tests were retired, and two paths left the determinism list
+
+`test_alert_detail_carries_a_verdict_that_validates`,
+`test_alert_detail_verdict_is_rebased_onto_its_own_station` and
+`test_alert_filters_narrow_the_result` asserted the Day-2 mock: the canonical verdict rebased onto
+`AWS-042` and `AWS-063`, and three invented alerts filtering to one. Removed rather than adapted,
+with the reason written where they were — the treatment `/api/v1/health` got in ADR-0054 and the
+ingest echo got in ADR-0055 §9. Everything they covered is asserted in `test_alerts.py` against rows
+the test wrote itself.
+
+`/api/v1/alerts` and `/api/v1/alerts/ALERT-0001` left the byte-identical-across-calls list. They are
+no longer mocks; what they return depends on what has been ingested. Asserting that an empty
+database answers identically twice would be asserting nothing.
+
+### 7. What P7.4c found and could not fix: `/stations/{id}/health` has no source
+
+Recorded here rather than discovered again later. **Nothing writes `sensor_health`.** P7.3 created
+the table; ingest writes verdicts and alerts and not health. `services.inference._health_for`
+*computes* §12.3's health per variable — and then discards everything except the number, returning
+`dict[str, float]`, while `engine.health.assess` returns a full `HealthReport` whose fields map
+almost exactly onto the table's columns. `InferenceVerdict` carries no health at all.
+
+So three surfaces have no data behind them: `StationSummary.health`,
+`StationDetail.health_by_variable` and the whole of `/stations/{id}/health`. The station half of
+P7.4c cannot be honest until something persists what `assess` already produces.
+
+**And there is a contract mismatch underneath it that ADR-0041 foresaw.**
+`VariableHealth.degradation_risk` is a **float in [0, 1]** in the frozen contract — the fixture
+invented 0.62, 0.08, 0.11 — while §12.3's actual output is the three-level `DegradationRisk` enum,
+and the database column is `String(8)` holding `'LOW' | 'MEDIUM' | 'HIGH'`. ADR-0041 decision 5
+deliberately kept `DegradationRisk` out of `app.schemas.common` so that a contract change would not
+arrive as a side effect of an engine item. The bill for that is now due: mapping the three levels
+onto floats would put invented numbers on a surface, which §14.6 forbids, and widening the field is
+a deliberate move of a frozen contract. **This needs a human decision and is not taken here.**
+
+**How it is verified.** Fifteen tests in `backend/tests/integration/api/test_alerts.py`, each
+written before the code that passes it and each watched to fail first. The list serves the alert
+that was written and nothing else; an empty stream is a real answer rather than an error; every
+filter §15.1 names narrows it, one case each; an alert with feedback reports the decision; the
+latest decision wins while the earlier one survives in the table; two decisions in the same second
+are broken by insertion order; the detail serves the stored verdict, reconstructed to an equal
+object; an unknown alert is 404 on both the read and the feedback route; and posting feedback makes
+the alert acknowledged, asked of the list route rather than of the acknowledgement.

@@ -1981,6 +1981,7 @@
     },
     "/api/v1/alerts/{id}": {
       "get": {
+        "description": "The alert, and the whole verdict it was raised from.\n\nThe verdict is read back out of `inference_verdicts.payload` rather than\nrecomputed. Re-scoring the reading now would answer a different question —\nwhat the *current* bundle thinks — and could contradict the alert shown\nbeside it on the page. §13.3 wants the record of what was decided, which is\nwhat was written down at the time.",
         "operationId": "get_alert_api_v1_alerts__id__get",
         "parameters": [
           {
@@ -2025,7 +2026,7 @@
     },
     "/api/v1/alerts/{id}/feedback": {
       "post": {
-        "description": "Record the operator's verdict on ours.\n\nThe mock does not persist — it acknowledges. Persisting into a module-level\ndict would make the mock stateful, and a stateful mock gives two teammates\nhitting the same server different answers, which is the one thing a contract\nmock must never do.",
+        "description": "Record the operator's verdict on ours, as a new row.\n\n**It persists here rather than at P7.5**, which STATE.md's P7.3 note allows\n(\"this lands with P7.4c or P7.5\"). The reason to take it now is that the\n`acknowledged` derivation ships in *this* unit, and a derivation whose only\ninput can be produced by hand-inserting a row is half-tested. P7.5 keeps its\nalerting half.\n\nIt does not edit history (§13.3). An operator who changes their mind writes a\nsecond row; the first stays as evidence of what was believed when, and the\nlist route reads the latest.",
         "operationId": "submit_feedback_api_v1_alerts__id__feedback_post",
         "parameters": [
           {

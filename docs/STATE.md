@@ -1858,7 +1858,7 @@ remaining is plumbing rather than engine work.
       clean and it cost nothing.
       Green: `pytest -q` exits 0 at 1205 passed, `mypy --strict` clean over 50 files, ruff check
       and format clean, `make contract-verify` and `make provenance` both clean.
-- [ ] **P7.4 — real endpoints**, at **2 of 3**. `fixtures.py` is **replaced, not extended**; the
+- [ ] **P7.4 — real endpoints**, at **2 of 3**, with 4c itself at 1 of 2. `fixtures.py` is **replaced, not extended**; the
       handler signatures are the frozen contract and their bodies are not. `make contract-verify`
       must stay green throughout, which is what stops the freeze eroding while the bodies change.
       Split into three on ADR-0051 §4's precedent, because one unit would have had to introduce
@@ -1943,10 +1943,49 @@ remaining is plumbing rather than engine work.
         along. **This is the shape of P7.4c**: `fixtures.py` is replaced, not extended, and each
         route that becomes real retires the assertions describing its mock.
 
-  - [ ] **P7.4c — the read endpoints.** Stations list, detail, history and health; the alert list
-        and its XAI detail; network consistency over real same-timestamp readings. Retires the
-        rest of `fixtures.py` and, with it, the Day-2 station handles (`AWS-042` and friends) that
-        the mock invented and the vendored network (`AWS-001`…`AWS-009`) does not contain.
+  - [ ] **P7.4c — the read endpoints**, at **1 of 2**. Split when the station half turned out to
+        be blocked on a table nothing writes — see the second bullet.
+
+    - [x] **P7.4c-1 — the alert routes** (`db/repositories/alerts.py`, `api/v1/alerts.py`),
+          **ADR-0056**. The list, its six filters, the XAI detail and the feedback route now read
+          and write the real tables. **`acknowledged` and `human_decision` are derived on every
+          read from the latest `feedback` row** (ADR-0053 §2) — not columns, and not able to
+          become columns without the UPDATE §13.3 forbids. Both default on `AlertSummary`, so a
+          handler that skips the join serves a well-formed alert saying nobody has looked at it;
+          the join lives in one repository for that reason.
+          **The tiebreaker was measured, not assumed.** SQLite's `CURRENT_TIMESTAMP` has
+          one-second resolution, so two decisions on one alert in the same second tie — both rows
+          came back stamped `2026-09-20 21:22:32` — and a tie broken by the planner means the
+          operator sees whichever of two *opposing* verdicts came back first. Ordering adds `id`.
+          **The tests for it passed before the fix**, so they were proven by mutating the query to
+          `id ASC` and watching both go red. A test that cannot be made to fail is not evidence.
+          **Feedback persists here rather than at P7.5**, which the P7.3 note below permits: the
+          derivation ships in this unit, and one whose only input is a hand-inserted row is
+          half-tested. P7.5 keeps its alerting half.
+          The detail serves the **stored** verdict rather than re-scoring — §13.3 wants the record
+          of what was decided. Three mock tests retired and two paths left the determinism list,
+          each with the reason written where it was.
+          Green: 15 tests in `test_alerts.py`, **each written before the code and watched to fail
+          first**; contract moved by two `description` fields and no `operationId`.
+
+    - [ ] **P7.4c-2 — the station routes.** List, detail, history, health, and network consistency
+          over real same-timestamp readings. Retires the rest of `fixtures.py` and, with it, the
+          Day-2 station handles (`AWS-042` and friends) the mock invented and the vendored network
+          (`AWS-001`…`AWS-009`) does not contain.
+          **Blocked on a gap P7.4c-1 found, and on a decision only a human can take** (ADR-0056
+          §7). Nothing writes `sensor_health`: P7.3 built the table, ingest writes verdicts and
+          alerts, and `inference._health_for` computes §12.3's health and then throws away
+          everything except the number — `engine.health.assess` returns a whole `HealthReport`
+          whose fields map almost exactly onto the table's columns. So `StationSummary.health`,
+          `StationDetail.health_by_variable` and all of `/stations/{id}/health` have no source.
+          **And the contract disagrees with the engine about what degradation risk even is.**
+          `VariableHealth.degradation_risk` is a float in [0, 1] (the fixture invented 0.62, 0.08,
+          0.11); §12.3 produces the three-level `DegradationRisk` enum and the column stores
+          `'LOW' | 'MEDIUM' | 'HIGH'`. ADR-0041 decision 5 kept that enum out of
+          `schemas/common.py` precisely so a contract change would not arrive as a side effect of
+          an engine item, and the bill is now due. Mapping levels onto floats would put invented
+          numbers on a surface (§14.6 forbids it); widening the field is a deliberate move of the
+          freeze. **Do not pick one silently.**
 - [ ] **P7.5 — alerting and the feedback loop.** `POST /alerts/{id}/feedback` writes a `feedback`
       row; it does not edit history either (§13.3).
 - [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path).
@@ -1965,10 +2004,18 @@ training runner (ADR-0050), both halves of the inference service (ADR-0051, ADR-
 reading posted to `POST /observations` becomes a stored row, a scored window, a persisted verdict
 and — above the operating point — an alert. P7.3's tables have a caller.**
 
-The immediate next unit of work is **P7.4c, the read endpoints** — stations list, detail, history
-and health; the alert list and its XAI detail; network consistency over real same-timestamp
-readings. It retires the rest of `fixtures.py` and, with it, the Day-2 station handles (`AWS-042`
-and friends) the mock invented and the vendored network (`AWS-001`…`AWS-009`) does not contain.
+**P7.4c-1 (the alert routes, ADR-0056) is done.** The immediate next unit is **P7.4c-2, the
+station routes** — list, detail, history, health, and network consistency over real same-timestamp
+readings — which retires the rest of `fixtures.py` and the Day-2 station handles with it.
+
+**It cannot start honestly until a human answers one question**, and the question is in ADR-0056
+§7. `/stations/{id}/health` and the two health fields on the station list and detail have **no
+source**: nothing writes `sensor_health`, and `inference._health_for` computes §12.3's health only
+to discard everything but the number. Worse, the frozen contract and the engine disagree about what
+degradation risk *is* — a float in [0, 1] on one side, the three-level `DegradationRisk` enum on the
+other. Neither resolution is free: inventing floats for the levels violates §14.6, and widening the
+field moves a frozen contract. **The station routes that do not touch health — history and network
+consistency — are unblocked and can go first if the answer is slow.**
 
 **What P7.4c inherits from P7.4b, and should not re-litigate.** Ingest already settled the
 window question — `CONTEXT_HOURS` is composed from the feature library, not written down — and

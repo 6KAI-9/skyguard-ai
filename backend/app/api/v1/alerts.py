@@ -1,4 +1,17 @@
-"""Alert list, full XAI detail, and the human-in-the-loop feedback route (§15.1)."""
+"""Alert list, full XAI detail, and the human-in-the-loop feedback route (§15.1).
+
+P7.4c replaced these bodies. They served `fixtures.ALERTS` — invented rows at
+stations (`AWS-042` and friends) the vendored network does not contain — which
+is what let five teammates build the Command Centre before an engine existed.
+The alerts are now the ones ingest raised, and the verdict behind each is the
+payload written down when it was raised.
+
+**Two of `AlertSummary`'s fields are not columns anywhere.** `acknowledged` and
+`human_decision` come from the latest `feedback` row (ADR-0053 §2), and both
+have defaults, so a handler that forgot them would serve a well-formed alert
+claiming nobody had looked at it. The join lives in one place —
+`db/repositories/alerts.py` — for exactly that reason.
+"""
 
 from __future__ import annotations
 
@@ -7,13 +20,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 
-from app.api.v1 import fixtures
+from app.api.deps import SessionDep
+from app.db.repositories import alerts as repository
 from app.schemas.alerts import (
     AlertDetail,
     AlertFeedback,
     AlertFeedbackAck,
     AlertList,
-    AlertSummary,
 )
 from app.schemas.common import RootCauseType, Severity, Variable
 
@@ -26,6 +39,7 @@ AlertId = Annotated[str, Path(alias="id", description="Alert handle, e.g. ALERT-
     "", response_model=AlertList, summary="Filter by severity, station, type, variable, time"
 )
 async def list_alerts(
+    session: SessionDep,
     severity: Annotated[Severity | None, Query()] = None,
     station_id: Annotated[str | None, Query()] = None,
     root_cause: Annotated[RootCauseType | None, Query()] = None,
@@ -39,32 +53,22 @@ async def list_alerts(
     be more useful for pagination and is not what the field says, and a field
     that does not mean what it says is worse than a missing one.
     """
-    selected: list[AlertSummary] = []
-    for alert in fixtures.ALERTS:
-        if severity is not None and alert.severity is not severity:
-            continue
-        if station_id is not None and alert.station_id != station_id:
-            continue
-        if root_cause is not None and alert.root_cause is not root_cause:
-            continue
-        if variable is not None and alert.faulty_variable is not variable:
-            continue
-        if since is not None and alert.raised_at < since:
-            continue
-        if until is not None and alert.raised_at > until:
-            continue
-        selected.append(alert)
-
+    selected = await repository.list_alerts(
+        session,
+        severity=severity,
+        station_id=station_id,
+        root_cause=root_cause,
+        variable=variable,
+        since=since,
+        until=until,
+    )
     return AlertList(alerts=selected, total=len(selected))
 
 
-def _require_alert(alert_id: str) -> AlertSummary:
-    alert = fixtures.ALERTS_BY_ID.get(alert_id)
-    if alert is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"unknown alert {alert_id!r}"
-        )
-    return alert
+def _unknown_alert(alert_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail=f"unknown alert {alert_id!r}"
+    )
 
 
 @router.get(
@@ -72,8 +76,19 @@ def _require_alert(alert_id: str) -> AlertSummary:
     response_model=AlertDetail,
     summary="Full XAI payload, evidence breakdown, correction",
 )
-async def get_alert(alert_id: AlertId) -> AlertDetail:
-    return fixtures.alert_detail(_require_alert(alert_id))
+async def get_alert(alert_id: AlertId, session: SessionDep) -> AlertDetail:
+    """The alert, and the whole verdict it was raised from.
+
+    The verdict is read back out of `inference_verdicts.payload` rather than
+    recomputed. Re-scoring the reading now would answer a different question —
+    what the *current* bundle thinks — and could contradict the alert shown
+    beside it on the page. §13.3 wants the record of what was decided, which is
+    what was written down at the time.
+    """
+    found = await repository.load_alert(session, alert_id)
+    if found is None:
+        raise _unknown_alert(alert_id)
+    return AlertDetail(alert=found.alert, verdict=found.verdict)
 
 
 @router.post(
@@ -81,18 +96,35 @@ async def get_alert(alert_id: AlertId) -> AlertDetail:
     response_model=AlertFeedbackAck,
     summary="Human-in-the-loop label: confirmed / genuine / false alarm",
 )
-async def submit_feedback(alert_id: AlertId, feedback: AlertFeedback) -> AlertFeedbackAck:
-    """Record the operator's verdict on ours.
+async def submit_feedback(
+    alert_id: AlertId, feedback: AlertFeedback, session: SessionDep
+) -> AlertFeedbackAck:
+    """Record the operator's verdict on ours, as a new row.
 
-    The mock does not persist — it acknowledges. Persisting into a module-level
-    dict would make the mock stateful, and a stateful mock gives two teammates
-    hitting the same server different answers, which is the one thing a contract
-    mock must never do.
+    **It persists here rather than at P7.5**, which STATE.md's P7.3 note allows
+    ("this lands with P7.4c or P7.5"). The reason to take it now is that the
+    `acknowledged` derivation ships in *this* unit, and a derivation whose only
+    input can be produced by hand-inserting a row is half-tested. P7.5 keeps its
+    alerting half.
+
+    It does not edit history (§13.3). An operator who changes their mind writes a
+    second row; the first stays as evidence of what was believed when, and the
+    list route reads the latest.
     """
-    alert = _require_alert(alert_id)
+    if await repository.load_alert(session, alert_id) is None:
+        raise _unknown_alert(alert_id)
+
+    recorded_at = await repository.record_feedback(
+        session,
+        alert_id=alert_id,
+        decision=feedback.decision,
+        note=feedback.note,
+        reviewer=feedback.reviewer,
+    )
+    await session.commit()
 
     return AlertFeedbackAck(
-        alert_id=alert.id,
+        alert_id=alert_id,
         decision=feedback.decision,
-        recorded_at=fixtures.FIXTURE_NOW,
+        recorded_at=recorded_at,
     )
