@@ -2057,8 +2057,8 @@ remaining is plumbing rather than engine work.
       Green: 14 tests in `test_alert_lifecycle.py`, 1 in `test_ingest.py` (a batch sent
       newest-first). **Known limit, recorded not decided:** an alert shows its episode's *opening*
       severity; surfacing the worst severity in an episode is a read-side follow-up.
-- [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path),
-      at **2 of 3**. **Split by the human into three commits**; also decided: the simulator runs
+- [x] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path),
+      **3 of 3, complete**. **Split by the human into three commits**; also decided: the simulator runs
       **in-process, config-gated** (off by default and in tests), and `POST /faultlab/inject`
       with no stream running is **refused with 409**.
   - [x] **P7.6a — the live hub and the real `/ws/live`** (`services/live.py`, `api/v1/ws.py`,
@@ -2079,8 +2079,20 @@ remaining is plumbing rather than engine work.
         Green: 14 tests in `test_stream.py`. **Known limit:** the backend image ships no
         `data/demo/`, bundle or station seed, so the stream runs locally, not yet under
         `docker compose up` — P9.
-  - [ ] **P7.6c — FaultLab inject into the running stream**, scenarios from the real YAML, and
-        the retirement of `fixtures.STATIONS_BY_ID`. 409 when no stream is running.
+  - [x] **P7.6c — FaultLab inject into the running stream** (`api/v1/faultlab.py`,
+        `StreamSimulator.inject`), **ADR-0065**. Faults the readings not yet sent, from the next
+        one on, with §9.1's injectors sized by the bundle's `sigma_r`; the faulted readings go
+        through ingest like any other. 404 for a station not in the registry
+        (`fixtures.STATIONS_BY_ID` deleted); 409 for no stream running, another station's
+        stream, or none left. A calibration offset acks `ends_at: null`. The Day-2
+        `test_faultlab_inject_is_replayable_by_seed` (202 with no stream) is replaced by a seed
+        test on the faulted readings. Contract: route **description** regenerated only.
+        Green: 9 tests in `test_faultlab_inject.py`.
+        **Open decision for the human (not taken here):** `GET /faultlab/scenarios` still serves
+        the fixtures. The real `scenarios.yaml` marks every scenario `sealed: false` (sealing is
+        per *suite*, §9.3), but `test_sealed_scenarios_are_flagged_in_the_listing` asserts some
+        listed scenario is sealed. Serve the YAML and change that assertion, list suites too, or
+        leave the listing on fixtures — the human's call.
 - [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
       **Carried in for it:** `services/inference.py` is past the 400-line module ceiling (it was
       before ADR-0059 added `infer_window`). Split it here, by responsibility — not inside an
@@ -2093,13 +2105,13 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 ## Next action
 
-**Current (2026-09-21): P7 is 7 of 9. P7.4 and P7.5 are complete.** Every read endpoint serves the
+**Current (2026-09-22): P7 is 8 of 9. P7.4, P7.5 and P7.6 are complete.** Every read endpoint serves the
 record (ADR-0059 to ADR-0061), and the alert stream is one alert per fault episode per variable,
-closed after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (ADR-0062). **P7.6 is under way at 2 of 3:**
-the live socket relays what ingest commits (ADR-0063), and the stream simulator replays the demo
-year through ingest (ADR-0064). **Next is P7.6c**, FaultLab inject into the running stream (409
-when `Runtime.stream` is None or not running), which retires `fixtures.STATIONS_BY_ID`. Then
-**P7.7**, the phase-end
+closed after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (ADR-0062). **P7.6 is complete:** the live
+socket relays what ingest commits (ADR-0063), the stream simulator replays the demo year through
+ingest (ADR-0064), and FaultLab's inject button faults the stream's upcoming readings (ADR-0065).
+One open decision is the human's: what `GET /faultlab/scenarios` should serve (see P7.6c).
+**Next is P7.7**, the phase-end
 review, which carries the `services/inference.py` split, and the P7 gate and tag.
 
 **Two contract moves this session are breaking for generated clients** (ADR-0060, ADR-0061): five

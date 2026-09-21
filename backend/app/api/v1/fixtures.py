@@ -132,8 +132,6 @@ STATIONS: tuple[StationSummary, ...] = (
     ),
 )
 
-STATIONS_BY_ID: dict[str, StationSummary] = {s.id: s for s in STATIONS}
-
 #: Temperature at FIXTURE_NOW per station. AWS-042 is the spiking one, and its
 #: distance from the others is what makes the network-consistency panel show
 #: something worth looking at.

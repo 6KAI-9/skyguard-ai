@@ -164,23 +164,10 @@ async def test_ingest_rejects_an_empty_batch() -> None:
     assert response.status_code == 422
 
 
-async def test_faultlab_inject_is_replayable_by_seed() -> None:
-    """§9.2: scenario + seed → byte-identical output."""
-    request = {
-        "station_id": "AWS-042",
-        "fault_type": "SPIKE",
-        "severity_band": "gross",
-        "variable": "temperature",
-        "duration_minutes": 30,
-        "seed": 4242,
-    }
-    async with _client() as client:
-        first = await client.post("/api/v1/faultlab/inject", json=request)
-        second = await client.post("/api/v1/faultlab/inject", json=request)
-
-    assert first.status_code == 202
-    assert first.content == second.content
-    assert first.json()["seed"] == 4242
+# §9.2's "scenario + seed -> byte-identical output" for inject moved to
+# `test_faultlab_inject.py` with P7.6c (ADR-0065), where it is asserted on the
+# faulted readings themselves. The Day-2 version here asserted a 202 with no
+# stream running, which the human's P7.6 decision makes a 409.
 
 
 async def test_faultlab_inject_into_an_unknown_station_is_refused() -> None:

@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -39,7 +40,9 @@ from app.db.repositories.observations import (
     latest_observed_at,
     store_observation,
 )
-from app.schemas.common import PressureReference
+from app.faultlab.injectors import FaultWindow, duration_for
+from app.faultlab.injectors import inject as inject_fault
+from app.schemas.common import FaultType, PressureReference, SeverityBand, Variable
 from app.schemas.observations import ObservationIn
 from app.services.ingest import CONTEXT_HOURS, IngestOutcome, ingest
 from app.services.live import LiveHub, publish_outcome
@@ -75,6 +78,14 @@ def load_source(path: Path) -> pl.DataFrame:
             f"{path} holds {len(stations)} stations; a replay streams exactly one station"
         )
     return frame
+
+
+@dataclass(frozen=True)
+class Injection:
+    """Where an injected fault begins in the stream, and where it ends (None: never)."""
+
+    starts_at: datetime
+    ends_at: datetime | None
 
 
 @dataclass(eq=False)
@@ -154,6 +165,44 @@ class StreamSimulator:
             )
         self._cursor += 1
         return outcome
+
+    def inject(
+        self,
+        *,
+        fault_type: FaultType,
+        variable: Variable | None,
+        severity: SeverityBand,
+        duration: timedelta | None,
+        seed: int,
+    ) -> Injection | None:
+        """Fault the readings not yet sent, from the next one on (ADR-0065).
+
+        §9.1's injector, sized by the station's `sigma_r` from the bundle — the
+        scale the sealed suites were built with, so a live gross spike is the
+        size of a benchmarked one. Readings already sent are never touched: the
+        window opens at the cursor, and every injector leaves rows before its
+        window alone. None when nothing is left to fault.
+        """
+        if self.exhausted:
+            return None
+        start: datetime = self.source["time"][self._cursor]
+        span = duration or duration_for(fault_type, severity)
+        window = FaultWindow(start=start, end=start + span)
+        result = inject_fault(
+            self.source,
+            fault_type=fault_type,
+            variable=variable,
+            severity=severity,
+            window=window,
+            sigma_r=self.bundle.scales[self.station_id][(variable or Variable.TEMPERATURE).value],
+            seed=seed,
+        )
+        if result.first_affected is None:
+            return None
+        self.source = result.frame
+        # A calibration offset is permanent (§9.1): it has no end to report.
+        permanent = fault_type is FaultType.CALIBRATION_OFFSET
+        return Injection(starts_at=result.first_affected, ends_at=None if permanent else window.end)
 
     async def run(self) -> None:
         """Backfill, then stream at `interval_seconds` until the file ends.

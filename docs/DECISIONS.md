@@ -5774,3 +5774,51 @@ The pace (two seconds per recorded hour) is a constant for watching, not a measu
 under `docker compose up` — P9's packaging work. And the channels are fitted on the whole of
 `data/raw/`, which contains the demo year, so the replay demonstrates the pipeline, not
 out-of-sample skill; no benchmark number is drawn from it.
+
+## ADR-0065 — FaultLab's inject button faults the running stream's upcoming readings
+
+**Date:** 2026-09-22
+
+**Status:** Accepted. P7.6c, the last of three P7.6 units. The human decided `POST
+/faultlab/inject` with no stream running is **refused with 409**. **The published contract's
+shapes and status codes do not move**; the route's OpenAPI *description* does, because it is the
+handler's docstring and that now describes what the route does (regenerated with `make contract`).
+
+**Context.** The Day-2 route acknowledged an injection against the fixture station list and did
+nothing — the failure its own docstring named as the worst available at a judging table.
+
+### 1. The fault is applied to the readings not yet sent
+
+`StreamSimulator.inject` runs §9.1's injector (`faultlab.injectors.inject`) over the replay source
+with its window opening at the **next unsent reading**. The faulted readings then go through
+ingest like any other, so what the dashboard shows is the detector catching them, not a flag the
+button set. Readings already sent are never touched (ADR-0005); every injector leaves rows before
+its window alone, and a test pins it. Magnitude is `sigma_r` from the bundle's `scales` — the
+values the sealed suites are parameterised by — so a live gross spike is the size of a benchmarked
+one. The window's length is `duration_minutes` when given, else §9.1's `duration_for`. A
+calibration offset is permanent, so its ack says `ends_at: null`. Injections stack: a second one
+applies to the already-faulted source. The seed defaults as before, and the same request at the
+same stream position faults identically (§9.2).
+
+### 2. The refusals
+
+- **404** — the station is not in the `stations` registry. `fixtures.STATIONS_BY_ID` is deleted;
+  its last caller was this route.
+- **409** — no stream is running, the stream is another station's, or it has no readings left.
+  A 202 there would acknowledge a fault nothing will ever send.
+
+Neither refusal is listed in the OpenAPI document, exactly as the Day-2 404 was not: declaring
+them with `responses=` would move the contract, which this unit does not do.
+
+The Day-2 test `test_faultlab_inject_is_replayable_by_seed` asserted a 202 for a fixture-only
+station with no stream running, which both refusals now contradict. Its property — same seed,
+same output — is kept in `test_faultlab_inject.py`, asserted on the faulted readings themselves
+rather than on two identical acks.
+
+### 3. What this unit leaves alone
+
+`GET /faultlab/scenarios` still serves the fixtures. The real `benchmarks/scenarios/scenarios.yaml`
+marks every scenario `sealed: false` — sealing is a property of a *suite* (§9.3), not of a scenario
+— while `test_sealed_scenarios_are_flagged_in_the_listing` asserts the listing flags some as
+sealed. Resolving that is a contract question for the human, recorded in `docs/STATE.md`, not
+something to settle by changing a test.

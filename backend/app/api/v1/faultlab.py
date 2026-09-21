@@ -6,7 +6,9 @@ from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, status
 
+from app.api.deps import RuntimeDep, SessionDep
 from app.api.v1 import fixtures
+from app.db.repositories.observations import station_exists
 from app.schemas.faultlab import (
     FaultInjectionAck,
     FaultInjectionRequest,
@@ -31,41 +33,73 @@ async def list_scenarios() -> FaultScenarioList:
     status_code=status.HTTP_202_ACCEPTED,
     summary="Inject a fault into the live stream (the demo button)",
 )
-async def inject(request: FaultInjectionRequest) -> FaultInjectionAck:
-    """Fire a fault at a station.
+async def inject(
+    request: FaultInjectionRequest, session: SessionDep, runtime: RuntimeDep
+) -> FaultInjectionAck:
+    """Fault the running stream's upcoming readings (ADR-0065).
 
-    Two refusals are worth more than the happy path here:
+    The refusals are worth more than the happy path here, because the demo
+    button that appears to work and does nothing is the worst possible failure
+    at a judging table:
 
-    - An unknown station is a 404, not a silently ignored request. The demo
-      button that appears to work and does nothing is the worst possible
-      failure at a judging table.
+    - An unknown station is a 404. "Unknown" means absent from the `stations`
+      registry, not from the Day-2 fixtures.
+    - No stream to inject into is a 409 — none running, one streaming another
+      station, or one with no readings left. A 202 there would acknowledge a
+      fault that nothing will ever send.
     - The sealed suites are not reachable from this route at all. §1.1 forbids
       modifying `faultlab/scenarios/test/` once sealed, and an endpoint that can
       fire them is an endpoint that can contaminate the evaluation set. The
       guard lives here rather than in the UI because a UI-only guard is one
       `curl` away from being no guard.
     """
-    if request.station_id not in fixtures.STATIONS_BY_ID:
+    if not await station_exists(session, request.station_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"unknown station {request.station_id!r}",
         )
 
+    stream = runtime.stream
+    if stream is None or not stream.running:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="no stream is running to inject into; enable the stream simulator",
+        )
+    if stream.station_id != request.station_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"the running stream is {stream.station_id}, not {request.station_id}; "
+                "a fault can only be injected into the station being streamed"
+            ),
+        )
+
     seed = request.seed if request.seed is not None else DEFAULT_INJECTION_SEED
-    starts_at = fixtures.FIXTURE_NOW
-    ends_at = (
-        starts_at + timedelta(minutes=request.duration_minutes)
+    duration = (
+        timedelta(minutes=request.duration_minutes)
         if request.duration_minutes is not None
         else None
     )
+    injected = stream.inject(
+        fault_type=request.fault_type,
+        variable=request.variable,
+        severity=request.severity_band,
+        duration=duration,
+        seed=seed,
+    )
+    if injected is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"the stream for {stream.station_id} has no readings left to fault",
+        )
 
     return FaultInjectionAck(
-        injection_id=f"INJ-{seed}-{request.station_id}",
+        injection_id=f"INJ-{seed}-{request.station_id}-{injected.starts_at:%Y%m%dT%H%MZ}",
         station_id=request.station_id,
         fault_type=request.fault_type,
         severity_band=request.severity_band,
         variable=request.variable,
-        starts_at=starts_at,
-        ends_at=ends_at,
+        starts_at=injected.starts_at,
+        ends_at=injected.ends_at,
         seed=seed,
     )

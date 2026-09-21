@@ -2156,7 +2156,7 @@
     },
     "/api/v1/faultlab/inject": {
       "post": {
-        "description": "Fire a fault at a station.\n\nTwo refusals are worth more than the happy path here:\n\n- An unknown station is a 404, not a silently ignored request. The demo\n  button that appears to work and does nothing is the worst possible\n  failure at a judging table.\n- The sealed suites are not reachable from this route at all. §1.1 forbids\n  modifying `faultlab/scenarios/test/` once sealed, and an endpoint that can\n  fire them is an endpoint that can contaminate the evaluation set. The\n  guard lives here rather than in the UI because a UI-only guard is one\n  `curl` away from being no guard.",
+        "description": "Fault the running stream's upcoming readings (ADR-0065).\n\nThe refusals are worth more than the happy path here, because the demo\nbutton that appears to work and does nothing is the worst possible failure\nat a judging table:\n\n- An unknown station is a 404. \"Unknown\" means absent from the `stations`\n  registry, not from the Day-2 fixtures.\n- No stream to inject into is a 409 — none running, one streaming another\n  station, or one with no readings left. A 202 there would acknowledge a\n  fault that nothing will ever send.\n- The sealed suites are not reachable from this route at all. §1.1 forbids\n  modifying `faultlab/scenarios/test/` once sealed, and an endpoint that can\n  fire them is an endpoint that can contaminate the evaluation set. The\n  guard lives here rather than in the UI because a UI-only guard is one\n  `curl` away from being no guard.",
         "operationId": "inject_api_v1_faultlab_inject_post",
         "requestBody": {
           "content": {
