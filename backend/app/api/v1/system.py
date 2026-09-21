@@ -58,7 +58,7 @@ async def model_status(runtime: RuntimeDep) -> ModelStatus:
     if bundle is None:
         return ModelStatus(models=[], temporal_model_loaded=False)
 
-    trained_at = _bundle_written_at(runtime)
+    trained_at = bundle_written_at(runtime)
 
     models = [
         LoadedModel(
@@ -100,7 +100,7 @@ def _has_temporal(bundle: object) -> bool:
     )
 
 
-def _bundle_written_at(runtime: Runtime) -> datetime | None:
+def bundle_written_at(runtime: Runtime) -> datetime | None:
     """When the loaded bundle was written, from its manifest's mtime.
 
     The manifest records the version and the library environment but not a

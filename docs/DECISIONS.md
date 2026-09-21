@@ -5531,3 +5531,75 @@ opinion about it. **The grid must render null as "no data", never as healthy.**
 friends) leave it. `/api/v1/stations` leaves the mock-determinism test with a comment, as history,
 alerts and readiness did before it — its answer now depends on what was ingested. The fixture is
 still used by the detail and health routes, which are the remaining units of P7.4c-2.
+
+## ADR-0061 — the detail and health routes leave the mock, and four fields with no source are decided
+
+**Date:** 2026-09-21
+
+**Status:** Accepted — **four human decisions**, taken 2026-09-21. Completes P7.4c-2: every station
+route now reads the record. **Moves the frozen contract, and is breaking for generated clients**:
+`StationDetail.pressure_reference` and `DigitalTwinProfile.observations_used` change from required
+to nullable. Nothing else in the contract moves.
+
+**Context.** The detail and health routes were the last two station routes on `fixtures.py`. The
+detail mock gave every station a 52 560-row twin fitted a week ago; the health mock gave every
+station a failing thermometer with an invented drift, a HIGH risk and a maintenance note. Most of
+what they return maps directly onto a real source. Four fields had none, and each was put to the
+human rather than filled.
+
+### 1. What each field reads
+
+| Field | Source |
+|---|---|
+| `StationDetail.station` | ADR-0060's summary |
+| `StationDetail.pressure_reference` | the station's latest reading |
+| `StationDetail.health_by_variable` | the latest `sensor_health` point per variable |
+| `DigitalTwinProfile.residual_scale` | the bundle's `sigma_r` for the three measured variables |
+| `DigitalTwinProfile.trained_at` | the bundle manifest's mtime, as `/models/status` reports it |
+| `StationHealth.current` | the latest point per variable, with drift, interval and risk |
+| `StationHealth.series` | every point in the window of §3, grouped by instant |
+| `StationHealth.maintenance_recommendation` | the rule of §4 |
+
+`drift` is null when the slope was not fitted — the null ADR-0059 §3 stores — never a zero slope
+with a zero-width interval. Vapour pressure's `sigma_r` is in the bundle for §12.1's tree but is
+derived, and `Variable` has no member for it (§2), so it is not on the surface.
+
+### 2. Two fields become nullable (human decisions)
+
+- **`pressure_reference`: null when the station has never reported.** The reference is a property of
+  readings — ingest accepts either — and the only honest source is the latest one. Falling back to
+  MSL was offered and rejected: DATASET_CARD confirms MSL for the vendored Meteostat network, but a
+  default would state a fact about readings that do not exist, and would be wrong for a live feed
+  sending STATION.
+- **`observations_used`: null — not recorded.** The bundle does not store how many rows a twin was
+  fitted on. Zero would claim a twin fitted on nothing; counting stored readings was offered and
+  rejected as a different quantity under a name that says "used to train". **Recording the fit
+  size in the bundle is a follow-up** (a training-runner change and a retrain), not part of this.
+
+`diurnal_amplitude_c` was already nullable and stays null for the same reason: the bundle does not
+record it, and computing it from stored readings would describe the record, not the twin.
+
+### 3. The series is the 7 days ending at the station's latest point (human decision)
+
+One point is written per scored batch (ADR-0059 §2), so an unbounded series grows with the record.
+The route has no window parameter; adding `?hours=` was offered as an additive contract change and
+the human chose the fixed window instead. It is anchored to the station's latest health point, not
+the clock, for the reason ADR-0058 §2 gives history. `SERIES_WINDOW` in `repositories/health.py`
+is the one place it is stated.
+
+### 4. Maintenance is recommended at HIGH risk only (human decision)
+
+One sentence naming each variable at HIGH degradation risk; null otherwise. §12.3 raises MEDIUM
+for any significant drift or anomaly penalty, so a note at MEDIUM would fire often enough to be
+ignored; HIGH is a significant drift *and* low health. The sentence recommends a visit and
+contains no date (§20.1). The rule lives in `api/v1/station_views.py`, not inline in a handler.
+
+### 5. Never assessed is 200 and empty, unknown is 404
+
+A registered station with no `sensor_health` rows answers the health route 200 with empty
+`current` and `series` and a null recommendation — it exists, and nothing has been said about it.
+An unknown handle is 404, now checked against the `stations` registry rather than the fixture's
+list, which also retires `AWS-042` and friends from both routes.
+
+`fixtures.station_detail` is deleted; nothing calls it. `fixtures.STATIONS_BY_ID` stays, because
+FaultLab's inject route still validates against it — that is P7.6's to replace.

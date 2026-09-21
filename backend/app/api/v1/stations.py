@@ -7,9 +7,10 @@ failure is invisible in the OpenAPI document - both paths appear - so a test
 asserts the behaviour by making a real request rather than trusting this comment
 to survive a refactor.
 
-The handlers serve fixtures. They exist so the contract is executable on Day 2
-(§15.1); the engine replaces their bodies at P6-P7 without the signatures
-moving.
+Every handler here reads the record. They were Day-2 fixtures so the contract
+was executable before the engine existed (§15.1); P7.4c-2 replaced their bodies
+(ADR-0058, ADR-0060, ADR-0061). A figure with no source is null or empty, never
+a default.
 """
 
 from __future__ import annotations
@@ -20,16 +21,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 
-from app.api.deps import SessionDep
-from app.api.v1 import fixtures
+from app.api.deps import RuntimeDep, SessionDep
+from app.api.v1.station_views import maintenance_recommendation, twin_profile
+from app.db.repositories import health as health_repository
 from app.db.repositories import observations as observation_repository
-from app.db.repositories.station_summaries import list_station_summaries
-from app.schemas.common import DegradationRisk, Variable
+from app.db.repositories.station_summaries import list_station_summaries, station_summary
+from app.schemas.common import PressureReference, Variable
 from app.schemas.inference import ObservedValues
 from app.schemas.stations import (
     DEFAULT_MINIMUM_REPORTING_STATIONS,
-    DriftEstimate,
-    HealthPoint,
     HistoryPoint,
     NetworkConsistency,
     StationDetail,
@@ -37,7 +37,6 @@ from app.schemas.stations import (
     StationHealth,
     StationHistory,
     StationList,
-    VariableHealth,
 )
 
 router = APIRouter(prefix="/stations", tags=["stations"])
@@ -178,17 +177,33 @@ def _downsampled(rows: list[dict[str, object]], interval_seconds: int) -> list[d
     return kept
 
 
-def _require_station(station_id: str) -> None:
-    if station_id not in fixtures.STATIONS_BY_ID:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=f"unknown station {station_id!r}"
-        )
+def _unknown(station_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail=f"unknown station {station_id!r}"
+    )
 
 
 @router.get("/{id}", response_model=StationDetail, summary="Station detail + digital-twin profile")
-async def get_station(station_id: StationId) -> StationDetail:
-    _require_station(station_id)
-    return fixtures.station_detail(fixtures.STATIONS_BY_ID[station_id])
+async def get_station(
+    station_id: StationId, session: SessionDep, runtime: RuntimeDep
+) -> StationDetail:
+    """The grid row, the twin, and per-variable health (ADR-0061).
+
+    A station that never reported has no pressure reference; one never assessed
+    has an empty `health_by_variable`. Neither is filled in.
+    """
+    summary = await station_summary(session, station_id)
+    if summary is None:
+        raise _unknown(station_id)
+
+    reference = await observation_repository.latest_pressure_reference(session, station_id)
+    current = await health_repository.latest_health(session, station_id)
+    return StationDetail(
+        station=summary,
+        pressure_reference=None if reference is None else PressureReference(reference),
+        profile=twin_profile(runtime, station_id),
+        health_by_variable={variable: point.health for variable, point in current.items()},
+    )
 
 
 @router.get(
@@ -273,56 +288,23 @@ async def get_station_history(
     response_model=StationHealth,
     summary="Health series, drift estimate + CI, degradation risk",
 )
-async def get_station_health(station_id: StationId) -> StationHealth:
+async def get_station_health(station_id: StationId, session: SessionDep) -> StationHealth:
     """Per-variable health (§12.3), never a single station number.
 
     The drift estimate carries `time_to_threshold_hours`, which §20.1 forbids
     presenting as a predicted failure date. It is time to threshold under linear
     continuation, and the confidence interval is what keeps that honest.
+
+    A station never assessed answers 200 with an empty `current` and `series`
+    (ADR-0061): it exists, and nothing has been said about it yet.
     """
-    _require_station(station_id)
-    station = fixtures.STATIONS_BY_ID[station_id]
+    if not await observation_repository.station_exists(session, station_id):
+        raise _unknown(station_id)
 
-    def _at(offset_days: int) -> datetime:
-        return fixtures.FIXTURE_NOW - timedelta(days=offset_days)
-
+    current = await health_repository.latest_health(session, station_id)
     return StationHealth(
         station_id=station_id,
-        current={
-            Variable.TEMPERATURE: VariableHealth(
-                health=max(0, station.health - 30),
-                drift=DriftEstimate(
-                    slope_per_day=0.021,
-                    confidence_interval=(0.009, 0.033),
-                    time_to_threshold_hours=1680.0,
-                ),
-                # ADR-0057: §12.3's level, not a float. These are still invented
-                # fixture values — the route is fixture-backed until P7.4c-2 —
-                # but a level is at least the right *kind* of thing, where 0.62
-                # claimed a precision §12.3 has no way to produce.
-                degradation_risk=DegradationRisk.HIGH,
-            ),
-            Variable.PRESSURE: VariableHealth(
-                health=station.health, degradation_risk=DegradationRisk.LOW
-            ),
-            Variable.HUMIDITY: VariableHealth(
-                health=station.health, degradation_risk=DegradationRisk.LOW
-            ),
-        },
-        series=[
-            HealthPoint(
-                timestamp=_at(days),
-                health_by_variable={
-                    Variable.TEMPERATURE: max(0, station.health - 30 + days),
-                    Variable.PRESSURE: station.health,
-                    Variable.HUMIDITY: station.health,
-                },
-            )
-            for days in range(6, -1, -1)
-        ],
-        maintenance_recommendation=(
-            "Inspect the temperature sensor at the next scheduled visit."
-            if station.health < 70
-            else None
-        ),
+        current=current,
+        series=await health_repository.health_series(session, station_id),
+        maintenance_recommendation=maintenance_recommendation(current),
     )

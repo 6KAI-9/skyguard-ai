@@ -18,7 +18,12 @@ import pytest
 from pydantic import ValidationError
 
 from app.engine.health import DegradationRisk
-from app.schemas.stations import StationSummary, VariableHealth
+from app.schemas.stations import (
+    DigitalTwinProfile,
+    StationDetail,
+    StationSummary,
+    VariableHealth,
+)
 
 
 @pytest.mark.parametrize("level", ["LOW", "MEDIUM", "HIGH"])
@@ -87,3 +92,25 @@ def test_an_assessed_station_is_still_held_to_the_scale() -> None:
         StationSummary(**_STATION, status="NORMAL", health=101, trust=50)
     with pytest.raises(ValidationError):
         StationSummary(**_STATION, status="NORMAL", health=50, trust=-1)
+
+
+def test_a_station_that_never_reported_has_no_pressure_reference() -> None:
+    """The reference is a property of readings; with none, there is none (ADR-0061)."""
+    detail = StationDetail(
+        station=StationSummary(**_STATION),
+        pressure_reference=None,
+        profile=DigitalTwinProfile(),
+    )
+
+    assert detail.pressure_reference is None
+
+
+def test_a_twin_whose_fit_size_was_not_recorded_says_so() -> None:
+    """The bundle does not record how many rows a twin was fitted on (ADR-0061).
+
+    Zero would claim a twin fitted on nothing; any other number would be a
+    guess under a name that says it was counted.
+    """
+    assert DigitalTwinProfile().observations_used is None
+    with pytest.raises(ValidationError):
+        DigitalTwinProfile(observations_used=-1)

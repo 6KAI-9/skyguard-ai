@@ -32,8 +32,11 @@ def _client() -> httpx.AsyncClient:
         # depends on what has been assessed rather than on a constant. Its
         # behaviour — including null for a station nobody has assessed — is
         # asserted in `test_station_list.py` against rows the tests write.
-        "/api/v1/stations/AWS-042",
-        "/api/v1/stations/AWS-042/health",
+        # `/api/v1/stations/AWS-042` and `/AWS-042/health` have left this list.
+        # P7.4c-2 moved both onto the record (ADR-0061), and `AWS-042` was a
+        # handle the mock invented — the vendored network does not contain it,
+        # so both now answer 404. Their behaviour is asserted in
+        # `test_station_detail_health.py`, against rows the tests write.
         # `/history` and `/network-consistency` have left this list. P7.4c-2
         # moved both onto the `observations` table, so what they return depends
         # on what has been ingested rather than on a constant — and `AWS-042` is

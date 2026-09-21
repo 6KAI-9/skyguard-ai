@@ -73,7 +73,10 @@ class DigitalTwinProfile(ContractModel):
     one.
     """
 
-    observations_used: int = Field(ge=0)
+    #: How many rows the twin was fitted on. **Null: not recorded** — the bundle
+    #: does not store its fit size (ADR-0061). Zero would claim a twin fitted
+    #: on nothing, and any other number would be a guess under a counted name.
+    observations_used: int | None = Field(default=None, ge=0)
     trained_at: datetime | None = None
     diurnal_amplitude_c: float | None = None
     residual_scale: dict[Variable, float] = Field(
@@ -86,7 +89,10 @@ class StationDetail(ContractModel):
     """§15.1 `/stations/{id}` - summary plus the digital-twin profile."""
 
     station: StationSummary
-    pressure_reference: PressureReference
+    #: The reference of the station's latest reading. **Null: it has never
+    #: reported** (ADR-0061) — the reference is a property of readings, and a
+    #: network-wide default would be wrong for a live feed sending STATION.
+    pressure_reference: PressureReference | None = None
     profile: DigitalTwinProfile
     health_by_variable: dict[Variable, int] = Field(
         default_factory=dict,

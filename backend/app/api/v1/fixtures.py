@@ -24,7 +24,6 @@ from app.schemas.common import (
     EvidenceChannel,
     FaultType,
     GuardVerdict,
-    PressureReference,
     QCFlag,
     RootCauseType,
     Severity,
@@ -47,8 +46,6 @@ from app.schemas.inference import (
     TrustScore,
 )
 from app.schemas.stations import (
-    DigitalTwinProfile,
-    StationDetail,
     StationSummary,
 )
 from app.schemas.system import LoadedModel, ModelMetricSnapshot, ModelStatus
@@ -282,29 +279,6 @@ SCENARIOS: tuple[FaultScenario, ...] = (
         sealed=True,
     ),
 )
-
-
-def station_detail(station: StationSummary) -> StationDetail:
-    """Detail view for one station. Pure function of the summary — no clock, no I/O."""
-    return StationDetail(
-        station=station,
-        pressure_reference=PressureReference.MSL,
-        profile=DigitalTwinProfile(
-            observations_used=52_560,
-            trained_at=FIXTURE_NOW - timedelta(days=7),
-            diurnal_amplitude_c=9.4,
-            residual_scale={
-                Variable.TEMPERATURE: 0.82,
-                Variable.PRESSURE: 0.41,
-                Variable.HUMIDITY: 3.10,
-            },
-        ),
-        health_by_variable={
-            Variable.TEMPERATURE: max(0, station.health - 30),
-            Variable.PRESSURE: station.health,
-            Variable.HUMIDITY: station.health,
-        },
-    )
 
 
 def alert_detail(alert: AlertSummary) -> AlertDetail:

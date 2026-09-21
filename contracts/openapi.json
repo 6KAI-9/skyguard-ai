@@ -425,9 +425,16 @@
             "title": "Diurnal Amplitude C"
           },
           "observations_used": {
-            "minimum": 0.0,
-            "title": "Observations Used",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observations Used"
           },
           "residual_scale": {
             "additionalProperties": {
@@ -453,9 +460,6 @@
             "title": "Trained At"
           }
         },
-        "required": [
-          "observations_used"
-        ],
         "title": "DigitalTwinProfile",
         "type": "object"
       },
@@ -1491,7 +1495,14 @@
             "type": "object"
           },
           "pressure_reference": {
-            "$ref": "#/components/schemas/PressureReference"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PressureReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "profile": {
             "$ref": "#/components/schemas/DigitalTwinProfile"
@@ -1502,7 +1513,6 @@
         },
         "required": [
           "station",
-          "pressure_reference",
           "profile"
         ],
         "title": "StationDetail",
@@ -2351,6 +2361,7 @@
     },
     "/api/v1/stations/{id}": {
       "get": {
+        "description": "The grid row, the twin, and per-variable health (ADR-0061).\n\nA station that never reported has no pressure reference; one never assessed\nhas an empty `health_by_variable`. Neither is filled in.",
         "operationId": "get_station_api_v1_stations__id__get",
         "parameters": [
           {
@@ -2395,7 +2406,7 @@
     },
     "/api/v1/stations/{id}/health": {
       "get": {
-        "description": "Per-variable health (§12.3), never a single station number.\n\nThe drift estimate carries `time_to_threshold_hours`, which §20.1 forbids\npresenting as a predicted failure date. It is time to threshold under linear\ncontinuation, and the confidence interval is what keeps that honest.",
+        "description": "Per-variable health (§12.3), never a single station number.\n\nThe drift estimate carries `time_to_threshold_hours`, which §20.1 forbids\npresenting as a predicted failure date. It is time to threshold under linear\ncontinuation, and the confidence interval is what keeps that honest.\n\nA station never assessed answers 200 with an empty `current` and `series`\n(ADR-0061): it exists, and nothing has been said about it yet.",
         "operationId": "get_station_health_api_v1_stations__id__health_get",
         "parameters": [
           {

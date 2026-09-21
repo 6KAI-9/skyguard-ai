@@ -218,6 +218,22 @@ async def latest_observed_at(session: AsyncSession, station_id: str) -> datetime
     return None if value is None else as_utc(value)
 
 
+_LATEST_REFERENCE = text(
+    "SELECT pressure_reference FROM observations WHERE station_id = :station_id "
+    "ORDER BY observed_at DESC LIMIT 1"
+)
+
+
+async def latest_pressure_reference(session: AsyncSession, station_id: str) -> str | None:
+    """The reference of the station's latest reading, or None if it never reported.
+
+    Per reading, never per station (ADR-0061): ingest accepts either reference,
+    so the latest reading is the only thing that states what a station sends.
+    """
+    value = await session.scalar(_LATEST_REFERENCE, {"station_id": station_id})
+    return None if value is None else str(value)
+
+
 async def load_history(
     session: AsyncSession, *, station_id: str, start: datetime, end: datetime
 ) -> list[dict[str, object]]:

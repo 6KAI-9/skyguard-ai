@@ -4,8 +4,8 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 5 of 9 items,
-with P7.4 at 2 of 3.** The engine's serving path is complete, has somewhere to write, and now
+**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 6 of 9 items.
+P7.4 is complete: every read endpoint serves the record (ADR-0056, ADR-0058 to ADR-0061).** The engine's serving path is complete, has somewhere to write, and now
 writes. `services/registry.py` takes the fit out of the request path (**ADR-0049**),
 `scripts/train_bundle.py` fills the bundle by composing the benchmarks' own decisions
 (**ADR-0050**), and `services/inference.py` produces the frozen `InferenceVerdict` end to end
@@ -1725,7 +1725,7 @@ first half stands and is P7's real exit. **Resolved 2026-09-21 by human decision
 first half and carry the smoke test into P8's ledger rather than hold the tag — see the phase
 header. Do not cut the tag until the API is fully wired (P7.4c-2, P7.5, P7.6, P7.7).
 
-**5 of 9, with P7.4 under way at 2 of 3** (P7.2 split into 2a and 2b when the corrector turned out
+**6 of 9 — P7.4 is complete** (P7.2 split into 2a and 2b when the corrector turned out
 to need fitted state of its own — see ADR-0051 §4; P7.4 split into 4a, 4b and 4c on the same
 precedent — see ADR-0054). **The denominator was 8 and is 9**: the list below has carried nine
 top-level checkboxes since P7.4 was split, and the total was never re-counted — the same drift that
@@ -1864,7 +1864,7 @@ remaining is plumbing rather than engine work.
       clean and it cost nothing.
       Green: `pytest -q` exits 0 at 1205 passed, `mypy --strict` clean over 50 files, ruff check
       and format clean, `make contract-verify` and `make provenance` both clean.
-- [ ] **P7.4 — real endpoints**, at **2 of 3**, with 4c itself at 1 of 2. `fixtures.py` is **replaced, not extended**; the
+- [x] **P7.4 — real endpoints**, complete. `fixtures.py` is **replaced, not extended**; the
       handler signatures are the frozen contract and their bodies are not. `make contract-verify`
       must stay green throughout, which is what stops the freeze eroding while the bodies change.
       Split into three on ADR-0051 §4's precedent, because one unit would have had to introduce
@@ -1949,7 +1949,7 @@ remaining is plumbing rather than engine work.
         along. **This is the shape of P7.4c**: `fixtures.py` is replaced, not extended, and each
         route that becomes real retires the assertions describing its mock.
 
-  - [ ] **P7.4c — the read endpoints**, at **1 of 2**. Split when the station half turned out to
+  - [x] **P7.4c — the read endpoints**, complete. Split when the station half turned out to
         be blocked on a table nothing writes — see the second bullet.
 
     - [x] **P7.4c-1 — the alert routes** (`db/repositories/alerts.py`, `api/v1/alerts.py`),
@@ -1974,7 +1974,7 @@ remaining is plumbing rather than engine work.
           Green: 15 tests in `test_alerts.py`, **each written before the code and watched to fail
           first**; contract moved by two `description` fields and no `operationId`.
 
-    - [ ] **P7.4c-2 — the station routes**, at **2 of 5**. History and network consistency are
+    - [x] **P7.4c-2 — the station routes**, all five. History and network consistency are
           done (**ADR-0058**); list, detail and health remain.
           **History** (`observations.load_history`, `stations.get_station_history`) serves stored
           readings, downsamples to the requested interval while reporting the raw count, and
@@ -1996,7 +1996,7 @@ remaining is plumbing rather than engine work.
           Green: 9 tests in `test_station_routes.py`, each written before the code and watched to
           fail first, plus 10 carried unchanged.
 
-    - [ ] **P7.4c-2 remainder — list, detail and health.** The three surfaces that need §12.3's
+    - [x] **P7.4c-2 remainder — list, detail and health.** The three surfaces that need §12.3's
           health: Retires the rest of `fixtures.py` and, with it, the
           Day-2 station handles (`AWS-042` and friends) the mock invented and the vendored network
           (`AWS-001`…`AWS-009`) does not contain.
@@ -2027,7 +2027,18 @@ remaining is plumbing rather than engine work.
           `sensor_health` point; status and trust come off the latest verdict. Read by
           `repositories/station_summaries.py`; 6 tests in `test_station_list.py`, 2 in
           `test_station_schemas.py`. `/api/v1/stations` left the mock-determinism test.
-          **What remains is detail and health**, both still on `fixtures.py`. Not yet stored,
+          **Detail and health are real — ADR-0061, four human decisions.**
+          `StationDetail.pressure_reference` (null: never reported) and
+          `DigitalTwinProfile.observations_used` (null: the bundle does not record its fit size)
+          became **nullable** — breaking for generated clients, contract regenerated. The health
+          series is the **7 days ending at the station's latest point** (`SERIES_WINDOW`); a
+          maintenance recommendation names each variable at **HIGH** risk and is null otherwise
+          (`api/v1/station_views.py`). Never assessed is 200 with empty `current`/`series`;
+          unknown is 404 against the registry. 10 tests in `test_station_detail_health.py`, 2 in
+          `test_station_schemas.py`. `fixtures.station_detail` deleted; `STATIONS_BY_ID` stays
+          for FaultLab (P7.6). **Follow-up:** record each twin's fit size in the bundle so
+          `observations_used` can be filled (a training-runner change and a retrain).
+          Not yet stored,
           and recorded in ADR-0059 §4 so neither is taken for a decision: the outlook's interval
           (no column; §20.1 needs it the moment a surface shows time-to-threshold) and the
           temporal forecast behind history's `expected`.
@@ -2045,6 +2056,21 @@ routes that must keep answering differently — readiness currently reports `rea
 and its `model_registry` dependency is the first thing P7.1b makes answerable. Do not collapse them.
 
 ## Next action
+
+**Current (2026-09-21): P7 is 6 of 9. P7.4 is complete — every read endpoint serves the record,
+and no station route answers from `fixtures.py`.** ADR-0059 gave §12.3's health a writer; ADR-0060
+and ADR-0061 made the station surfaces read it, with null (never an invented default) wherever a
+source is empty. **The next unit is P7.5, alerting and the feedback loop:** `POST
+/alerts/{id}/feedback` writes a `feedback` row, and `acknowledged`/`human_decision` are derived
+from the latest one (ADR-0053 §2 — see the P7.3 carry-over below). Then P7.6 (stream simulator,
+WebSocket, FaultLab inject — which also retires `fixtures.STATIONS_BY_ID`) and P7.7 (the phase-end
+review, which carries the `services/inference.py` split).
+
+**Two contract moves this session are breaking for generated clients** (ADR-0060, ADR-0061): five
+fields became nullable. There is no frontend code consuming them yet, but anyone generating a
+client from `contracts/openapi.json` must regenerate, and the grid must render null as "no data".
+
+*The paragraphs below are the P7.4c record, kept as history; their "next" pointers are done.*
 
 **Current (2026-09-21): P7 is under way — 5 of 9, with P7.4 at 2 of 3. The bundle (ADR-0049), the
 training runner (ADR-0050), both halves of the inference service (ADR-0051, ADR-0052), persistence
