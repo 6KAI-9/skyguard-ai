@@ -5678,3 +5678,47 @@ from `feedback` (ADR-0053 §2).
 P7.4c-1 (ADR-0056), which the P7.3 note permitted. Feedback and closure are independent: an
 operator may confirm an open alert or mark a closed one a false alarm, and neither affects the
 other. P7.5 is complete with this unit.
+
+## ADR-0063 — the live socket relays what ingest committed, and a slow client is told it fell behind
+
+**Date:** 2026-09-21
+
+**Status:** Accepted. P7.6a, the first of three P7.6 units (the human split P7.6 into 6a live hub,
+6b stream simulator, 6c FaultLab inject). **Does not move the published contract**: `LiveFrame` was
+never in OpenAPI (a WebSocket cannot be), and its fields are unchanged — it moves from
+`api/v1/ws.py` to `schemas/live.py` so `services/` does not import from the API layer.
+
+**Context.** The Day-2 socket sent the canonical verdict, one invented alert and a heartbeat, then
+closed. Nothing the system decided ever reached it. §16.1's last matrix row — "WebSocket client
+disconnects mid-stream: server survives, no leak" — had no server to survive.
+
+### 1. One hub per process, published into after commit
+
+`services/live.LiveHub` lives on the `Runtime`. Ingest's route publishes **after** the transaction
+that recorded the verdicts has committed (`publish_outcome`), so no client ever sees a verdict or
+an alert change that was then rolled back. `apply_alerting` now returns an `AlertingOutcome`
+(raised, closed) instead of publishing itself for the same reason, and `IngestOutcome` carries the
+changed alert ids out of the transaction. Verdicts are published first, in observed order; then
+each changed alert, re-read so the frame carries its committed state — including `closed_at`, so
+the stream shows an alert closing, not only opening. `publish_outcome` is a service function rather
+than route code because 6b's simulator ingests without going through the route.
+
+### 2. Publishing never waits; dropped frames are visible
+
+Each subscription has a bounded queue. When a client falls behind, the **oldest** frame is dropped
+and counted. Blocking instead would let one idle browser tab stall ingest for the whole network.
+Frames are numbered per subscription *at publish time*, dropped ones included, so the client sees
+exactly the gap `LiveFrame.sequence` has promised since Day 2 ("gaps mean dropped frames"). The
+capacity and heartbeat interval are constants in `services/live.py`, not measurements.
+
+### 3. The subscription is released however the connection ends
+
+The socket runs two tasks — relay frames (with a heartbeat after silence), and wait for the client
+to leave — and whichever ends first ends the connection. The unsubscribe is in a `finally`. A test
+disconnects mid-stream and asserts the handler finished cleanly, the hub holds no subscribers, and
+a later publish to nobody succeeds: §16.1's row, automated.
+
+### 4. A refused reading broadcasts nothing
+
+A row ingest refuses to score produces no frame — not a NORMAL, not a placeholder. The live stream
+inherits ingest's rule (ADR-0055) that nothing is said about a reading that was not assessed.

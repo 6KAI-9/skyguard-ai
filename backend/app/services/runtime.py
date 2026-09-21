@@ -17,12 +17,13 @@ has ever run.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from app.services.live import LiveHub
 from app.services.registry import ModelBundle, load_bundle
 
 
@@ -44,6 +45,11 @@ class Runtime:
     #: words an operator can act on.
     bundle: ModelBundle | None = None
     bundle_error: str | None = None
+
+    #: The live hub (ADR-0063). Frozen does not mean immutable all the way down:
+    #: the hub's subscriber set changes as sockets come and go, but *which* hub
+    #: every request publishes into is fixed for the process.
+    live: LiveHub = field(default_factory=LiveHub)
 
 
 def load_bundle_or_reason(model_dir: Path) -> tuple[ModelBundle | None, str | None]:

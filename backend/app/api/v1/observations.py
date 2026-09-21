@@ -26,6 +26,7 @@ from app.services.ingest import NoModelLoadedError
 # function is also called `ingest` -- but an alias costs one line and the freeze
 # costs a regeneration nobody asked for. Do not "clean this up" (section 15.1).
 from app.services.ingest import ingest as ingest_rows
+from app.services.live import publish_outcome
 
 router = APIRouter(prefix="/observations", tags=["observations"])
 
@@ -59,6 +60,15 @@ async def ingest(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
         ) from error
+
+    # After the commit inside `ingest_rows`, never before: a live client must not
+    # see a verdict that was rolled back (ADR-0063).
+    await publish_outcome(
+        runtime.live,
+        session,
+        verdicts=outcome.verdicts,
+        alert_changes=outcome.alert_changes,
+    )
 
     return IngestResponse(
         verdicts=outcome.verdicts,

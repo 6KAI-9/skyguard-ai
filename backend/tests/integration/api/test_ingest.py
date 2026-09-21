@@ -27,6 +27,7 @@ updating anything.
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -38,6 +39,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from data_acquisition import STATIONS
+from fastapi import FastAPI
 from sqlalchemy import Engine, text
 
 from app.db.repositories import as_utc
@@ -60,6 +62,7 @@ from app.eval.baselines import select_threshold
 from app.schemas.common import EvidenceChannel
 from app.schemas.inference import InferenceVerdict
 from app.services.ingest import CONTEXT_HOURS
+from app.services.live import Subscription
 from app.services.registry import ModelBundle, save_bundle
 from main import create_app
 
@@ -225,11 +228,20 @@ def _store_history(engine: Engine, frame: pl.DataFrame) -> None:
 
 @asynccontextmanager
 async def _serving(database_url: str, model_dir: Path) -> AsyncIterator[httpx.AsyncClient]:
+    async with _serving_app(database_url, model_dir) as (client, _):
+        yield client
+
+
+@asynccontextmanager
+async def _serving_app(
+    database_url: str, model_dir: Path
+) -> AsyncIterator[tuple[httpx.AsyncClient, FastAPI]]:
+    """As `_serving`, and the app too — for a test that listens on its live hub."""
     app = create_app(database_url=database_url, model_dir=model_dir)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://skyguard.test") as c:
-            yield c
+            yield c, app
 
 
 def _payload(row: dict[str, object]) -> dict[str, object]:
@@ -850,3 +862,65 @@ async def test_a_refused_reading_writes_no_health(
 
     assert len(response.json()["rejected"]) == 1
     assert _health_rows(engine) == []
+
+
+# ---------------------------------------------------------------------------
+# What ingest committed is published live (P7.6a, ADR-0063)
+# ---------------------------------------------------------------------------
+
+
+def _published(subscription: Subscription) -> list[dict[str, object]]:
+    frames = []
+    while not subscription.queue.empty():
+        frames.append(json.loads(subscription.queue.get_nowait()))
+    return frames
+
+
+async def test_a_scored_reading_is_published_as_a_verdict_frame(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
+) -> None:
+    url, engine = database
+    _store_history(engine, clean[:-1])
+    arriving = clean[-1].to_dicts()[0]
+
+    async with _serving_app(url, bundle_dir) as (client, app):
+        subscription = app.state.runtime.live.subscribe()
+        await client.post("/api/v1/observations", json={"observations": [_payload(arriving)]})
+
+    frames = _published(subscription)
+    assert [frame["kind"] for frame in frames] == ["verdict"]
+    verdict = InferenceVerdict.model_validate(frames[0]["verdict"])
+    assert verdict.timestamp == arriving["time"]
+
+
+async def test_a_raised_alert_is_published_after_its_verdict(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
+) -> None:
+    url, engine = database
+    _store_history(engine, clean[:-1])
+    arriving = _with_spike(clean, at=clean.height - 1, delta=20.0)[-1].to_dicts()[0]
+
+    async with _serving_app(url, bundle_dir) as (client, app):
+        subscription = app.state.runtime.live.subscribe()
+        await client.post("/api/v1/observations", json={"observations": [_payload(arriving)]})
+
+    with engine.connect() as conn:
+        alert_id = conn.execute(text("SELECT id FROM alerts")).scalar_one()
+
+    frames = _published(subscription)
+    assert [frame["kind"] for frame in frames] == ["verdict", "alert"]
+    assert frames[1]["alert"]["id"] == alert_id  # type: ignore[index]
+
+
+async def test_a_refused_reading_publishes_nothing(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
+) -> None:
+    """Nothing was said, so nothing is broadcast — not even a NORMAL."""
+    url, _ = database
+    arriving = clean[-1].to_dicts()[0]
+
+    async with _serving_app(url, bundle_dir) as (client, app):
+        subscription = app.state.runtime.live.subscribe()
+        await client.post("/api/v1/observations", json={"observations": [_payload(arriving)]})
+
+    assert _published(subscription) == []

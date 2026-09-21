@@ -30,7 +30,7 @@ would suggest the row was discarded.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -85,6 +85,10 @@ class IngestOutcome:
     verdicts: list[InferenceVerdict]
     accepted: int
     rejected: list[RejectedObservation]
+    #: Alerts raised or closed by this batch, in the order it happened. Carried
+    #: out of the transaction so they are published only once committed
+    #: (ADR-0063).
+    alert_changes: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -148,6 +152,7 @@ async def ingest(
         )
 
     verdicts: dict[int, InferenceVerdict] = {}
+    alert_changes: list[str] = []
     for station_id, rows in stored.items():
         await _score_station(
             session,
@@ -157,6 +162,7 @@ async def ingest(
             observations=observations,
             verdicts=verdicts,
             rejected=rejected,
+            alert_changes=alert_changes,
         )
 
     await session.commit()
@@ -165,6 +171,7 @@ async def ingest(
         verdicts=[verdicts[index] for index in sorted(verdicts)],
         accepted=len(verdicts),
         rejected=sorted(rejected, key=lambda row: row.index),
+        alert_changes=alert_changes,
     )
 
 
@@ -181,6 +188,7 @@ async def _score_station(
     observations: list[ObservationIn],
     verdicts: dict[int, InferenceVerdict],
     rejected: list[RejectedObservation],
+    alert_changes: list[str],
 ) -> None:
     """Score one station's newly stored rows, or say why they cannot be."""
     if station_id not in bundle.stations:
@@ -282,13 +290,16 @@ async def _score_station(
         # a run of flags becomes -- one alert per episode, closed on recovery --
         # is alerting's decision (ADR-0062), not detection's.
         if bundle.threshold is not None:
-            await apply_alerting(
+            changed = await apply_alerting(
                 session,
                 verdict_id=verdict_id,
                 verdict=verdict,
                 threshold=bundle.threshold,
                 model_version=bundle.version,
             )
+            if changed.raised is not None:
+                alert_changes.append(changed.raised)
+            alert_changes.extend(changed.closed)
 
     # §12.3's health is a property of the window just scored, so it is written
     # once per variable at the window's last instant -- never once per row,

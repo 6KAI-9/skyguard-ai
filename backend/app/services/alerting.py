@@ -22,6 +22,7 @@ its instant is the reading's, so replaying history closes where it did live.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import text
@@ -37,6 +38,20 @@ from app.schemas.inference import InferenceVerdict
 #: recovered sensor's alert open for longer. On the hourly grid, three is three
 #: scored hours of the variable behaving.
 CLEAN_VERDICTS_TO_CLOSE = 3
+
+
+@dataclass(frozen=True)
+class AlertingOutcome:
+    """Which alerts one verdict changed: the one it raised, and any it closed.
+
+    Returned rather than published from here, because this runs inside the
+    ingest transaction and a live client must never see a change that is then
+    rolled back (ADR-0063). The caller publishes after commit.
+    """
+
+    raised: str | None = None
+    closed: tuple[str, ...] = ()
+
 
 _OPEN_ALERTS = text(
     "SELECT a.id, a.station_id, a.faulty_variable, a.raised_at FROM alerts a "
@@ -72,8 +87,8 @@ async def apply_alerting(
     verdict: InferenceVerdict,
     threshold: float,
     model_version: str,
-) -> str | None:
-    """Raise, extend or close alerts for one stored verdict. Returns a new alert's id.
+) -> AlertingOutcome:
+    """Raise, extend or close alerts for one stored verdict, and say which changed.
 
     Must be called in the order the readings were observed: a closure counts
     the verdicts that follow a flag, so running it out of order would count a
@@ -89,17 +104,21 @@ async def apply_alerting(
     if flagged and not any(alert.faulty_variable == key for alert in open_alerts):
         raised = await raise_alert(session, verdict_id=verdict_id, verdict=verdict)
 
+    closed: list[str] = []
     for alert in open_alerts:
         if flagged and alert.faulty_variable == key:
             continue  # this verdict extends the episode; it cannot also end it
-        await _close_if_recovered(session, alert, threshold=threshold, model_version=model_version)
+        if await _close_if_recovered(
+            session, alert, threshold=threshold, model_version=model_version
+        ):
+            closed.append(str(alert.id))
 
-    return raised
+    return AlertingOutcome(raised=raised, closed=tuple(closed))
 
 
 async def _close_if_recovered(
     session: AsyncSession, alert: Any, *, threshold: float, model_version: str
-) -> None:
+) -> bool:
     """Write the closure once enough verdicts have followed the variable's last flag."""
     parameters: dict[str, Any] = {
         "station_id": alert.station_id,
@@ -130,12 +149,14 @@ async def _close_if_recovered(
             },
         )
     ]
-    if len(clean) == CLEAN_VERDICTS_TO_CLOSE:
-        await session.execute(
-            _CLOSE,
-            {
-                "alert_id": alert.id,
-                "closed_at": clean[-1],
-                "clean_verdicts": CLEAN_VERDICTS_TO_CLOSE,
-            },
-        )
+    if len(clean) < CLEAN_VERDICTS_TO_CLOSE:
+        return False
+    await session.execute(
+        _CLOSE,
+        {
+            "alert_id": alert.id,
+            "closed_at": clean[-1],
+            "clean_verdicts": CLEAN_VERDICTS_TO_CLOSE,
+        },
+    )
+    return True

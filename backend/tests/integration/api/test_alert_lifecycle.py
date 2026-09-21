@@ -32,7 +32,7 @@ from app.api.v1 import fixtures
 from app.db.repositories.verdicts import store_verdict
 from app.schemas.common import Variable, severity_for_score
 from app.schemas.inference import InferenceVerdict
-from app.services.alerting import CLEAN_VERDICTS_TO_CLOSE, apply_alerting
+from app.services.alerting import CLEAN_VERDICTS_TO_CLOSE, AlertingOutcome, apply_alerting
 from main import app
 
 STATION = "AWS-001"
@@ -78,7 +78,7 @@ async def _hour(
         verdict_id = await store_verdict(
             session, observation_id=int(observation_id), verdict=verdict, model_version=VERSION
         )
-        raised = await apply_alerting(
+        outcome = await apply_alerting(
             session,
             verdict_id=verdict_id,
             verdict=verdict,
@@ -86,7 +86,17 @@ async def _hour(
             model_version=VERSION,
         )
         await session.commit()
-    return raised
+    _outcomes.append(outcome)
+    return outcome.raised
+
+
+#: Every alerting outcome in this test, in order — reset per test by the fixture.
+_outcomes: list[AlertingOutcome] = []
+
+
+@pytest.fixture(autouse=True)
+def _fresh_outcomes() -> None:
+    _outcomes.clear()
 
 
 async def _alerts() -> list[tuple[str, str | None]]:
@@ -259,3 +269,12 @@ async def test_the_detail_reports_closure_too() -> None:
         body = (await client.get(f"/api/v1/alerts/{closed}")).json()
 
     assert body["alert"]["closed_at"] is not None
+
+
+async def test_the_closing_verdict_reports_which_alert_it_closed() -> None:
+    """The live stream publishes a closure, so alerting must say which alert closed."""
+    raised = await _hour(0, FLAG)
+    for index in range(1, CLEAN_VERDICTS_TO_CLOSE + 1):
+        await _hour(index, CLEAN)
+
+    assert [outcome.closed for outcome in _outcomes] == [()] * CLEAN_VERDICTS_TO_CLOSE + [(raised,)]
