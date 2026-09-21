@@ -5722,3 +5722,55 @@ a later publish to nobody succeeds: §16.1's row, automated.
 
 A row ingest refuses to score produces no frame — not a NORMAL, not a placeholder. The live stream
 inherits ingest's rule (ADR-0055) that nothing is said about a reading that was not assessed.
+
+## ADR-0064 — the stream simulator replays the committed demo year through ingest
+
+**Date:** 2026-09-22
+
+**Status:** Accepted. P7.6b, the second of three P7.6 units. The human decided the simulator
+runs **in-process and config-gated** (off by default and in tests); this ADR records how.
+**Does not move the published contract.**
+
+**Context.** §19's demo is a live stream, and §3 forbids the internet in it. Nothing loaded vendored
+readings into the database — only stations are seeded — so the first reading anything streamed
+would be refused by ingest for want of `CONTEXT_HOURS` of history (ADR-0055).
+
+### 1. The source is the committed station-year, replayed through ingest
+
+`services/stream.StreamSimulator` reads one station's Parquet — by default
+`data/demo/AWS-001-2024.parquet` (§6.3) — and sends it a reading at a time through the same
+`ingest` a real station's readings go through, then `publish_outcome` (ADR-0063). It scores
+nothing itself. A file holding more than one station is refused: interleaving two is a replay of
+neither. Readings keep their **recorded timestamps**; restamped to "now", a 2024 reading's weather
+would sit under a date it never happened on and every cyclic feature would judge the wrong season.
+
+### 2. It backfills context, unscored, before it streams
+
+The first `CONTEXT_HOURS` readings of the file are stored directly, never scored — they are the
+record the stream is judged against, not part of it. The first streamed reading is therefore one
+ingest can score. `CONTEXT_HOURS` is ingest's own, derived from the feature library, so this moves
+with it.
+
+### 3. It resumes rather than replays, and stops at the end
+
+Observations are append-only (ADR-0005), so the simulator starts after the latest instant already
+stored for its station; a restart continues the stream. At the end of its file it stops — wrapping
+around would resend recorded instants, which ingest refuses as duplicates.
+
+### 4. It starts only when it could be scored, and a failure says why
+
+`SKYGUARD_SIMULATOR_ENABLED` (default false), `SKYGUARD_SIMULATOR_SOURCE` and
+`SKYGUARD_SIMULATOR_INTERVAL_SECONDS` configure it; `create_app(stream=...)` overrides them. It is
+not started with no bundle loaded, a source that cannot be read, or a station the bundle holds no
+fitted state for — a stream of refusals is not a demo — and each reason is logged. It runs as a task
+on the serving loop, cancelled before the engine is disposed. A failure mid-stream stops it and is
+logged with its traceback, never left inside an unawaited task. `Runtime.stream` is the simulator
+or None: the question 6c's inject asks before answering 409.
+
+The pace (two seconds per recorded hour) is a constant for watching, not a measurement.
+
+**Known limits, recorded not decided.** The backend image copies only `backend/`: it ships neither
+`data/demo/`, a bundle, nor a station seed step, so the simulator runs locally today and not yet
+under `docker compose up` — P9's packaging work. And the channels are fitted on the whole of
+`data/raw/`, which contains the demo year, so the replay demonstrates the pipeline, not
+out-of-sample skill; no benchmark number is drawn from it.

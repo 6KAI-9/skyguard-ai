@@ -2058,7 +2058,7 @@ remaining is plumbing rather than engine work.
       newest-first). **Known limit, recorded not decided:** an alert shows its episode's *opening*
       severity; surfacing the worst severity in an episode is a read-side follow-up.
 - [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path),
-      at **1 of 3**. **Split by the human into three commits**; also decided: the simulator runs
+      at **2 of 3**. **Split by the human into three commits**; also decided: the simulator runs
       **in-process, config-gated** (off by default and in tests), and `POST /faultlab/inject`
       with no stream running is **refused with 409**.
   - [x] **P7.6a — the live hub and the real `/ws/live`** (`services/live.py`, `api/v1/ws.py`,
@@ -2070,10 +2070,15 @@ remaining is plumbing rather than engine work.
         leak" is now automated. A refused reading broadcasts nothing. `apply_alerting` returns an
         `AlertingOutcome`. Green: 7 tests in `test_live.py`, 3 in `test_ingest.py`, 1 in
         `test_alert_lifecycle.py`; contract unchanged.
-  - [ ] **P7.6b — the stream simulator.** Replays vendored Parquet through ingest, in-process,
-        config-gated. **Nothing loads vendored readings into the database yet** — only stations
-        are seeded — so it must first backfill `CONTEXT_HOURS` of context, unscored, before it
-        can stream anything scoreable. Publishes through `publish_outcome`.
+  - [x] **P7.6b — the stream simulator** (`services/stream.py`, `SKYGUARD_SIMULATOR_*` settings,
+        the lifespan in `main.py`), **ADR-0064**. Replays one station's Parquet — the committed
+        `data/demo/` year by default — through `ingest` and `publish_outcome`, recorded timestamps
+        kept. Backfills `CONTEXT_HOURS` unscored first; resumes after what is stored; stops at the
+        end of its file. Not started without a bundle able to score its station (reason logged);
+        a mid-stream failure stops it and is logged. `Runtime.stream` is the simulator or None.
+        Green: 14 tests in `test_stream.py`. **Known limit:** the backend image ships no
+        `data/demo/`, bundle or station seed, so the stream runs locally, not yet under
+        `docker compose up` — P9.
   - [ ] **P7.6c — FaultLab inject into the running stream**, scenarios from the real YAML, and
         the retirement of `fixtures.STATIONS_BY_ID`. 409 when no stream is running.
 - [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
@@ -2090,11 +2095,11 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 **Current (2026-09-21): P7 is 7 of 9. P7.4 and P7.5 are complete.** Every read endpoint serves the
 record (ADR-0059 to ADR-0061), and the alert stream is one alert per fault episode per variable,
-closed after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (ADR-0062). **P7.6 is under way at 1 of 3:**
-the live socket relays what ingest commits (ADR-0063). **Next is P7.6b, the stream simulator** —
-in-process, config-gated, replaying vendored Parquet through ingest after backfilling
-`CONTEXT_HOURS` of context — then **P7.6c**, FaultLab inject into the running stream (409 when none
-is running), which retires `fixtures.STATIONS_BY_ID`. Then **P7.7**, the phase-end
+closed after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (ADR-0062). **P7.6 is under way at 2 of 3:**
+the live socket relays what ingest commits (ADR-0063), and the stream simulator replays the demo
+year through ingest (ADR-0064). **Next is P7.6c**, FaultLab inject into the running stream (409
+when `Runtime.stream` is None or not running), which retires `fixtures.STATIONS_BY_ID`. Then
+**P7.7**, the phase-end
 review, which carries the `services/inference.py` split, and the P7 gate and tag.
 
 **Two contract moves this session are breaking for generated clients** (ADR-0060, ADR-0061): five

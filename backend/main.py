@@ -16,6 +16,8 @@ at `/api/v1/health` by P7.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -25,7 +27,9 @@ from fastapi import FastAPI
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.db.session import create_async_engine_for, session_factory
+from app.services.live import LiveHub
 from app.services.runtime import Runtime, load_bundle_or_reason
+from app.services.stream import StreamConfig, build_stream
 
 #: The frozen contract's version string (§15.1, Day 2). It is the OpenAPI
 #: document's `info.version`, so bumping it is a contract event: the committed
@@ -33,7 +37,21 @@ from app.services.runtime import Runtime, load_bundle_or_reason
 API_VERSION = "1.0.0"
 
 
-def create_app(*, database_url: str | None = None, model_dir: Path | None = None) -> FastAPI:
+def _configured_stream() -> StreamConfig | None:
+    """The simulator `settings` ask for, or None — it is off unless enabled (ADR-0064)."""
+    if not settings.simulator_enabled:
+        return None
+    return StreamConfig(
+        source=settings.simulator_source, interval_seconds=settings.simulator_interval_seconds
+    )
+
+
+def create_app(
+    *,
+    database_url: str | None = None,
+    model_dir: Path | None = None,
+    stream: StreamConfig | None = None,
+) -> FastAPI:
     """Build an application bound to one database and one bundle directory.
 
     A factory rather than a module-level singleton because P7.4 gives handlers
@@ -44,6 +62,7 @@ def create_app(*, database_url: str | None = None, model_dir: Path | None = None
     """
     resolved_url = database_url or settings.database_url
     resolved_model_dir = model_dir or settings.model_dir
+    resolved_stream = stream or _configured_stream()
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -59,16 +78,31 @@ def create_app(*, database_url: str | None = None, model_dir: Path | None = None
         engine = create_async_engine_for(resolved_url)
         bundle, bundle_error = load_bundle_or_reason(resolved_model_dir)
 
+        sessions = session_factory(engine)
+        hub = LiveHub()
+        # The simulator runs in-process, as a task on the serving loop (ADR-0064):
+        # it publishes into the same hub the sockets drain, with no broker between.
+        simulator = build_stream(resolved_stream, bundle=bundle, sessions=sessions, hub=hub)
+
         application.state.runtime = Runtime(
             engine=engine,
-            session_factory=session_factory(engine),
+            session_factory=sessions,
             model_dir=resolved_model_dir,
             bundle=bundle,
             bundle_error=bundle_error,
+            live=hub,
+            stream=simulator,
         )
+        streaming = None if simulator is None else asyncio.create_task(simulator.run())
         try:
             yield
         finally:
+            # Stopped before the engine is disposed, so no step is left holding a
+            # session on a pool that no longer exists.
+            if streaming is not None:
+                streaming.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await streaming
             await engine.dispose()
 
     application = FastAPI(

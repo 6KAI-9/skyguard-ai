@@ -47,6 +47,26 @@ class Settings(BaseSettings):
         ),
     )
 
+    simulator_enabled: bool = Field(
+        default=False,
+        description=(
+            "Replay `simulator_source` through ingest while serving (ADR-0064). Off by "
+            "default and in tests: a stream nobody asked for would write to whatever "
+            "database the process is pointed at."
+        ),
+    )
+
+    simulator_source: Path = Field(
+        default=Path("data/demo/AWS-001-2024.parquet"),
+        description="One station's recorded Parquet; the committed demo year by default (§6.3).",
+    )
+
+    simulator_interval_seconds: float = Field(
+        default=2.0,
+        ge=0.0,
+        description="Seconds between replayed readings. A pace for watching, not a measurement.",
+    )
+
     @property
     def sync_database_url(self) -> str:
         """The same database, spelled for a synchronous driver.
