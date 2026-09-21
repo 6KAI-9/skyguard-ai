@@ -33,6 +33,10 @@ class AlertSummary(ContractModel):
     anomaly_score: float = Field(ge=0.0, le=1.0)
     acknowledged: bool = False
     human_decision: HumanDecision | None = None
+    #: When the episode ended: the reading that completed the clean run
+    #: (ADR-0062). Null while the alert is open. Derived from `alert_closures`,
+    #: never stored on the alert, which §13.3 keeps exactly as raised.
+    closed_at: datetime | None = None
 
 
 class AlertList(ContractModel):

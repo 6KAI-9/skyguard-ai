@@ -180,6 +180,16 @@ class HumanDecision(StrEnum):
     FALSE_ALARM = "false_alarm"
 
 
+class AlertStatus(StrEnum):
+    """Whether an alert's episode has ended (ADR-0062). A filter, not a stored column.
+
+    Closure is a row in `alert_closures`, so "open" means "no closure row yet".
+    """
+
+    OPEN = "open"
+    CLOSED = "closed"
+
+
 def severity_for_score(score: float) -> Severity:
     """Map a fused anomaly score onto its §11.1 display band.
 

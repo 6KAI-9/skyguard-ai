@@ -104,6 +104,15 @@
         "title": "AlertList",
         "type": "object"
       },
+      "AlertStatus": {
+        "description": "Whether an alert's episode has ended (ADR-0062). A filter, not a stored column.\n\nClosure is a row in `alert_closures`, so \"open\" means \"no closure row yet\".",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "AlertStatus",
+        "type": "string"
+      },
       "AlertSummary": {
         "additionalProperties": false,
         "description": "One row of the alert stream (§15.2 Command Centre).",
@@ -118,6 +127,18 @@
             "minimum": 0.0,
             "title": "Anomaly Score",
             "type": "number"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
           },
           "faulty_variable": {
             "anyOf": [
@@ -1984,6 +2005,24 @@
                 }
               ],
               "title": "Until"
+            }
+          },
+          {
+            "description": "open: the episode has not ended; closed: it has (ADR-0062)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AlertStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "open: the episode has not ended; closed: it has (ADR-0062)",
+              "title": "Status"
             }
           }
         ],

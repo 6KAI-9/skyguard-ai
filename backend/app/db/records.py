@@ -201,6 +201,34 @@ class Alert(Base):
     )
 
 
+class AlertClosure(Base):
+    """When an alert ended, and how many clean verdicts ended it. Append-only.
+
+    Migration `0003`, ADR-0062. `alerts` cannot carry its own end: a nullable
+    `closed_at` there could only be filled by the UPDATE §13.3 forbids. At most
+    one closure per alert — a relapse after closure is a new episode and a new
+    alert, never a reopened one.
+    """
+
+    __tablename__ = "alert_closures"
+
+    id: Mapped[int] = mapped_column(PrimaryKeyInt, primary_key=True, autoincrement=True)
+    alert_id: Mapped[str] = mapped_column(ForeignKey("alerts.id"), unique=True)
+
+    #: The instant of the verdict that completed the clean run: a reading's
+    #: time, so a replay of history closes where it did live.
+    closed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    clean_verdicts: Mapped[int] = mapped_column(Integer)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    alert: Mapped[Alert] = relationship()
+
+    __table_args__ = (
+        CheckConstraint("clean_verdicts > 0", name="ck_alert_closures_clean_verdicts"),
+    )
+
+
 class SensorHealthSample(Base):
     """One point of §12.3's health series, per station per variable. Append-only.
 

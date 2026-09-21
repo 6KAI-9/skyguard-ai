@@ -4,8 +4,9 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 6 of 9 items.
-P7.4 is complete: every read endpoint serves the record (ADR-0056, ADR-0058 to ADR-0061).** The engine's serving path is complete, has somewhere to write, and now
+**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 7 of 9 items.
+P7.4 and P7.5 are complete: every read endpoint serves the record (ADR-0056, ADR-0058 to
+ADR-0061), and an alert is a fault episode that closes on recovery (ADR-0062).** The engine's serving path is complete, has somewhere to write, and now
 writes. `services/registry.py` takes the fit out of the request path (**ADR-0049**),
 `scripts/train_bundle.py` fills the bundle by composing the benchmarks' own decisions
 (**ADR-0050**), and `services/inference.py` produces the frozen `InferenceVerdict` end to end
@@ -1725,7 +1726,7 @@ first half stands and is P7's real exit. **Resolved 2026-09-21 by human decision
 first half and carry the smoke test into P8's ledger rather than hold the tag — see the phase
 header. Do not cut the tag until the API is fully wired (P7.4c-2, P7.5, P7.6, P7.7).
 
-**6 of 9 — P7.4 is complete** (P7.2 split into 2a and 2b when the corrector turned out
+**7 of 9 — P7.4 and P7.5 are complete** (P7.2 split into 2a and 2b when the corrector turned out
 to need fitted state of its own — see ADR-0051 §4; P7.4 split into 4a, 4b and 4c on the same
 precedent — see ADR-0054). **The denominator was 8 and is 9**: the list below has carried nine
 top-level checkboxes since P7.4 was split, and the total was never re-counted — the same drift that
@@ -2042,8 +2043,20 @@ remaining is plumbing rather than engine work.
           and recorded in ADR-0059 §4 so neither is taken for a decision: the outlook's interval
           (no column; §20.1 needs it the moment a surface shows time-to-threshold) and the
           temporal forecast behind history's `expected`.
-- [ ] **P7.5 — alerting and the feedback loop.** `POST /alerts/{id}/feedback` writes a `feedback`
-      row; it does not edit history either (§13.3).
+- [x] **P7.5 — alerting and the feedback loop.** `POST /alerts/{id}/feedback` writes a `feedback`
+      row; it does not edit history either (§13.3). **The feedback half shipped with P7.4c-1
+      (ADR-0056); the alerting half is ADR-0062, three human decisions.** One alert per fault
+      **episode per faulty variable** — a flag on a variable with an open alert extends it; an
+      alert **closes after `CLEAN_VERDICTS_TO_CLOSE` consecutive verdicts** at the station with no
+      flag on its variable (counted in verdicts, never wall hours; a relapse restarts the count; a
+      flag after closure is a new alert). Closure is a row in the new append-only
+      `alert_closures` table (migration `0003`), never an UPDATE; `AlertSummary.closed_at` and
+      `GET /alerts?status=open|closed` are derived from it — **additive** contract changes only.
+      `services/alerting.py` owns the rule; ingest now alerts in **observed** order. Detection is
+      unchanged: FAR stays a per-flag number, and **an alert count is not a FAR**.
+      Green: 14 tests in `test_alert_lifecycle.py`, 1 in `test_ingest.py` (a batch sent
+      newest-first). **Known limit, recorded not decided:** an alert shows its episode's *opening*
+      severity; surfacing the worst severity in an episode is a read-side follow-up.
 - [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path).
 - [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
       **Carried in for it:** `services/inference.py` is past the 400-line module ceiling (it was
@@ -2057,14 +2070,13 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 ## Next action
 
-**Current (2026-09-21): P7 is 6 of 9. P7.4 is complete — every read endpoint serves the record,
-and no station route answers from `fixtures.py`.** ADR-0059 gave §12.3's health a writer; ADR-0060
-and ADR-0061 made the station surfaces read it, with null (never an invented default) wherever a
-source is empty. **The next unit is P7.5, alerting and the feedback loop:** `POST
-/alerts/{id}/feedback` writes a `feedback` row, and `acknowledged`/`human_decision` are derived
-from the latest one (ADR-0053 §2 — see the P7.3 carry-over below). Then P7.6 (stream simulator,
-WebSocket, FaultLab inject — which also retires `fixtures.STATIONS_BY_ID`) and P7.7 (the phase-end
-review, which carries the `services/inference.py` split).
+**Current (2026-09-21): P7 is 7 of 9. P7.4 and P7.5 are complete.** Every read endpoint serves the
+record (ADR-0059 to ADR-0061), and the alert stream is one alert per fault episode per variable,
+closed after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (ADR-0062). **The next unit is P7.6 — the
+stream simulator, the WebSocket (`/api/v1/ws/live`) and the FaultLab inject button** (§19's demo
+path), which also retires `fixtures.STATIONS_BY_ID`. §16.1's last matrix row — "WebSocket client
+disconnects mid-stream: server survives, no leak" — lands there. Then **P7.7**, the phase-end
+review, which carries the `services/inference.py` split, and the P7 gate and tag.
 
 **Two contract moves this session are breaking for generated clients** (ADR-0060, ADR-0061): five
 fields became nullable. There is no frontend code consuming them yet, but anyone generating a

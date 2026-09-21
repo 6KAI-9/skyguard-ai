@@ -28,7 +28,7 @@ from app.schemas.alerts import (
     AlertFeedbackAck,
     AlertList,
 )
-from app.schemas.common import RootCauseType, Severity, Variable
+from app.schemas.common import AlertStatus, RootCauseType, Severity, Variable
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
@@ -46,6 +46,10 @@ async def list_alerts(
     variable: Annotated[Variable | None, Query()] = None,
     since: Annotated[datetime | None, Query()] = None,
     until: Annotated[datetime | None, Query()] = None,
+    status: Annotated[
+        AlertStatus | None,
+        Query(description="open: the episode has not ended; closed: it has (ADR-0062)"),
+    ] = None,
 ) -> AlertList:
     """Every filter §15.1 names, applied in one pass.
 
@@ -61,6 +65,7 @@ async def list_alerts(
         variable=variable,
         since=since,
         until=until,
+        status=status,
     )
     return AlertList(alerts=selected, total=len(selected))
 

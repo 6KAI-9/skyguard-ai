@@ -560,6 +560,50 @@ async def test_an_alert_is_raised_for_a_flagged_reading_and_points_at_its_verdic
     assert alerts[0].severity == verdict.anomaly.severity.value
 
 
+async def test_a_run_of_flagged_readings_is_one_alert_raised_at_the_first(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path, bundle: ModelBundle
+) -> None:
+    """P7.5 (ADR-0062): ingest hands flags to alerting, in the order they were observed.
+
+    Two spikes on one variable with one clean reading between them are one fault
+    episode: a single clean verdict is short of `CLEAN_VERDICTS_TO_CLOSE`. The
+    readings are submitted **newest first** — alerting counts what follows a
+    flag, so it must run in observed order, and the alert must be raised at the
+    earlier spike.
+    """
+    url, engine = database
+    _store_history(engine, clean[:-3])
+
+    spiked = _with_spike(
+        _with_spike(clean, at=clean.height - 3, delta=20.0), at=clean.height - 1, delta=20.0
+    )
+    arriving = spiked[-3:].to_dicts()
+
+    async with _serving(url, bundle_dir) as client:
+        response = await client.post(
+            "/api/v1/observations",
+            json={"observations": [_payload(row) for row in reversed(arriving)]},
+        )
+
+    verdicts = {
+        v.timestamp: v
+        for v in (InferenceVerdict.model_validate(raw) for raw in response.json()["verdicts"])
+    }
+    spikes = [verdicts[arriving[0]["time"]], verdicts[arriving[2]["time"]]]
+    assert all(v.anomaly.score >= (bundle.threshold or 0.0) for v in spikes), (
+        "fixture assumption: both injected spikes must be flagged"
+    )
+    assert spikes[0].root_cause.faulty_variable == spikes[1].root_cause.faulty_variable, (
+        "fixture assumption: both spikes must be attributed to the same variable"
+    )
+
+    with engine.connect() as conn:
+        alerts = conn.execute(text("SELECT raised_at FROM alerts")).all()
+
+    assert len(alerts) == 1
+    assert as_utc(alerts[0].raised_at) == arriving[0]["time"]
+
+
 async def test_a_clean_reading_raises_no_alert(
     database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
 ) -> None:

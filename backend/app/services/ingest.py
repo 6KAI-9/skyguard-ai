@@ -43,7 +43,7 @@ from app.db.repositories.observations import (
     load_window,
     store_observation,
 )
-from app.db.repositories.verdicts import raise_alert, store_verdict
+from app.db.repositories.verdicts import store_verdict
 from app.engine.features.rolling import (
     MINIMUM_WINDOW_COVERAGE,
     ROLLING_WINDOWS_HOURS,
@@ -53,6 +53,7 @@ from app.engine.features.temporal import LAG_HOURS
 from app.eval.harness import on_regular_hourly_grid
 from app.schemas.inference import InferenceVerdict
 from app.schemas.observations import ObservationIn, RejectedObservation
+from app.services.alerting import apply_alerting
 from app.services.inference import infer_window
 from app.services.registry import ModelBundle
 
@@ -258,7 +259,11 @@ async def _score_station(
     scored = infer_window(frame, station_id=station_id, bundle=bundle)
     answers = {verdict.timestamp: verdict for verdict in scored.verdicts}
 
-    for row in rows:
+    # Observed order, not submission order: alerting counts the verdicts that
+    # follow a flag (ADR-0062), so a batch sent newest-first must still be
+    # alerted on oldest-first or a closure would count readings "after" a flag
+    # that were in fact before it.
+    for row in sorted(rows, key=lambda stored: stored.observed_at):
         verdict = answers.get(row.observed_at)
         if verdict is None:  # pragma: no cover - the grid spans every stored row
             continue
@@ -273,9 +278,17 @@ async def _score_station(
         # ADR-0051's serving rule, reused rather than restated: the flag is read
         # off the damped score at the bundle's ungated operating point. Every
         # false-alarm number in `benchmarks/results/` describes that decision,
-        # so alerting on anything else would not be the measured system.
-        if bundle.threshold is not None and verdict.anomaly.score >= bundle.threshold:
-            await raise_alert(session, verdict_id=verdict_id, verdict=verdict)
+        # so alerting on anything else would not be the measured system. What
+        # a run of flags becomes -- one alert per episode, closed on recovery --
+        # is alerting's decision (ADR-0062), not detection's.
+        if bundle.threshold is not None:
+            await apply_alerting(
+                session,
+                verdict_id=verdict_id,
+                verdict=verdict,
+                threshold=bundle.threshold,
+                model_version=bundle.version,
+            )
 
     # §12.3's health is a property of the window just scored, so it is written
     # once per variable at the window's last instant -- never once per row,

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.repositories import as_utc
 from app.schemas.alerts import AlertSummary
-from app.schemas.common import HumanDecision, RootCauseType, Severity, Variable
+from app.schemas.common import AlertStatus, HumanDecision, RootCauseType, Severity, Variable
 from app.schemas.inference import InferenceVerdict
 
 #: `acknowledged` and `human_decision` are derived here rather than stored
@@ -40,10 +40,16 @@ _LATEST_FEEDBACK = (
 
 _ALERT_COLUMNS = (
     "a.id, a.station_id, a.raised_at, a.severity, a.root_cause, "
-    "a.faulty_variable, a.anomaly_score, f.decision AS human_decision"
+    "a.faulty_variable, a.anomaly_score, f.decision AS human_decision, c.closed_at"
 )
 
-_FROM = f"FROM alerts a LEFT JOIN feedback f ON f.id = ({_LATEST_FEEDBACK}) "
+#: Closure is its own append-only table (ADR-0062), at most one row per alert.
+_CLOSURE = "LEFT JOIN alert_closures c ON c.alert_id = a.id "
+
+_FROM = f"FROM alerts a LEFT JOIN feedback f ON f.id = ({_LATEST_FEEDBACK}) {_CLOSURE}"
+
+#: `?status=` selects on whether the closure join found a row.
+_STATUS = {AlertStatus.OPEN: "c.id IS NULL", AlertStatus.CLOSED: "c.id IS NOT NULL"}
 
 #: Each filter §15.1 names, as a predicate beside the parameter it binds. Kept
 #: as data rather than as a chain of `if`s so that adding one cannot silently
@@ -75,6 +81,7 @@ async def list_alerts(
     variable: Variable | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
+    status: AlertStatus | None = None,
 ) -> list[AlertSummary]:
     """The alert stream, filtered and newest first.
 
@@ -97,6 +104,8 @@ async def list_alerts(
     }
 
     clauses = [predicate for name, predicate in _FILTERS if supplied[name] is not None]
+    if status is not None:
+        clauses.append(_STATUS[status])
     parameters = {name: value for name, value in supplied.items() if value is not None}
 
     statement = f"SELECT {_ALERT_COLUMNS} {_FROM}"
@@ -128,6 +137,7 @@ def _summary(row: Any) -> AlertSummary:
         anomaly_score=row["anomaly_score"],
         acknowledged=decision is not None,
         human_decision=None if decision is None else HumanDecision(decision),
+        closed_at=None if row["closed_at"] is None else as_utc(row["closed_at"]),
     )
 
 
@@ -138,6 +148,7 @@ async def load_alert(session: AsyncSession, alert_id: str) -> AlertWithVerdict |
         "FROM alerts a "
         "JOIN inference_verdicts v ON v.id = a.verdict_id "
         f"LEFT JOIN feedback f ON f.id = ({_LATEST_FEEDBACK}) "
+        f"{_CLOSURE}"
         "WHERE a.id = :alert_id"
     )
     row = (await session.execute(statement, {"alert_id": alert_id})).mappings().one_or_none()

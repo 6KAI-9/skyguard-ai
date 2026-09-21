@@ -5603,3 +5603,78 @@ list, which also retires `AWS-042` and friends from both routes.
 
 `fixtures.station_detail` is deleted; nothing calls it. `fixtures.STATIONS_BY_ID` stays, because
 FaultLab's inject route still validates against it — that is P7.6's to replace.
+
+## ADR-0062 — an alert is a fault episode, and it closes when the sensor recovers
+
+**Date:** 2026-09-21
+
+**Status:** Accepted — **three human decisions**, taken 2026-09-21. P7.5, the alerting half (the
+feedback route shipped with P7.4c-1, ADR-0056). **Moves the frozen contract additively only**:
+`AlertSummary.closed_at` (nullable), an `AlertStatus` enum, and an optional `?status=` filter on
+`GET /alerts`. No field is removed, retyped or made required, so existing clients keep working.
+Adds migration `0003` (`alert_closures`).
+
+**Context.** Until now `services/ingest.py` raised one alert per flagged verdict and nothing ever
+ended one. A ten-hour drift put ten alerts in the Command Centre; a recovered sensor's alerts stayed
+in the "active" stream for ever. §16.1's matrix asks for the opposite on both counts — "sensor
+recovers after fault window: health recovers, alert closes" — and neither the contract nor the
+schema could say an alert had ended.
+
+### 1. Detection is unchanged; the stream counts episodes
+
+The per-reading flag is still `score >= bundle.threshold` on the damped score (ADR-0051), and every
+false-alarm number in `benchmarks/results/` still describes that flag. What changed is how many
+*alerts* a run of flags becomes. **An alert count is therefore not a false-alarm count**, and must
+not be reported as one: FAR stays a per-flag measurement.
+
+### 2. One alert per episode, per faulty variable (human decision)
+
+While a station has an open alert for a variable, a further flag on that variable extends it and
+writes nothing. A flag on a different variable opens its own alert — a thermometer fault and a
+hygrometer fault are two things to fix and two things an operator may decide differently about.
+"Per station" (one alert whatever the variable) and "per reading" (no grouping) were offered and
+rejected. A flag the tree could not attribute (`faulty_variable` null) is its own key.
+
+The alert keeps the verdict it was raised from — the episode's first flag. Later flags in the
+episode are stored as verdicts and visible in history, but do not update the alert (§13.3), so an
+episode that escalates from WATCH to CRITICAL shows its opening severity. **Recorded as a known
+limit**, not a decision: surfacing an episode's worst severity needs a read-side derivation and is
+not in this unit.
+
+### 3. Closing: after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (human decision)
+
+An open alert closes once `CLEAN_VERDICTS_TO_CLOSE` consecutive verdicts at the station follow the
+last flag on its variable. The value is a **threshold we chose**, stated once in
+`services/alerting.py`: one would let an intermittent fault open and close an alert every hour.
+"First clean verdict" and "health recovers" were offered and rejected — the second because §12.3's
+health is an EWMA and would hold an alert open long after the sensor was fine. This is a deliberate
+reading of the matrix row: the *alert* closes on recovered readings, and health recovers on its own
+schedule beside it.
+
+- **Counted in verdicts, never wall hours.** A station that goes silent has not recovered, it has
+  stopped talking; a clock-based rule would close its alert anyway.
+- **Per variable.** A flag on another variable does not hold this alert open.
+- **A relapse restarts the count**, and a flag after closure is a new episode and a new alert —
+  never a reopened one. `alert_closures.alert_id` is unique for that reason.
+- **Scoped to the bundle version**, so a reading re-judged by a second bundle is not counted twice.
+  An alert raised by an older bundle has no flag under the current one, and counts from its own
+  raising instant.
+- **Order matters.** Ingest now alerts on a batch in observed order, not submission order; a batch
+  sent newest-first would otherwise count readings "after" a flag that were in fact before it. A
+  test submits one newest-first.
+
+### 4. Closure is a row, never an UPDATE
+
+`alerts` is append-only (§13.3), so its end cannot be a column on it: a nullable `closed_at` could
+only be filled by the UPDATE its trigger forbids. Migration `0003` adds `alert_closures` —
+`alert_id`, `closed_at` (the instant of the reading that completed the run, not the wall clock, so
+a replay closes where it did live) and `clean_verdicts` — with its own append-only triggers.
+`closed_at` on the contract is derived from it on every read, exactly as `acknowledged` is derived
+from `feedback` (ADR-0053 §2).
+
+### 5. The feedback half is not re-opened
+
+`POST /alerts/{id}/feedback` and the derivation of `acknowledged`/`human_decision` shipped in
+P7.4c-1 (ADR-0056), which the P7.3 note permitted. Feedback and closure are independent: an
+operator may confirm an open alert or mark a closed one a false alarm, and neither affects the
+other. P7.5 is complete with this unit.
