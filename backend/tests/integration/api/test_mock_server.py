@@ -203,15 +203,22 @@ async def test_communication_fault_may_not_name_a_single_variable() -> None:
     assert response.status_code == 422
 
 
-async def test_sealed_scenarios_are_flagged_in_the_listing() -> None:
-    """§1.1 forbids modifying a sealed suite; the listing must say which are."""
+async def test_every_listed_scenario_is_injectable_and_none_is_sealed() -> None:
+    """§1.1 forbids touching a sealed suite, and the listing says so truthfully.
+
+    Sealing is a property of a *suite* (§9.3: `test`, by its seed range), not of
+    a scenario definition, so every scenario the button offers is unsealed. The
+    Day-2 fixtures invented a sealed scenario to show the flag; the real
+    definitions have none, and the sealed suite is unreachable from this route
+    because the route takes no suite or seed range at all (ADR-0066).
+    """
     async with _client() as client:
         response = await client.get("/api/v1/faultlab/scenarios")
 
     scenarios = response.json()["scenarios"]
 
-    assert any(s["sealed"] for s in scenarios)
-    assert any(not s["sealed"] for s in scenarios)
+    assert scenarios
+    assert not any(s["sealed"] for s in scenarios)
 
 
 async def test_model_status_admits_when_no_model_is_loaded() -> None:

@@ -2087,12 +2087,12 @@ remaining is plumbing rather than engine work.
         stream, or none left. A calibration offset acks `ends_at: null`. The Day-2
         `test_faultlab_inject_is_replayable_by_seed` (202 with no stream) is replaced by a seed
         test on the faulted readings. Contract: route **description** regenerated only.
-        Green: 9 tests in `test_faultlab_inject.py`.
-        **Open decision for the human (not taken here):** `GET /faultlab/scenarios` still serves
-        the fixtures. The real `scenarios.yaml` marks every scenario `sealed: false` (sealing is
-        per *suite*, §9.3), but `test_sealed_scenarios_are_flagged_in_the_listing` asserts some
-        listed scenario is sealed. Serve the YAML and change that assertion, list suites too, or
-        leave the listing on fixtures — the human's call.
+        Green: 11 tests in `test_faultlab_inject.py`.
+        **Scenario listing (ADR-0066, human: "include every scenario"):** `GET
+        /faultlab/scenarios` serves `scenarios.yaml` — all nine fault types — and
+        `fixtures.SCENARIOS` is deleted. None is sealed (sealing is per *suite*, §9.3); the Day-2
+        "some are sealed" test is replaced accordingly. Contract unchanged. **Known limit:** the
+        image ships no `benchmarks/scenarios/`, same P9 gap as `data/demo/`.
 - [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
       **Carried in for it:** `services/inference.py` is past the 400-line module ceiling (it was
       before ADR-0059 added `infer_window`). Split it here, by responsibility — not inside an
@@ -2110,8 +2110,9 @@ record (ADR-0059 to ADR-0061), and the alert stream is one alert per fault episo
 closed after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (ADR-0062). **P7.6 is complete:** the live
 socket relays what ingest commits (ADR-0063), the stream simulator replays the demo year through
 ingest (ADR-0064), and FaultLab's inject button faults the stream's upcoming readings (ADR-0065).
-One open decision is the human's: what `GET /faultlab/scenarios` should serve (see P7.6c).
-**Next is P7.7**, the phase-end
+The scenario listing serves every shipped scenario (ADR-0066).
+**P9 packaging must ship `data/demo/`, a bundle, the station seed and `benchmarks/scenarios/` in
+the image.** **Next is P7.7**, the phase-end
 review, which carries the `services/inference.py` split, and the P7 gate and tag.
 
 **Two contract moves this session are breaking for generated clients** (ADR-0060, ADR-0061): five

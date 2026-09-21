@@ -37,6 +37,7 @@ from test_ingest import STATION, bundle, bundle_dir, clean, database  # noqa: F4
 
 from app.db.session import create_async_engine_for, session_factory
 from app.faultlab.injectors import SPIKE_K
+from app.faultlab.scenarios import load_scenarios
 from app.schemas.common import FaultType, SeverityBand, Variable
 from app.services.ingest import CONTEXT_HOURS
 from app.services.live import LiveHub
@@ -205,6 +206,33 @@ async def test_duration_minutes_sets_where_a_timed_fault_ends(
     ack = response.json()
     starts = source["time"][CONTEXT_HOURS + 1]
     assert ack["ends_at"] == (starts + timedelta(minutes=240)).isoformat().replace("+00:00", "Z")
+
+
+# ---------------------------------------------------------------------------
+# The listing: every scenario FaultLab ships, from the file it ships in
+# ---------------------------------------------------------------------------
+
+
+async def test_the_listing_is_every_scenario_in_the_shipped_definitions() -> None:
+    """The button offers what `scenarios.yaml` defines — the suites' own source."""
+    transport = httpx.ASGITransport(app=module_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://skyguard.test") as client:
+        response = await client.get("/api/v1/faultlab/scenarios")
+
+    listed = [scenario["id"] for scenario in response.json()["scenarios"]]
+    assert response.status_code == 200
+    assert listed == [scenario.id for scenario in load_scenarios()]
+
+
+async def test_the_listing_covers_every_fault_type() -> None:
+    """§9.1's nine, all of them — a demo button that cannot fire one is a gap."""
+    transport = httpx.ASGITransport(app=module_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://skyguard.test") as client:
+        response = await client.get("/api/v1/faultlab/scenarios")
+
+    assert {scenario["fault_type"] for scenario in response.json()["scenarios"]} == {
+        fault.value for fault in FaultType
+    }
 
 
 # ---------------------------------------------------------------------------

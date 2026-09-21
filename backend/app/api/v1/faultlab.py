@@ -7,8 +7,8 @@ from datetime import timedelta
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import RuntimeDep, SessionDep
-from app.api.v1 import fixtures
 from app.db.repositories.observations import station_exists
+from app.faultlab.scenarios import load_scenarios
 from app.schemas.faultlab import (
     FaultInjectionAck,
     FaultInjectionRequest,
@@ -24,7 +24,11 @@ DEFAULT_INJECTION_SEED = 20260915
 
 @router.get("/scenarios", response_model=FaultScenarioList, summary="Available scenarios")
 async def list_scenarios() -> FaultScenarioList:
-    return FaultScenarioList(scenarios=list(fixtures.SCENARIOS))
+    # Every scenario FaultLab ships, read from the `scenarios.yaml` its suites are
+    # built from rather than restated, so the button offers exactly what the
+    # benchmarks saw (ADR-0066). A comment, not a docstring: a docstring here
+    # would become the route's OpenAPI description and move the frozen contract.
+    return FaultScenarioList(scenarios=list(load_scenarios()))
 
 
 @router.post(

@@ -22,15 +22,12 @@ from datetime import UTC, datetime, timedelta
 from app.schemas.alerts import AlertDetail, AlertSummary
 from app.schemas.common import (
     EvidenceChannel,
-    FaultType,
     GuardVerdict,
     QCFlag,
     RootCauseType,
     Severity,
-    SeverityBand,
     Variable,
 )
-from app.schemas.faultlab import FaultScenario
 from app.schemas.inference import (
     Anomaly,
     ChannelContribution,
@@ -236,47 +233,6 @@ ALERTS: tuple[AlertSummary, ...] = (
 )
 
 ALERTS_BY_ID: dict[str, AlertSummary] = {a.id: a for a in ALERTS}
-
-SCENARIOS: tuple[FaultScenario, ...] = (
-    FaultScenario(
-        id="spike-ladder",
-        name="Temperature spike ladder",
-        description="Single-sample excursions at k ∈ {3, 6, 12, 25}·sigma_r (§9.1).",
-        fault_type=FaultType.SPIKE,
-        severity_bands=[
-            SeverityBand.MILD,
-            SeverityBand.MODERATE,
-            SeverityBand.SEVERE,
-            SeverityBand.GROSS,
-        ],
-        variables=[Variable.TEMPERATURE],
-    ),
-    FaultScenario(
-        id="slow-drift",
-        name="Slow hygrometer drift",
-        description="Gradual same-sign residual; includes a genuinely hard slow case (§9.1).",
-        fault_type=FaultType.DRIFT,
-        severity_bands=[SeverityBand.MILD, SeverityBand.MODERATE],
-        variables=[Variable.HUMIDITY],
-    ),
-    FaultScenario(
-        id="comms-blackout",
-        name="Communication blackout",
-        description="All variables absent, no heartbeat, D ∈ {1, 6, 24} h (§9.1).",
-        fault_type=FaultType.COMMUNICATION,
-        severity_bands=[SeverityBand.SEVERE, SeverityBand.GROSS],
-        variables=[],
-    ),
-    FaultScenario(
-        id="sealed-test-suite",
-        name="Sealed test suite",
-        description="The held-out evaluation suite. Not injectable — §1.1 forbids touching it.",
-        fault_type=FaultType.MULTIVARIATE,
-        severity_bands=[SeverityBand.MODERATE, SeverityBand.SEVERE],
-        variables=[Variable.TEMPERATURE, Variable.HUMIDITY],
-        sealed=True,
-    ),
-)
 
 
 def alert_detail(alert: AlertSummary) -> AlertDetail:

@@ -5821,4 +5821,30 @@ rather than on two identical acks.
 marks every scenario `sealed: false` — sealing is a property of a *suite* (§9.3), not of a scenario
 — while `test_sealed_scenarios_are_flagged_in_the_listing` asserts the listing flags some as
 sealed. Resolving that is a contract question for the human, recorded in `docs/STATE.md`, not
-something to settle by changing a test.
+something to settle by changing a test. *(Resolved by ADR-0066.)*
+
+## ADR-0066 — the scenario listing is every scenario FaultLab ships
+
+**Date:** 2026-09-22
+
+**Status:** Accepted. Resolves ADR-0065 §3's open question; the human decided to **include every
+scenario** and left the rest to this ADR. **The published contract does not move** — same shape,
+and the route's description is unchanged (its explanation is a code comment, not a docstring).
+
+1. **`GET /faultlab/scenarios` serves `benchmarks/scenarios/scenarios.yaml`** through
+   `load_scenarios` — the definitions the dev/val/test suites are built from. The button now
+   offers all nine §9.1 fault types, and nothing the benchmarks never saw. The four invented
+   fixture scenarios, and `fixtures.SCENARIOS`, are deleted.
+2. **No listed scenario is sealed, and that is the truthful answer.** Sealing belongs to a
+   *suite* (§9.3: `test`, by seed range), not to a scenario definition; the fixtures had invented
+   a "sealed-test-suite" scenario to show the flag. The sealed suite stays unreachable from the
+   button because inject takes no suite or seed range at all. The Day-2 test asserting some
+   listed scenario is sealed is replaced, with the human's say-so, by one asserting none is and
+   the listing is non-empty; two new tests pin that the listing equals the YAML and covers every
+   fault type.
+3. **Suites are not added to the listing.** That would move the contract for a list nothing on
+   the demo path reads.
+
+**Known limit, recorded not decided.** The backend image copies only `backend/`, so
+`benchmarks/scenarios/` is not in it and the listing would fail there — the same P9 packaging
+gap as `data/demo/` (ADR-0064).
