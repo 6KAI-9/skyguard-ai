@@ -58,7 +58,7 @@ from app.eval.baselines import select_threshold
 from app.eval.harness import on_regular_hourly_grid
 from app.schemas.common import EvidenceChannel, QCFlag, RootCauseType
 from app.schemas.inference import InferenceVerdict
-from app.services.inference import detect, infer
+from app.services.inference import detect, infer, infer_window
 from app.services.registry import ModelBundle
 
 SEED = 7
@@ -532,3 +532,51 @@ def test_a_bundle_without_correction_state_cannot_produce_a_verdict(
     """
     with pytest.raises(ValueError, match="correct"):
         infer(clean, station_id=STATION, bundle=bundle)
+
+
+# ---------------------------------------------------------------------------
+# §12.3's health, kept rather than discarded (P7.4c-2)
+# ---------------------------------------------------------------------------
+
+
+def test_the_window_answer_carries_the_same_verdicts_infer_returns(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """`infer` is the window answer minus its health; nothing else may differ."""
+    window = infer_window(clean, station_id=STATION, bundle=correcting)
+
+    assert window.verdicts == infer(clean, station_id=STATION, bundle=correcting)
+
+
+def test_the_window_answer_reports_health_for_every_measured_variable(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """The whole report, not the number: every field `sensor_health` stores."""
+    window = infer_window(clean, station_id=STATION, bundle=correcting)
+
+    assert set(window.health) == {"temperature", "pressure", "humidity"}
+    for report in window.health.values():
+        assert 0.0 <= report.health <= 100.0
+        assert set(report.penalties) == {"anomaly", "drift", "missing", "instability"}
+
+
+def test_a_variable_that_stops_reporting_shows_it_in_its_own_report_only(
+    correcting: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """§12.3 is per variable: a silent hygrometer must not mark down the thermometer.
+
+    This is what makes the reports *this window's*: a mapping that returned the
+    same report for every variable, or one computed from somewhere else, would
+    pass the shape test above and fail this one.
+    """
+    values = clean["humidity"].to_list()
+    tail = clean.height - 48
+    silent = clean.with_columns(
+        pl.Series("humidity", values[:tail] + [None] * 48, dtype=pl.Float64)
+    )
+
+    health = infer_window(silent, station_id=STATION, bundle=correcting).health
+
+    assert health["humidity"].penalties["missing"] > 0.5
+    assert health["temperature"].penalties["missing"] == 0.0
+    assert health["humidity"].health < health["temperature"].health

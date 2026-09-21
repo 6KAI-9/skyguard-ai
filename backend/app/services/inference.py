@@ -59,7 +59,7 @@ from app.engine.correction import CorrectionResult, Decision, correct
 from app.engine.features import build_features
 from app.engine.fusion import learned_contributions, opposing_channels
 from app.engine.guard import combine_terms, damp
-from app.engine.health import assess
+from app.engine.health import HealthReport, assess
 from app.engine.multivariate import estimate
 from app.engine.narrative import NarrativeEvidence, narrate
 from app.engine.physics import dew_point, saturation_vapour_pressure, vapour_pressure
@@ -237,12 +237,37 @@ def detect(
     ]
 
 
+@dataclass(frozen=True)
+class WindowInference:
+    """What one scored window produced: the verdicts, and §12.3's health behind them.
+
+    `health` is the whole `HealthReport` per variable, not just its number. The
+    frozen verdict carries health only indirectly, through trust, so a caller
+    that wants to record *why* a station's health is what it is -- the drift
+    slope, its interval, the penalties -- needs the reports themselves, and
+    recomputing them elsewhere would be a second health with the same name.
+    """
+
+    verdicts: list[InferenceVerdict]
+    health: dict[str, HealthReport]
+
+
 def infer(
     observations: pl.DataFrame,
     *,
     station_id: str,
     bundle: ModelBundle,
 ) -> list[InferenceVerdict]:
+    """The full §15.1 payload per row. `infer_window` without the health reports."""
+    return infer_window(observations, station_id=station_id, bundle=bundle).verdicts
+
+
+def infer_window(
+    observations: pl.DataFrame,
+    *,
+    station_id: str,
+    bundle: ModelBundle,
+) -> WindowInference:
     """The full §15.1 payload per row: detection, correction, health and trust.
 
     Args:
@@ -252,7 +277,8 @@ def infer(
             detector's.
 
     Returns:
-        One frozen `InferenceVerdict` per input row, in input order. Construction
+        One frozen `InferenceVerdict` per input row, in input order, beside the
+        window's `HealthReport` per measured variable. Construction
         validates the contract's three invariants — contributions summing to one,
         severity agreeing with its score's band, a timezone-aware timestamp — so
         a returned list has already proved them.
@@ -273,7 +299,8 @@ def infer(
     detections = detect(observations, station_id=station_id, bundle=bundle)
     features = build_features(observations)
 
-    health = _health_for(bundle, station_id, features, detections)
+    reports = _health_for(bundle, station_id, features, detections)
+    health = {variable: report.health for variable, report in reports.items()}
     corrections = _corrections_for(bundle, station_id, features, health)
 
     trusts = [
@@ -293,7 +320,7 @@ def infer(
         health={Variable(name): value for name, value in health.items()},
     )
 
-    return [
+    verdicts = [
         _verdict(
             station_id=station_id,
             row=row,
@@ -308,6 +335,7 @@ def infer(
         )
         for index, row in enumerate(detections)
     ]
+    return WindowInference(verdicts=verdicts, health=reports)
 
 
 def _health_for(
@@ -315,8 +343,8 @@ def _health_for(
     station_id: str,
     features: pl.DataFrame,
     detections: list[Detection],
-) -> dict[str, float]:
-    """§12.3's health per variable over this window.
+) -> dict[str, HealthReport]:
+    """§12.3's health per variable over this window, as the whole report.
 
     In `bench_correction` the corrector's gate is handed *oracle* health from the
     labels, which the benchmark says plainly is an upper bound on that condition.
@@ -327,7 +355,7 @@ def _health_for(
     temporal = _temporal_forecast(bundle, station_id, features)
     anomalies = [row.flagged for row in detections]
 
-    health: dict[str, float] = {}
+    health: dict[str, HealthReport] = {}
     for variable in MEASURED:
         observed = features[variable].to_list()
         predicted = temporal.get(variable)
@@ -338,7 +366,7 @@ def _health_for(
             for index in range(features.height)
         ]
         present = [value is not None for value in observed]
-        health[variable] = assess(residuals=residuals, anomalies=anomalies, present=present).health
+        health[variable] = assess(residuals=residuals, anomalies=anomalies, present=present)
     return health
 
 

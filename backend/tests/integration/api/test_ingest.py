@@ -40,6 +40,7 @@ from alembic.config import Config
 from data_acquisition import STATIONS
 from sqlalchemy import Engine, text
 
+from app.db.repositories import as_utc
 from app.db.repositories.stations import seed_stations
 from app.db.session import create_sync_engine
 from app.engine.calibration import IsotonicCalibrator
@@ -717,3 +718,91 @@ def test_the_context_requirement_is_derived_not_invented() -> None:
 
     assert max(ROLLING_WINDOWS_HOURS) <= CONTEXT_HOURS
     assert max(LAG_HOURS) <= CONTEXT_HOURS
+
+
+# ---------------------------------------------------------------------------
+# §12.3's health is written down beside the verdict (P7.4c-2)
+# ---------------------------------------------------------------------------
+
+
+def _health_rows(engine: Engine) -> list[object]:
+    with engine.connect() as conn:
+        return list(
+            conn.execute(
+                text(
+                    "SELECT variable, computed_at, health, degradation_risk, penalties "
+                    "FROM sensor_health WHERE station_id = :s ORDER BY variable"
+                ),
+                {"s": STATION},
+            )
+        )
+
+
+async def test_a_scored_reading_writes_health_for_every_measured_variable(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
+) -> None:
+    """The station list, detail and health routes read this table; it needs a writer.
+
+    Stamped with the reading's own instant: the report describes the window
+    that ends there, and the demo runs on vendored historical data (§3), so a
+    wall-clock stamp would place every point in the wrong week.
+    """
+    url, engine = database
+    _store_history(engine, clean[:-1])
+    arriving = clean[-1].to_dicts()[0]
+
+    async with _serving(url, bundle_dir) as client:
+        await client.post("/api/v1/observations", json={"observations": [_payload(arriving)]})
+
+    rows = _health_rows(engine)
+
+    assert [row.variable for row in rows] == ["humidity", "pressure", "temperature"]  # type: ignore[attr-defined]
+    for row in rows:
+        assert as_utc(row.computed_at) == arriving["time"]  # type: ignore[attr-defined]
+        assert 0 <= row.health <= 100  # type: ignore[attr-defined]
+        assert row.degradation_risk in {"LOW", "MEDIUM", "HIGH"}  # type: ignore[attr-defined]
+
+
+async def test_a_batch_writes_one_health_point_per_variable_at_its_last_reading(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
+) -> None:
+    """Health is a property of the scored window, not of each row in it.
+
+    `infer` computes one report per variable over the whole window, so writing
+    it once per row would store the same point three times under three
+    timestamps -- and the drift slope later fitted across the series would be
+    fitted across copies.
+    """
+    url, engine = database
+    _store_history(engine, clean[:-3])
+    arriving = clean[-3:].to_dicts()
+
+    async with _serving(url, bundle_dir) as client:
+        await client.post(
+            "/api/v1/observations", json={"observations": [_payload(row) for row in arriving]}
+        )
+
+    rows = _health_rows(engine)
+
+    assert len(rows) == 3
+    assert all(as_utc(row.computed_at) == arriving[-1]["time"] for row in rows)  # type: ignore[attr-defined]
+
+
+async def test_a_refused_reading_writes_no_health(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
+) -> None:
+    """No health from no evidence. An empty table must mean "not assessed".
+
+    If a refused row still wrote a report, `assess` would be run over a window
+    it was never given, and a quiet station would acquire a confident 100.
+    """
+    url, engine = database
+    arriving = clean[-1].to_dicts()[0]
+
+    async with _serving(url, bundle_dir) as client:
+        response = await client.post(
+            "/api/v1/observations", json={"observations": [_payload(arriving)]}
+        )
+
+    assert len(response.json()["rejected"]) == 1
+    assert _health_rows(engine) == []

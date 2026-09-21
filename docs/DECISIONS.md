@@ -5396,3 +5396,74 @@ has never reported. The network view reads the stored readings, **answers about 
 asked** — the test that pins the defect in decision 4 — withholds every z-score below the floor with
 the note ADR-0008 requires, and says nobody reported on an empty database. Ten further tests in
 `test_network_consistency.py` carry ADR-0008's rules unchanged against real rows.
+
+## ADR-0059 — §12.3's health gets a writer: the report is kept, not reduced to its number
+
+**Date:** 2026-09-21
+
+**Status:** Accepted. P7.4c-2 remainder, first unit — the write path the list, detail and health
+routes read from. **Does not move the frozen contract.** No route, field or type changes.
+
+**Context.** ADR-0057 settled the *shape* of health on the wire; the blocker left standing was the
+*data*. P7.3 built `sensor_health` and nothing wrote it. `inference._health_for` called
+`engine.health.assess` once per variable per window, received a whole `HealthReport` — health,
+penalties, a Theil-Sen drift with Sen's interval, a risk level and an outlook — and returned only
+the number. Every field the table has a column for was computed on every ingest and thrown away.
+
+### 1. `infer_window` returns the reports; `infer` is unchanged
+
+`services.inference.infer_window` returns a `WindowInference(verdicts, health)`, where `health` is
+the `HealthReport` per measured variable. `infer` delegates to it and returns `.verdicts`, so every
+existing caller and every test that pins `infer` is untouched — and a test pins that the two return
+identical verdicts.
+
+The frozen `InferenceVerdict` carries health only indirectly, through trust. The alternative —
+recomputing health in ingest from the verdicts — would be a second health with the same name, fed
+by different inputs, and the first time the two disagreed there would be no way to say which the
+record meant.
+
+### 2. Written once per window, at the window's last instant
+
+Health is a property of the scored window, not of each row in it: `assess` produces one report per
+variable over the whole window. Ingest therefore writes **one row per variable per scored window**,
+stamped `computed_at` = the latest reading in the batch. Writing it once per row would store one
+report under several timestamps, and the drift slope later fitted across the series would be
+fitted across copies of itself.
+
+The stamp is the reading's instant, never the wall clock, for the reason ADR-0058 §2 gives: the
+demo runs on vendored historical data (§3).
+
+The write sits **after every refusal** in `_score_station`. A station with no `sensor_health` rows
+is therefore one that was never assessed — the "did not look" state the P7.4c trap note says every
+read route must be able to tell apart from "nothing to report". A test pins that a refused reading
+writes none.
+
+### 3. Three translations in `repositories/health.py`, and only three
+
+- **Units.** Theil-Sen runs over positions on the hourly grid, so its slope and interval are per
+  hour; the column is `drift_slope_per_day`. They are scaled in one place. Storing the raw slope
+  would understate every drift by a factor of a day's hours, and nothing would raise.
+- **An unfitted slope is null across all four drift columns.** `theil_sen` reports "could not fit"
+  as `slope=None` with a zero-width `(0.0, 0.0)` interval and `significant=False`. Copying that
+  would store a confident interval around nothing; the column's own docstring and §20.1 both say a
+  null slope is a different statement from a slope of zero.
+- **The integer is floored, never rounded**, on trust's rule (`engine.trust._to_scale`). §12.3's
+  risk rule reads a boundary at 60, and a stored 60 must mean health reached it.
+
+Risk, `hours_to_threshold` and the penalties are stored as the engine stated them.
+
+### 4. What this does not yet store, recorded so it is not mistaken for a decision
+
+- **The outlook's interval** (`DegradationOutlook.low`/`high`) and its `basis` have no column. The
+  contract's `DriftEstimate` carries only `time_to_threshold_hours`, so nothing reads them today.
+  §20.1 requires time-to-threshold to travel *with* a CI; when a surface presents it, the interval
+  needs a column, and that is a migration plus an ADR, not a quiet addition here.
+- **The temporal forecast** is still not persisted, so history's `expected` stays empty
+  (ADR-0058 §1). It is the same gap, but a different table and a different grain — one forecast
+  per row, not one report per window — and is left to its own unit.
+
+### 5. Found along the way
+
+`services/inference.py` is over §0's 400-line module ceiling, and was before this unit. It is not
+split here: CLAUDE.md forbids refactoring outside the current task. It is recorded in STATE.md as a
+task for P7.7's phase-end review, which is where §22 schedules structural work.

@@ -2013,12 +2013,25 @@ remaining is plumbing rather than engine work.
           constraint and §12.3. Mapping the levels onto floats was rejected as fake precision on a
           surface (§14.6). **This is the first *type* change to the frozen contract and it is
           breaking for generated clients** — `number` became a `$ref` to a string enum.
-          **What remains blocking is the write path**, not the shape: nothing persists
-          `HealthReport`. That is this task's first unit of work.
+          **The write path is closed — ADR-0059, 2026-09-21.** `inference.infer_window`
+          returns the `HealthReport` per variable beside the verdicts (`infer` delegates and is
+          unchanged), and ingest writes one `sensor_health` row per variable per scored window
+          through `repositories/health.py`, stamped at the batch's latest reading and only after
+          every refusal — so **no rows means never assessed**. The slope is scaled from per hour
+          to per day, an unfitted slope is null across all four drift columns, and health is
+          floored. Green: 5 unit tests in `test_health_records.py`, 3 in
+          `test_inference_service.py`, 3 in `test_ingest.py`.
+          **What remains is the three read routes**: list, detail and health. Not yet stored,
+          and recorded in ADR-0059 §4 so neither is taken for a decision: the outlook's interval
+          (no column; §20.1 needs it the moment a surface shows time-to-threshold) and the
+          temporal forecast behind history's `expected`.
 - [ ] **P7.5 — alerting and the feedback loop.** `POST /alerts/{id}/feedback` writes a `feedback`
       row; it does not edit history either (§13.3).
 - [ ] **P7.6 — stream simulator, WebSocket, and the FaultLab inject button** (§19's demo path).
 - [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
+      **Carried in for it:** `services/inference.py` is past the 400-line module ceiling (it was
+      before ADR-0059 added `infer_window`). Split it here, by responsibility — not inside an
+      unrelated task (ADR-0059 §5).
 
 **Two notes carried into this phase from the API's own author, still binding.** `/health` (liveness,
 unversioned, used by the compose healthcheck) and `/api/v1/health` (readiness, frozen) are different
@@ -2042,6 +2055,12 @@ still missing is the *data*, not the shape — nothing writes `sensor_health`, a
 `inference._health_for` computes §12.3's health only to discard everything except the number while
 `engine.health.assess` returns a whole `HealthReport` whose fields map onto the table's columns.
 Persisting that report is the first unit of P7.4c-2.
+
+**Update: `HealthReport` is now persisted (ADR-0059).** The next unit is the **station list**,
+reading the latest `sensor_health` row per variable; then detail, then the health route. Each
+needs a test that tells a station with no health rows ("never assessed") apart from a healthy one
+— `StationSummary.health` is a required `int`, so that distinction has no field to live in and
+is the first contract question the list route will raise.
 
 **History and network consistency went first** on that basis and are done (**ADR-0058**). What
 remains of P7.4c-2 is **the station list, the detail route and the health route** — the three

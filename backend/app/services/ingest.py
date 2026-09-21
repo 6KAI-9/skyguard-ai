@@ -35,6 +35,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.repositories.health import store_health
 from app.db.repositories.observations import (
     DuplicateObservationError,
     UnknownStationError,
@@ -52,7 +53,7 @@ from app.engine.features.temporal import LAG_HOURS
 from app.eval.harness import on_regular_hourly_grid
 from app.schemas.inference import InferenceVerdict
 from app.schemas.observations import ObservationIn, RejectedObservation
-from app.services.inference import infer
+from app.services.inference import infer_window
 from app.services.registry import ModelBundle
 
 #: How much record a row needs behind it before it can be scored honestly.
@@ -254,9 +255,8 @@ async def _score_station(
 
     frame = on_regular_hourly_grid(window)
 
-    answers = {
-        verdict.timestamp: verdict for verdict in infer(frame, station_id=station_id, bundle=bundle)
-    }
+    scored = infer_window(frame, station_id=station_id, bundle=bundle)
+    answers = {verdict.timestamp: verdict for verdict in scored.verdicts}
 
     for row in rows:
         verdict = answers.get(row.observed_at)
@@ -276,3 +276,12 @@ async def _score_station(
         # so alerting on anything else would not be the measured system.
         if bundle.threshold is not None and verdict.anomaly.score >= bundle.threshold:
             await raise_alert(session, verdict_id=verdict_id, verdict=verdict)
+
+    # §12.3's health is a property of the window just scored, so it is written
+    # once per variable at the window's last instant -- never once per row,
+    # which would store one report under several timestamps and hand the drift
+    # fit copies of itself. Reached only after every refusal above has passed,
+    # so a station with no health rows is one that was never assessed.
+    await store_health(
+        session, station_id=station_id, computed_at=latest_new, reports=scored.health
+    )
