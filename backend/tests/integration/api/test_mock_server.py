@@ -27,7 +27,11 @@ def _client() -> httpx.AsyncClient:
 @pytest.mark.parametrize(
     "path",
     [
-        "/api/v1/stations",
+        # `/api/v1/stations` has left this list. P7.4c-2 moved it onto the
+        # registry and the tables ingest writes (ADR-0060), so what it returns
+        # depends on what has been assessed rather than on a constant. Its
+        # behaviour — including null for a station nobody has assessed — is
+        # asserted in `test_station_list.py` against rows the tests write.
         "/api/v1/stations/AWS-042",
         "/api/v1/stations/AWS-042/health",
         # `/history` and `/network-consistency` have left this list. P7.4c-2

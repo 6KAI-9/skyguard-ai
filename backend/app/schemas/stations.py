@@ -32,7 +32,15 @@ DEFAULT_MINIMUM_REPORTING_STATIONS = 5
 
 
 class StationSummary(ContractModel):
-    """One row of the Command Centre grid (§15.2)."""
+    """One row of the Command Centre grid (§15.2).
+
+    `status`, `health` and `trust` are **null when the station has never been
+    assessed** (ADR-0060) — seeded and silent, or reporting but never scored.
+    They were required until P7.4c-2, which left a real list only one way to
+    show such a station: fill the fields, and every filler (NORMAL, 100, 100)
+    is a confident claim about an instrument nobody has looked at. Null is the
+    fourth state the grid must render as "no data", never as healthy.
+    """
 
     id: str
     name: str
@@ -41,12 +49,14 @@ class StationSummary(ContractModel):
     elevation_m: float
     climate_zone: str | None = None
 
-    #: Worst live severity across the station's variables.
-    status: Severity
-    #: §12.3's index, 0-100, per station. The per-variable breakdown is on
-    #: the health route; a single number is a grid cell, not a diagnosis.
-    health: int = Field(ge=0, le=100)
-    trust: int = Field(ge=0, le=100)
+    #: Severity of the station's latest verdict. Null: never scored.
+    status: Severity | None = None
+    #: §12.3's index, 0-100: the **worst** variable's latest point (ADR-0060),
+    #: so one failing sensor is not averaged away by two sound ones. The
+    #: per-variable breakdown is on the health route. Null: never assessed.
+    health: int | None = Field(default=None, ge=0, le=100)
+    #: §12.4's station trust off the latest verdict. Null: never scored.
+    trust: int | None = Field(default=None, ge=0, le=100)
     last_reported_at: datetime | None = None
 
 

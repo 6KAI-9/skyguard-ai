@@ -1663,7 +1663,7 @@
       },
       "StationSummary": {
         "additionalProperties": false,
-        "description": "One row of the Command Centre grid (§15.2).",
+        "description": "One row of the Command Centre grid (§15.2).\n\n`status`, `health` and `trust` are **null when the station has never been\nassessed** (ADR-0060) — seeded and silent, or reporting but never scored.\nThey were required until P7.4c-2, which left a real list only one way to\nshow such a station: fill the fields, and every filler (NORMAL, 100, 100)\nis a confident claim about an instrument nobody has looked at. Null is the\nfourth state the grid must render as \"no data\", never as healthy.",
         "properties": {
           "climate_zone": {
             "anyOf": [
@@ -1681,10 +1681,17 @@
             "type": "number"
           },
           "health": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Health",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health"
           },
           "id": {
             "title": "Id",
@@ -1719,13 +1726,27 @@
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/Severity"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trust": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Trust",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust"
           }
         },
         "required": [
@@ -1733,10 +1754,7 @@
           "name",
           "latitude",
           "longitude",
-          "elevation_m",
-          "status",
-          "health",
-          "trust"
+          "elevation_m"
         ],
         "title": "StationSummary",
         "type": "object"
@@ -2238,6 +2256,7 @@
     },
     "/api/v1/stations": {
       "get": {
+        "description": "The registry, with each figure read from what was written (ADR-0060).\n\nA station nothing has assessed is listed with null status, health and\ntrust — never dropped, which would make a quiet network look empty, and\nnever defaulted, which would make it look healthy.",
         "operationId": "list_stations_api_v1_stations_get",
         "responses": {
           "200": {

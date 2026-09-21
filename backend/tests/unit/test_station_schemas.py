@@ -18,7 +18,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.engine.health import DegradationRisk
-from app.schemas.stations import VariableHealth
+from app.schemas.stations import StationSummary, VariableHealth
 
 
 @pytest.mark.parametrize("level", ["LOW", "MEDIUM", "HIGH"])
@@ -52,3 +52,38 @@ def test_the_contract_enum_is_the_engine_enum_not_a_copy() -> None:
     from app.schemas.common import DegradationRisk as ContractRisk
 
     assert DegradationRisk is ContractRisk
+
+
+# ---------------------------------------------------------------------------
+# "Never assessed" has a value of its own (ADR-0060)
+# ---------------------------------------------------------------------------
+
+_STATION = {
+    "id": "AWS-001",
+    "name": "Test station",
+    "latitude": 28.6,
+    "longitude": 77.2,
+    "elevation_m": 216.0,
+}
+
+
+def test_a_station_never_assessed_carries_null_status_health_and_trust() -> None:
+    """A seeded station nothing has scored is a real state, and it is not NORMAL.
+
+    With the three fields required, the only way to list such a station was to
+    fill them - and every filler (NORMAL, 100, 100) is a confident statement
+    about an instrument nobody has looked at.
+    """
+    summary = StationSummary(**_STATION, status=None, health=None, trust=None)
+
+    assert summary.status is None
+    assert summary.health is None
+    assert summary.trust is None
+
+
+def test_an_assessed_station_is_still_held_to_the_scale() -> None:
+    """Nullable widens the field by one value; it does not loosen the bounds."""
+    with pytest.raises(ValidationError):
+        StationSummary(**_STATION, status="NORMAL", health=101, trust=50)
+    with pytest.raises(ValidationError):
+        StationSummary(**_STATION, status="NORMAL", health=50, trust=-1)

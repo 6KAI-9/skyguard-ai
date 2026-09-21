@@ -5467,3 +5467,67 @@ Risk, `hours_to_threshold` and the penalties are stored as the engine stated the
 `services/inference.py` is over §0's 400-line module ceiling, and was before this unit. It is not
 split here: CLAUDE.md forbids refactoring outside the current task. It is recorded in STATE.md as a
 task for P7.7's phase-end review, which is where §22 schedules structural work.
+
+## ADR-0060 — "never assessed" gets a value: the station summary's three figures become nullable
+
+**Date:** 2026-09-21
+
+**Status:** Accepted — **a human decision**, taken 2026-09-21, applied in P7.4c-2's station-list
+unit. **Moves the frozen contract, and is breaking for generated clients**: `StationSummary.status`,
+`.health` and `.trust` change from required to nullable. Nothing else in the contract moves.
+
+**Context.** With ADR-0059, `sensor_health` has a writer, so the station list can read real health.
+Making it real raised the question the Day-2 contract had no answer for: **what does the grid show
+for a station nobody has assessed?** The vendored network is seeded before anything is ingested,
+and ingest stores readings it refuses to score (ADR-0055), so "registered but never scored" is not
+an edge case — it is every station on a fresh database, and any station with too little history.
+
+All three fields were required. The options put to the human were:
+
+1. **Make them nullable; null means never assessed.** Chosen.
+2. **Omit unassessed stations from the list.** Rejected: it hides stations that exist, and a fresh
+   database would render as an empty network — the P7.4c trap, the other way round.
+3. **Fill a default.** Rejected: NORMAL, 100 and 100 are each a confident claim about an instrument
+   nobody has looked at, and indistinguishable on the wire from a station that was examined and
+   cleared. It is ADR-0055 §2's well-formed answer built from nothing, moved to a grid cell.
+
+The human first approved nullable `health` and `trust`; `status` was raised separately, because a
+required `Severity` forces a never-scored station to read NORMAL, and was approved as nullable on
+the same rule.
+
+### 1. Station health is the worst variable's latest point
+
+§12.3 defines health per variable and does not say how the grid's single number is formed. **The
+human chose the minimum** over a mean: §12.3's own example is a healthy barometer beside a dying
+hygrometer, and a mean puts that station in the healthy band on the one screen meant to show it.
+It is also the rule `status` already states ("worst live severity"), so the two grid figures agree
+about which direction they err in.
+
+"Latest" is per variable first, then the minimum: an old low point for a sensor that has since
+recovered does not keep the station red. The per-variable breakdown stays on the health route.
+
+### 2. Status and trust come off the station's latest verdict
+
+Newest instant first, then newest row — the tie-break history already uses (ADR-0058 §3), so a
+reading a second bundle re-judged reports the newer bundle's answer. Trust is the verdict's stored
+`trust_station`, which §12.4 already defines over the station's recent window; recomputing it here
+would be a second station trust with the same name.
+
+### 3. What each null means, so the frontend can say it
+
+| Field | Null when |
+|---|---|
+| `last_reported_at` | the station has never reported (already nullable since Day 2) |
+| `status`, `trust` | no verdict exists for it — never scored, including refused |
+| `health` | no `sensor_health` row exists — never assessed (ADR-0059 §2) |
+
+A reporting-but-refused station has `last_reported_at` set and the other three null, which is the
+distinction an operator needs: the instrument is talking, and the system has not yet earned an
+opinion about it. **The grid must render null as "no data", never as healthy.**
+
+### 4. The mock's list is retired
+
+`fixtures.STATIONS` stops backing the list, and with it the invented handles (`AWS-042` and
+friends) leave it. `/api/v1/stations` leaves the mock-determinism test with a comment, as history,
+alerts and readiness did before it — its answer now depends on what was ingested. The fixture is
+still used by the detail and health routes, which are the remaining units of P7.4c-2.

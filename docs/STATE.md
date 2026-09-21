@@ -2021,7 +2021,13 @@ remaining is plumbing rather than engine work.
           to per day, an unfitted slope is null across all four drift columns, and health is
           floored. Green: 5 unit tests in `test_health_records.py`, 3 in
           `test_inference_service.py`, 3 in `test_ingest.py`.
-          **What remains is the three read routes**: list, detail and health. Not yet stored,
+          **The list is real — ADR-0060, a human decision.** `StationSummary.status`, `.health`
+          and `.trust` are **nullable, null meaning never assessed** (breaking for generated
+          clients; the contract was regenerated). Health is the **worst** variable's latest
+          `sensor_health` point; status and trust come off the latest verdict. Read by
+          `repositories/station_summaries.py`; 6 tests in `test_station_list.py`, 2 in
+          `test_station_schemas.py`. `/api/v1/stations` left the mock-determinism test.
+          **What remains is detail and health**, both still on `fixtures.py`. Not yet stored,
           and recorded in ADR-0059 §4 so neither is taken for a decision: the outlook's interval
           (no column; §20.1 needs it the moment a surface shows time-to-threshold) and the
           temporal forecast behind history's `expected`.
@@ -2056,11 +2062,11 @@ still missing is the *data*, not the shape — nothing writes `sensor_health`, a
 `engine.health.assess` returns a whole `HealthReport` whose fields map onto the table's columns.
 Persisting that report is the first unit of P7.4c-2.
 
-**Update: `HealthReport` is now persisted (ADR-0059).** The next unit is the **station list**,
-reading the latest `sensor_health` row per variable; then detail, then the health route. Each
-needs a test that tells a station with no health rows ("never assessed") apart from a healthy one
-— `StationSummary.health` is a required `int`, so that distinction has no field to live in and
-is the first contract question the list route will raise.
+**Update: `HealthReport` is persisted (ADR-0059) and the station list is real (ADR-0060).** Next
+is **the detail route**, then the health route. Both inherit ADR-0060's rule: a station with no
+`sensor_health` rows is "never assessed" and must not be answered with a default. Watch for the
+same question on `StationDetail.health_by_variable` (an empty map is already expressible) and on
+`StationHealth.current` (also a map; an empty one says "never assessed" without a contract change).
 
 **History and network consistency went first** on that basis and are done (**ADR-0058**). What
 remains of P7.4c-2 is **the station list, the detail route and the health route** — the three

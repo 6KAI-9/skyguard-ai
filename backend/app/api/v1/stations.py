@@ -23,6 +23,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from app.api.deps import SessionDep
 from app.api.v1 import fixtures
 from app.db.repositories import observations as observation_repository
+from app.db.repositories.station_summaries import list_station_summaries
 from app.schemas.common import DegradationRisk, Variable
 from app.schemas.inference import ObservedValues
 from app.schemas.stations import (
@@ -53,8 +54,14 @@ _MAD_TO_SIGMA = 1.4826
 
 
 @router.get("", response_model=StationList, summary="List stations with status, health and trust")
-async def list_stations() -> StationList:
-    return StationList(stations=list(fixtures.STATIONS))
+async def list_stations(session: SessionDep) -> StationList:
+    """The registry, with each figure read from what was written (ADR-0060).
+
+    A station nothing has assessed is listed with null status, health and
+    trust — never dropped, which would make a quiet network look empty, and
+    never defaulted, which would make it look healthy.
+    """
+    return StationList(stations=await list_station_summaries(session))
 
 
 @router.get(
