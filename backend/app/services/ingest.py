@@ -10,7 +10,7 @@ So ingest stores the reading, rebuilds the window around it from the record it
 already has, scores the window, and keeps the answer for the row that arrived.
 
 **The decision this module exists to make is when *not* to answer.**
-`inference._verdict` maps a null score to `0.0`, and `severity_for_score(0.0)`
+`inference.verdict.verdict_for` maps a null score to `0.0`, and `severity_for_score(0.0)`
 is `NORMAL`. An unscorable row pushed through `infer` therefore comes back as a
 well-formed payload asserting the reading is fine — indistinguishable from a
 row the detector examined and cleared, and nothing raises. That is the same

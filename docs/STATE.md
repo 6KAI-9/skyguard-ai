@@ -2094,9 +2094,26 @@ remaining is plumbing rather than engine work.
         "some are sealed" test is replaced accordingly. Contract unchanged. **Known limit:** the
         image ships no `benchmarks/scenarios/`, same P9 gap as `data/demo/`.
 - [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
-      **Carried in for it:** `services/inference.py` is past the 400-line module ceiling (it was
-      before ADR-0059 added `infer_window`). Split it here, by responsibility — not inside an
-      unrelated task (ADR-0059 §5).
+  - [x] **The carried-in split is done.** `services/inference.py` had reached 803 lines, twice §8's
+        400-line ceiling. It is now the package `services/inference/`, split by responsibility as
+        ADR-0059 §5 required rather than by size: `scoring` (the detection path), `correction`
+        (§13's ensemble and the §12.3 health its gate reads), `verdict` (the only place the
+        internal answer meets the frozen contract), `parts` (the leaf helpers that know about
+        none of it) and `__init__` (the composition and the public surface). A package rather
+        than sibling modules so **no caller moved** — `detect`, `infer` and `infer_window` are
+        still imported from `app.services.inference`. Largest module is now 312 lines. Four
+        helpers that now cross a module boundary lost their leading underscore, since an
+        underscore on a name another module calls is a lie about where it is used; nothing else
+        changed. **`make ci-python` — exit 0, 1337 passed**, provenance clean, `contract-verify`
+        matching (1.0.0) — the contract is untouched, which is the check that this was a move and
+        not a redesign.
+  - [ ] **The §22 review is carried out; its findings are not yet dispositioned.** Five, none
+        severe, over `services/`, `api/v1/` and `db/repositories/`: a non-unique `injection_id`
+        (`api/v1/faultlab.py`), the `reporting` test hook published in the frozen contract
+        (`api/v1/stations.py`), the unbounded `GET /alerts` (`db/repositories/alerts.py`),
+        `api/v1/fixtures.py` surviving as dead production code holding invented rows, and
+        readiness returning raw exception text (`api/v1/system.py`). §1.1's stub scan is clean.
+  - [ ] Then the gate and the tag.
 
 **Two notes carried into this phase from the API's own author, still binding.** `/health` (liveness,
 unversioned, used by the compose healthcheck) and `/api/v1/health` (readiness, frozen) are different

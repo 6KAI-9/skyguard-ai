@@ -12,7 +12,7 @@ So the handler reconstructs the window from what is already stored, and the
 interesting behaviour is at the edges rather than in the happy path:
 
 **A row with too little history must not come back NORMAL.** This is the trap
-the tests below are built around. `services.inference._verdict` maps a null
+the tests below are built around. `services.inference.verdict.verdict_for` maps a null
 score to `0.0`, and `severity_for_score(0.0)` is `NORMAL` — so an unscorable row
 would serve a well-formed payload asserting the reading is fine, which is
 indistinguishable from a row the detector examined and cleared. Nothing would
