@@ -2349,25 +2349,6 @@
               "title": "Minimum Stations",
               "type": "integer"
             }
-          },
-          {
-            "description": "Test and demo hook: pretend only this many stations reported, so the insufficient-coverage path can be exercised on demand.",
-            "in": "query",
-            "name": "reporting",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Test and demo hook: pretend only this many stations reported, so the insufficient-coverage path can be exercised on demand.",
-              "title": "Reporting"
-            }
           }
         ],
         "responses": {

@@ -208,6 +208,36 @@ async def test_duration_minutes_sets_where_a_timed_fault_ends(
     assert ack["ends_at"] == (starts + timedelta(minutes=240)).isoformat().replace("+00:00", "Z")
 
 
+async def test_two_injections_between_steps_are_told_apart(
+    database: tuple[str, Engine],  # noqa: F811
+    source: pl.DataFrame,
+    bundle_dir: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """`injection_id` is "how to identify it later", in the ack's own words.
+
+    The cursor does not move until the stream steps, so two injections fired
+    between steps open at the same reading; with no seed supplied they also
+    share the default. An id built from only the seed, the station and the
+    start instant therefore names two different faults identically — a
+    thermometer spike and a pressure drift come back under one identifier, and
+    the two fields that tell them apart are the two the id leaves out.
+    """
+    url, engine = database
+    async with _streaming(url, engine, source, bundle_dir, tmp_path) as (client, _):
+        first = await client.post(INJECT, json=_spike(seed=None))
+        second = await client.post(
+            INJECT, json=_spike(fault_type="DRIFT", variable="pressure", seed=None)
+        )
+
+    assert first.status_code == 202
+    assert second.status_code == 202
+    # The precondition: both opened at the same unsent reading. Without this the
+    # assertion below could pass for a reason that has nothing to do with the id.
+    assert first.json()["starts_at"] == second.json()["starts_at"]
+    assert first.json()["injection_id"] != second.json()["injection_id"]
+
+
 # ---------------------------------------------------------------------------
 # The listing: every scenario FaultLab ships, from the file it ships in
 # ---------------------------------------------------------------------------

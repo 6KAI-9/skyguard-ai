@@ -23,12 +23,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import canonical_fixtures as fixtures
 import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DatabaseError
 
-from app.api.v1 import fixtures
 from app.db.repositories.verdicts import store_verdict
 from app.schemas.common import Variable, severity_for_score
 from app.schemas.inference import InferenceVerdict

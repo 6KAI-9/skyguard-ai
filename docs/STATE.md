@@ -2107,12 +2107,25 @@ remaining is plumbing rather than engine work.
         changed. **`make ci-python` — exit 0, 1337 passed**, provenance clean, `contract-verify`
         matching (1.0.0) — the contract is untouched, which is the check that this was a move and
         not a redesign.
-  - [ ] **The §22 review is carried out; its findings are not yet dispositioned.** Five, none
-        severe, over `services/`, `api/v1/` and `db/repositories/`: a non-unique `injection_id`
-        (`api/v1/faultlab.py`), the `reporting` test hook published in the frozen contract
-        (`api/v1/stations.py`), the unbounded `GET /alerts` (`db/repositories/alerts.py`),
-        `api/v1/fixtures.py` surviving as dead production code holding invented rows, and
-        readiness returning raw exception text (`api/v1/system.py`). §1.1's stub scan is clean.
+  - [x] **§22's phase-end review is done, and every finding is dispositioned (ADR-0067).** Five
+        over ~3,900 lines of `services/`, `api/v1/` and `db/repositories/`. §1.1's stub scan is
+        clean. **Two fixed before the tag**, on the P4/P6 precedent (ADR-0029, ADR-0048):
+        - **`injection_id` did not identify an injection.** The cursor does not move until the
+          stream steps, so two injections fired between steps shared a `starts_at` and — with no
+          seed supplied — a seed; a temperature SPIKE and a pressure DRIFT came back as one
+          string. Reproduced by a test written first and watched failing, then fixed with a
+          per-stream `ordinal`.
+        - **The `reporting` query parameter is removed and the contract regenerated.** It let any
+          caller make the network-consistency panel under-report coverage, published in the
+          frozen contract. **Breaking contract move, the third in P7** (after ADR-0060, ADR-0061),
+          taken by the human. The three tests now build a thin network by writing one.
+        - **`api/v1/fixtures.py` is evicted to `backend/tests/integration/api/canonical_fixtures.py`**
+          — 273 lines of invented rows that no application module had imported since P7.6c but
+          that still shipped in the image.
+        **One withdrawn:** readiness returning its reason is a decision `services/runtime.py`
+        already argues for, and the API is unauthenticated by design (§3); it is a P9 deployment
+        note, not a defect. **One carried to P8:** `GET /alerts` is unbounded and bounding it
+        needs a fourth contract move, which belongs with the frontend that will page it.
   - [ ] Then the gate and the tag.
 
 **Two notes carried into this phase from the API's own author, still binding.** `/health` (liveness,

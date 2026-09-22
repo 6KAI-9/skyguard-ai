@@ -82,10 +82,20 @@ def load_source(path: Path) -> pl.DataFrame:
 
 @dataclass(frozen=True)
 class Injection:
-    """Where an injected fault begins in the stream, and where it ends (None: never)."""
+    """Where an injected fault begins in the stream, and where it ends (None: never).
+
+    `ordinal` counts injections into *this* stream, from one. It exists because
+    nothing else about an injection is unique: the cursor does not move until
+    the stream steps, so two injections fired between steps open at the same
+    reading, and a caller that supplies no seed gets the same default for both.
+    An acknowledgement that identifies an injection therefore has to count them.
+    It resets when the stream does, which is the honest scope — the counter is
+    process state, not a record.
+    """
 
     starts_at: datetime
     ends_at: datetime | None
+    ordinal: int
 
 
 @dataclass(eq=False)
@@ -100,6 +110,7 @@ class StreamSimulator:
     pressure_reference: PressureReference = DEFAULT_PRESSURE_REFERENCE
     _cursor: int = field(default=0, init=False)
     _running: bool = field(default=False, init=False)
+    _injections: int = field(default=0, init=False)
 
     @property
     def station_id(self) -> str:
@@ -200,9 +211,14 @@ class StreamSimulator:
         if result.first_affected is None:
             return None
         self.source = result.frame
+        self._injections += 1
         # A calibration offset is permanent (§9.1): it has no end to report.
         permanent = fault_type is FaultType.CALIBRATION_OFFSET
-        return Injection(starts_at=result.first_affected, ends_at=None if permanent else window.end)
+        return Injection(
+            starts_at=result.first_affected,
+            ends_at=None if permanent else window.end,
+            ordinal=self._injections,
+        )
 
     async def run(self) -> None:
         """Backfill, then stream at `interval_seconds` until the file ends.

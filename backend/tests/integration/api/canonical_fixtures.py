@@ -1,18 +1,22 @@
-"""Deterministic fixtures behind the Day-2 mock server.
+"""The Day-2 mock's deterministic fixtures, kept as test data after their routes went.
 
-Five teammates build against these for two weeks (§15.1), so the governing
+**This lived in `app/api/v1/` until P7.7's phase-end review moved it here.** Its
+last application import went with P7.6c, leaving 273 lines of invented alerts,
+stations and a canonical verdict inside the production package — shipped in the
+image, and one import away from a handler serving fiction again. That is the
+exact failure P7.4 spent itself removing (ADR-0054, ADR-0055), so the fixtures
+now sit beside the tests that are their only remaining callers, where an
+application module cannot reach them by accident.
+
+Five teammates built against these for two weeks (§15.1), so the governing
 property is **determinism**: same request, same bytes, every time, on every
-machine. Nothing here reads the clock, the database, or a random source. A mock
-that drifts is worse than no mock, because the bug it produces looks like a
-frontend bug.
+machine. Nothing here reads the clock, the database, or a random source.
 
-These are *shapes to build against*, not measurements. Every number is invented
+These are *shapes to assert against*, not measurements. Every number is invented
 and none of it may ever be copied into a document — §14.6 and §1.1 reserve that
 for `benchmarks/results/*.json`. The canonical verdict below is §15.1's own
-worked example, so the mock, the roadmap and the contract test all show the same
-payload rather than three plausible variants of it.
-
-This module is replaced, not extended, when the real engine lands at P6.
+worked example, so the roadmap and the contract test show the same payload
+rather than two plausible variants of it.
 """
 
 from __future__ import annotations

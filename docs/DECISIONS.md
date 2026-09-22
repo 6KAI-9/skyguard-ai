@@ -5848,3 +5848,63 @@ and the route's description is unchanged (its explanation is a code comment, not
 **Known limit, recorded not decided.** The backend image copies only `backend/`, so
 `benchmarks/scenarios/` is not in it and the listing would fail there — the same P9 packaging
 gap as `data/demo/` (ADR-0064).
+
+## ADR-0067 — P7's phase-end review: one defect fixed, one contract move, one eviction
+
+**Date:** 2026-09-23
+
+**Status:** Accepted. §22's phase-end review for **P7 · Backend service**, over `app/services/`,
+`app/api/v1/` and `app/db/repositories/` — about 3,900 lines. The P4 and P6 precedents (ADR-0029,
+ADR-0048) are followed: every finding is either fixed before the tag or recorded here with the
+reason it was not. §1.1's stub scan is clean — no `TODO`, `FIXME`, `pass  # implement later` or
+`NotImplementedError` anywhere in `backend/`, `scripts/` or the `Makefile`.
+
+**Five findings. Two fixed, one withdrawn on inspection, two carried forward.**
+
+1. **`injection_id` did not identify an injection — fixed.** `POST /faultlab/inject` built it as
+   `INJ-{seed}-{station}-{starts_at}`. `StreamSimulator.inject` does not advance the cursor, so
+   two injections fired between two stream steps open at the same reading; with no seed supplied
+   they share the default too. A temperature SPIKE and a pressure DRIFT therefore came back as
+   one string — reproduced before the fix as `INJ-20260915-AWS-001-20200108T0100Z` for both — and
+   the id omitted exactly the two fields that tell them apart. The schema's own docstring calls
+   this field "how to identify it later". `Injection` now carries an `ordinal`, counted per
+   stream from one, and the id leads with it. The ordinal resets when the stream does, which the
+   dataclass states: it is process state, not a record. Caught by a test written before the fix
+   and watched failing.
+2. **The `reporting` query parameter is removed, and the contract regenerated.** It let any
+   caller truncate the network-consistency readings *after* the query, so the panel reported
+   fewer reporting stations than the record held and withheld every `robust_z` as "insufficient
+   network coverage". It was published in `contracts/openapi.json` and reachable by anyone,
+   while its only callers were three tests. A route that under-reports on request is the precise
+   failure ADR-0054 and ADR-0055 removed from the rest of this surface, and a parameter carrying
+   the word "pretend" in its published description does not belong in a frozen contract.
+   **This is a breaking contract move** — the third in P7, after ADR-0060 and ADR-0061 — and the
+   human took it. The three tests now produce a thin network by *writing* one: readings at a
+   later instant than the full network, which moves the instant the route answers for. The
+   zero-reporter case is a station that reported with its thermometer dropped, which also
+   exercises the `IS NOT NULL` filter the route relies on. The rewritten tests assert
+   `reporting_stations == n`, which the old ones could not.
+3. **`app/api/v1/fixtures.py` is moved to `backend/tests/integration/api/canonical_fixtures.py`.**
+   Its last application import went with P7.6c, leaving 273 lines of invented alerts, stations
+   and a canonical verdict inside the production package — shipped in the image, one import away
+   from a handler serving fiction again. Nothing about it changed except where it lives and
+   which three test modules import it.
+4. **`GET /alerts` is unbounded — recorded, not fixed.** `list_alerts` filters in the database
+   and then returns every matching row; the frozen contract carries no `limit` or `offset`. The
+   repository's own docstring argues that this is the one table that grows with every flagged
+   reading at every station, and then returns all of it. Fixing it properly means adding
+   pagination to the contract, which is a fourth breaking move and belongs with the frontend
+   that will page it. **Carried to P8.**
+5. **Readiness detail — withdrawn as a finding.** `/api/v1/health` returns raw exception text and
+   the model directory path on an unauthenticated route. On inspection this is a decision the
+   project already took and wrote down: `services/runtime.py` argues that a process reporting
+   `model_registry: not ready` *with the reason* is one an operator can ask what is wrong over
+   HTTP. The whole API is unauthenticated by design (§3 — localhost, no internet), so this
+   exposes nothing a caller could not already reach. It is a **P9 deployment note**, not a
+   defect, and is recorded as such rather than "fixed" against a deliberate choice.
+
+**The carried-in split is done and is its own commit** (ADR-0059 §5): `services/inference.py`,
+803 lines against §8's 400-line ceiling, is now the package `services/inference/` — `scoring`,
+`correction`, `verdict`, `parts`, and the composition in `__init__`. A package rather than
+sibling modules, so the import path is unchanged and no caller moved; `contract-verify` matching
+across it is the evidence that it was a move and not a redesign.

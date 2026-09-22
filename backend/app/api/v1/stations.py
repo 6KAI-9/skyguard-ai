@@ -72,14 +72,6 @@ async def network_consistency(
     session: SessionDep,
     variable: Annotated[Variable, Query()] = Variable.TEMPERATURE,
     minimum_stations: Annotated[int, Query(ge=1)] = DEFAULT_MINIMUM_REPORTING_STATIONS,
-    reporting: Annotated[
-        int | None,
-        Query(
-            ge=0,
-            description="Test and demo hook: pretend only this many stations reported, "
-            "so the insufficient-coverage path can be exercised on demand.",
-        ),
-    ] = None,
 ) -> NetworkConsistency:
     """What the neighbours read at the same moment. **Not** spatial interpolation.
 
@@ -94,8 +86,6 @@ async def network_consistency(
     at, readings = await observation_repository.load_network_readings(
         session, variable=variable.value
     )
-    if reporting is not None:
-        readings = dict(list(readings.items())[:reporting])
 
     # A network that has never reported has no instant to report at. The field
     # is required by the contract, so the request instant stands in — and

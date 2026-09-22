@@ -25,11 +25,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import canonical_fixtures as fixtures
 import httpx
 import pytest
 from sqlalchemy import text
 
-from app.api.v1 import fixtures
 from app.schemas.common import HumanDecision, RootCauseType, Severity, Variable
 from app.schemas.inference import InferenceVerdict
 from main import app

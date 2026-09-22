@@ -28,9 +28,9 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
 
+import canonical_fixtures as fixtures
 import pytest
 
-from app.api.v1 import fixtures
 from app.services.live import LiveHub
 from main import app
 

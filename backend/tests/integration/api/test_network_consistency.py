@@ -14,7 +14,7 @@ read as evidence that fed a verdict.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -69,6 +69,40 @@ async def _get(**params: object) -> httpx.Response:
         return await client.get("/api/v1/stations/network-consistency", params=params)
 
 
+#: One hour past the full network above. Writing here moves the network's
+#: latest instant, which is what the route reads.
+_LATER = _AT + timedelta(hours=1)
+
+
+async def _only(count: int) -> None:
+    """Make exactly `count` stations the network's latest reporters.
+
+    The route answers for the most recent instant *any* station reported and
+    returns the stations stamped exactly there, so a thin network is produced
+    by writing one. It used to be produced by a `reporting=` query parameter
+    that truncated the result after the query — a published parameter that made
+    the endpoint under-report on request, which is the one thing these routes
+    are not allowed to do. Removed in P7.7's review; the state it faked is
+    written here instead, so these assertions now describe a network the route
+    could actually meet.
+
+    `count == 0` is a station that reported with its thermometer dropped: the
+    row exists at the latest instant and the reading does not. That is the
+    honest zero, and it exercises the `IS NOT NULL` filter the route relies on.
+    """
+    async with app.state.runtime.session_factory() as session:
+        for index, station_id in enumerate(list(_NETWORK)[: count or 1]):
+            await session.execute(
+                text(
+                    "INSERT INTO observations (station_id, observed_at, temperature_c, "
+                    "pressure_hpa, pressure_reference, relative_humidity_pct, source) "
+                    "VALUES (:s, :at, :t, 1006.0, 'MSL', 70.0, 'test')"
+                ),
+                {"s": station_id, "at": _LATER, "t": None if count == 0 else 30.0 + index},
+            )
+        await session.commit()
+
+
 async def test_full_network_reports_z_scores() -> None:
     response = await _get()
     body = response.json()
@@ -84,10 +118,12 @@ async def test_full_network_reports_z_scores() -> None:
 async def test_thin_network_withholds_every_z_score(reporting: int) -> None:
     """ADR-0008's rule, at every count below the floor — including two stations,
     the case the ADR names specifically."""
-    response = await _get(reporting=reporting)
+    await _only(reporting)
+    response = await _get()
     body = response.json()
 
     assert response.status_code == 200
+    assert body["reporting_stations"] == reporting
     assert body["sufficient_coverage"] is False
     assert body["note"] == "insufficient network coverage"
     assert all(d["robust_z"] is None for d in body["deviations"])
@@ -100,7 +136,8 @@ async def test_thin_network_still_shows_who_reported() -> None:
     an empty list would make "two stations reported" indistinguishable from
     "the endpoint is broken".
     """
-    response = await _get(reporting=2)
+    await _only(2)
+    response = await _get()
     body = response.json()
 
     assert len(body["deviations"]) == 2
@@ -115,7 +152,8 @@ async def test_a_withheld_z_score_is_null_and_never_zero() -> None:
     guarding against, and it would render as a perfectly centred bar rather
     than as an absent one.
     """
-    values = [d["robust_z"] for d in (await _get(reporting=2)).json()["deviations"]]
+    await _only(2)
+    values = [d["robust_z"] for d in (await _get()).json()["deviations"]]
 
     assert values, "no rows came back, so this asserts nothing"
     assert all(value is None for value in values)

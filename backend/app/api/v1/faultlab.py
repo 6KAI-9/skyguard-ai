@@ -98,7 +98,15 @@ async def inject(
         )
 
     return FaultInjectionAck(
-        injection_id=f"INJ-{seed}-{request.station_id}-{injected.starts_at:%Y%m%dT%H%MZ}",
+        # The ordinal leads, because it is the only part guaranteed to differ:
+        # two injections fired between two stream steps open at the same
+        # reading, and with no seed supplied they share the default too, so an
+        # id built from the seed, the station and the start instant named them
+        # identically. The fault type rides along to make the id readable at a
+        # glance; `starts_at` and `seed` remain their own fields on the ack.
+        injection_id=(
+            f"INJ-{injected.ordinal:04d}-{request.station_id}-{request.fault_type.value}-{seed}"
+        ),
         station_id=request.station_id,
         fault_type=request.fault_type,
         severity_band=request.severity_band,
