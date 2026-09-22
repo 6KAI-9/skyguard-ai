@@ -4,9 +4,16 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **UNDER WAY — 7 of 9 items.
-P7.4 and P7.5 are complete: every read endpoint serves the record (ADR-0056, ADR-0058 to
-ADR-0061), and an alert is a fault episode that closes on recovery (ADR-0062).** The engine's serving path is complete, has somewhere to write, and now
+**P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **COMPLETE — 9 of 9 items,
+tagged `phase-7-green`.** Every read endpoint serves the record (ADR-0056, ADR-0058 to
+ADR-0061); an alert is a fault episode that closes on recovery (ADR-0062); the live socket relays
+what ingest committed (ADR-0063); the stream simulator replays the demo year through ingest
+(ADR-0064); FaultLab's button faults the running stream (ADR-0065) and lists every scenario it
+ships (ADR-0066); and **§22's phase-end review is done — five findings, two fixed before the tag,
+one withdrawn, two carried (ADR-0067)**, alongside the `services/inference.py` split ADR-0059 §5
+required. **P7's gate is met on the half it can meet** — `pytest backend/tests/integration/api -q`
+exit 0, 178 passed — and **the Playwright smoke is transferred to P8's ledger**, which is where a
+frontend exists to drive it. The engine's serving path is complete, has somewhere to write, and now
 writes. `services/registry.py` takes the fit out of the request path (**ADR-0049**),
 `scripts/train_bundle.py` fills the bundle by composing the benchmarks' own decisions
 (**ADR-0050**), and `services/inference.py` produces the frozen `InferenceVerdict` end to end
@@ -107,7 +114,9 @@ measured §14.3 row, **§14.4's real-label evaluation against NOAA's ISD flags**
 anything here was measured against labels it did not generate), **§11.1's isotonic calibration**,
 which is what lets the UI say "probability", all three of **§11.3's XAI layers**, **§14.1's
 station-holdout split**, and **§14.4's clean-data false-alarm audit**, which a human carried out
-because ADR-0033 decision 7 said an agent must not. **P6 · Root cause and correction is next.**
+because ADR-0033 decision 7 said an agent must not. **P6 · Root cause and correction is complete
+and tagged, and so is P7 · Backend service — 9 of 9, `phase-7-green`. P8 · Frontend is next**, and
+its ledger is open below with the Playwright smoke P7 could not discharge as its first checkbox.
 P0 remains untagged on the WSL blocker, which is a deliberate deferral rather than an open blocker
 (`docs/BLOCKERS.md`).
 
@@ -160,6 +169,22 @@ against it — it is simply a date that exists outside the sequence.
 `make ci-python` but cannot clear `make ci` while the WSL blocker stands.
 
 ## Latest gate evidence — partial, and stated as such
+
+**§17.2's P7 gate at the ledger commit this tag points at: met on the half it can be met on, and
+the phase is tagged `phase-7-green`.**
+- **`pytest backend/tests/integration/api -q` — exit 0**, 178 passed. Unlike P6's, this half of
+  the gate is about the phase it belongs to: every one of these tests drives a real route against
+  a migrated database, and the mock-server tests they replaced are gone.
+- **"Playwright smoke passes against live backend" — not met, and deliberately not claimed.**
+  There is no frontend to drive. Transferred to P8's ledger by the human decision of 2026-09-21;
+  it is P8's first checkbox.
+- **`make ci-python` — exit 0**, **1338 passed**, ruff and `ruff format --check` clean, `mypy`
+  clean, provenance 10 files clean, `contract-verify` matching (1.0.0) — against the contract as
+  **regenerated** by ADR-0067, which is the point: the gate proves the live app and the frozen
+  document agree after a deliberate breaking move, rather than proving nothing moved.
+- **No benchmark was re-run for this phase and none needed to be.** P7 adds no engine code and
+  changes no measured number; `services/inference.py`'s split is a move `contract-verify` and
+  1338 tests hold in place. The engine's numbers stand at their P6 reproductions.
 
 **§17.2's P6 gate at `301e912` (the phase-end fixes): met, and the phase is tagged `phase-6-green`.**
 - **`pytest backend/tests/integration -q` — exit 0**, 99 passed. Stated plainly: these tests cover the
@@ -1726,7 +1751,11 @@ first half stands and is P7's real exit. **Resolved 2026-09-21 by human decision
 first half and carry the smoke test into P8's ledger rather than hold the tag — see the phase
 header. Do not cut the tag until the API is fully wired (P7.4c-2, P7.5, P7.6, P7.7).
 
-**7 of 9 — P7.4 and P7.5 are complete** (P7.2 split into 2a and 2b when the corrector turned out
+**Carried out 2026-09-23.** The first half is met — `pytest backend/tests/integration/api -q`
+**exit 0, 178 passed** — and the Playwright smoke is now **the first checkbox of P8's ledger**
+below, which is what makes the transfer a move rather than a drop.
+
+**9 of 9 — the phase is complete and tagged `phase-7-green`** (P7.2 split into 2a and 2b when the corrector turned out
 to need fitted state of its own — see ADR-0051 §4; P7.4 split into 4a, 4b and 4c on the same
 precedent — see ADR-0054). **The denominator was 8 and is 9**: the list below has carried nine
 top-level checkboxes since P7.4 was split, and the total was never re-counted — the same drift that
@@ -2093,7 +2122,8 @@ remaining is plumbing rather than engine work.
         `fixtures.SCENARIOS` is deleted. None is sealed (sealing is per *suite*, §9.3); the Day-2
         "some are sealed" test is replaced accordingly. Contract unchanged. **Known limit:** the
         image ships no `benchmarks/scenarios/`, same P9 gap as `data/demo/`.
-- [ ] **P7.7 — §22's phase-end code review**, then the gate and the tag.
+- [x] **P7.7 — §22's phase-end code review**, the gate and the tag. **ADR-0067.**
+      *(Continues below; P8's ledger opens after this phase's closing notes.)*
   - [x] **The carried-in split is done.** `services/inference.py` had reached 803 lines, twice §8's
         400-line ceiling. It is now the package `services/inference/`, split by responsibility as
         ADR-0059 §5 required rather than by size: `scoring` (the detection path), `correction`
@@ -2126,28 +2156,87 @@ remaining is plumbing rather than engine work.
         already argues for, and the API is unauthenticated by design (§3); it is a P9 deployment
         note, not a defect. **One carried to P8:** `GET /alerts` is unbounded and bounding it
         needs a fourth contract move, which belongs with the frontend that will page it.
-  - [ ] Then the gate and the tag.
+  - [x] **The gate and the tag.** `pytest backend/tests/integration/api -q` — **exit 0, 178
+        passed**, at the tree this ledger commit closes. `make ci-python` — **exit 0, 1338
+        passed**, ruff and `ruff format --check` clean, `mypy` clean, provenance 10 files clean,
+        `contract-verify` matching at 1.0.0 against the **regenerated** contract. Tagged
+        `phase-7-green`. The Playwright half is transferred to P8's ledger, not dropped.
 
 **Two notes carried into this phase from the API's own author, still binding.** `/health` (liveness,
 unversioned, used by the compose healthcheck) and `/api/v1/health` (readiness, frozen) are different
 routes that must keep answering differently — readiness currently reports `ready: false` truthfully,
 and its `model_registry` dependency is the first thing P7.1b makes answerable. Do not collapse them.
 
+## Task checkboxes — §15.2, §19 / P8 Frontend
+
+Gate for the phase: §17.2's P8 row, **plus the half of P7's gate that P7 could not discharge**.
+
+- [ ] **The Playwright smoke test against the live backend — transferred from P7's gate, not
+      dropped.** §17.2 names it in P7's row, but no frontend existed there to drive; the human
+      decided on 2026-09-21 that P7 tags on its first half and the smoke moves here, and this
+      checkbox is that move. It is written down before any P8 feature so the obligation cannot
+      be lost between phases. **P7 must not be read as having met it** — the phase header and
+      the P7 gate note both say which half was met.
+- [ ] **`GET /alerts` is unbounded** (ADR-0067 §4). `list_alerts` filters in the database and
+      then returns every matching row; the frozen contract carries no `limit` or `offset`.
+      Bounding it is a **fourth breaking contract move** and belongs with the page that will do
+      the paging. The alert stream is the one table that grows with every flagged reading at
+      every station, so this is the route that degrades first under a flapping sensor.
+- [ ] **Remove the frontend compose profile** and the guard in `make docker-build` that fires
+      when `frontend/package.json` appears (P0 §0.5 task 7, note 2). That gate is self-removing
+      by design: it **exits 1** the moment a frontend application exists while `profiles:` is
+      still in `docker-compose.yml`, because §17.2's P9 promises a literal
+      `docker compose up --build` and a profile-gated service is silently not part of it. Expect
+      it to fire on the first commit that adds `package.json`; it is doing its job.
+      `frontend/Dockerfile`'s header states the two preconditions to satisfy first: `output:
+      "standalone"` in the Next config, and a `public/` directory that exists.
+- [ ] **Generate `frontend/src/types/api.ts` from `contracts/openapi.json`** (§8, ADR-0010) —
+      never hand-write the client types. **Regenerate against the current contract**: P7 made
+      three breaking moves (ADR-0060, ADR-0061, ADR-0067), so a client generated before them is
+      wrong in five nullable fields and one removed query parameter.
+- [ ] **Render null as "no data", never as a default.** ADR-0060's rule, which the whole read
+      surface now depends on: a station nothing has assessed has null status, health and trust,
+      and an empty `health_by_variable` or `current` map means "never assessed". A zero, a dash
+      rendered as 0, or a green dot would undo the work P7.4c did to stop the API inventing
+      answers.
+- [ ] **ADR-0008's network-consistency panel must not read as evidence.** It is a
+      presentation-layer view: not spatial interpolation, not a sixth evidence channel, and it
+      never fed the fusion. Below `minimum_stations` the panel says "insufficient network
+      coverage" and shows *who reported* without a z-score — withholding the number is not the
+      same as withholding the data.
+- [ ] **§15.3's live-chart risk.** Recharts re-renders the whole SVG per tick and the socket can
+      deliver a frame per ingested reading. The mitigation is client-side — cap the window,
+      throttle to ~4 Hz, memoise — and `LiveFrame.kind` exists so a client can cheaply drop
+      frame types it is not rendering. `LiveFrame.sequence` is per subscription and **skips on
+      drop**: a gap is the server telling this client it fell behind, and it should be shown,
+      not smoothed over.
+
 ## Next action
 
-**Current (2026-09-22): P7 is 8 of 9. P7.4, P7.5 and P7.6 are complete.** Every read endpoint serves the
-record (ADR-0059 to ADR-0061), and the alert stream is one alert per fault episode per variable,
-closed after `CLEAN_VERDICTS_TO_CLOSE` clean verdicts (ADR-0062). **P7.6 is complete:** the live
-socket relays what ingest commits (ADR-0063), the stream simulator replays the demo year through
-ingest (ADR-0064), and FaultLab's inject button faults the stream's upcoming readings (ADR-0065).
-The scenario listing serves every shipped scenario (ADR-0066).
-**P9 packaging must ship `data/demo/`, a bundle, the station seed and `benchmarks/scenarios/` in
-the image.** **Next is P7.7**, the phase-end
-review, which carries the `services/inference.py` split, and the P7 gate and tag.
+**Current (2026-09-23): P7 is COMPLETE — 9 of 9, tagged `phase-7-green`. The next phase is P8 ·
+Frontend, and its ledger is open below.**
 
-**Two contract moves this session are breaking for generated clients** (ADR-0060, ADR-0061): five
-fields became nullable. There is no frontend code consuming them yet, but anyone generating a
-client from `contracts/openapi.json` must regenerate, and the grid must render null as "no data".
+P7.7 closed the phase with three pieces of work. The **carried-in split** (ADR-0059 §5):
+`services/inference.py`, 803 lines against §8's 400-line ceiling, is now the package
+`services/inference/` — `scoring`, `correction`, `verdict`, `parts`, and the composition in
+`__init__` — with the import path unchanged, so no caller moved. **§22's phase-end review**
+(ADR-0067) over ~3,900 lines: five findings, of which a colliding `injection_id` and the
+`reporting` under-reporting hook were **fixed before the tag**, `api/v1/fixtures.py` was
+**evicted from the production package** to the tests that are its only callers, the readiness
+finding was **withdrawn** as arguing against a documented decision, and unbounded `GET /alerts`
+is **carried to P8**. Then **the gate**: `pytest backend/tests/integration/api -q` exit 0, 178
+passed; `make ci-python` exit 0, 1338 passed.
+
+**Three contract moves happened in P7, all breaking for generated clients** — ADR-0060 and
+ADR-0061 made five fields nullable, and **ADR-0067 removed the `reporting` query parameter from
+`/stations/network-consistency`**. Anyone generating a client from `contracts/openapi.json` must
+regenerate. The grid must render null as "no data".
+
+**P9 packaging must ship `data/demo/`, a bundle, the station seed and `benchmarks/scenarios/` in
+the image.**
+
+**Next is P8 · Frontend**, whose first checkbox is the Playwright smoke P7's gate could not
+discharge.
 
 *The paragraphs below are the P7.4c record, kept as history; their "next" pointers are done.*
 
