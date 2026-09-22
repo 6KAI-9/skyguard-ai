@@ -48,3 +48,7 @@ frontend/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Brainstorming companion mockups (P8 design sessions). Scratch, not a record —
+# decisions land in docs/DECISIONS.md and the spec, never in a served HTML file.
+.superpowers/

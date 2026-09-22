@@ -2171,6 +2171,14 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 
 Gate for the phase: §17.2's P8 row, **plus the half of P7's gate that P7 could not discharge**.
 
+**The design is specified in `docs/P8_FRONTEND_SPEC.md`** (2026-09-23), brainstormed with the
+human and awaiting their review. It fixes the palette (dark base, cyan→violet chrome, the
+green→red ramp reserved for state alone), the India-only free-panning canvas with proximity
+reveal, the motion boundary (chrome springs, telemetry snaps, anomalies get emphasis), bento
+layout C, the client-owned data spine, and the cold open in place of a landing page. **Two items
+in it block a feature commit**: an ADR recording the deliberate divergence from §15.4, and an
+officially-approved India boundary file.
+
 - [ ] **The Playwright smoke test against the live backend — transferred from P7's gate, not
       dropped.** §17.2 names it in P7's row, but no frontend existed there to drive; the human
       decided on 2026-09-21 that P7 tags on its first half and the smoke moves here, and this
