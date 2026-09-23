@@ -40,6 +40,7 @@ from sqlalchemy import Engine, text
 from app.db.repositories.stations import seed_stations
 from app.db.session import create_sync_engine
 from app.engine.channels.statistical import StatisticalChannel
+from app.engine.channels.temporal import TemporalChannel
 from app.schemas.system import DependencyState, ModelStatus, Readiness
 from app.services.registry import ModelBundle, save_bundle
 from main import create_app
@@ -70,16 +71,17 @@ def _migrated(tmp_path: Path, name: str = "skyguard.db") -> tuple[str, Engine]:
     return f"sqlite+aiosqlite:///{path.as_posix()}", create_sync_engine(sync_url)
 
 
-class _TemporalStub:
-    """Stands in for Channel C purely so the bundle *contains* a temporal channel.
+def _temporal_channel() -> TemporalChannel:
+    """A real, unfitted Channel C, so the bundle *contains* a temporal channel.
 
     `/models/status` reports whether a temporal model is loaded, and the honest
-    way to test that is a bundle that has one and a bundle that does not. Fitting
-    a real cross-fitted LightGBM to answer a boolean would be minutes of CPU for
-    a fact the channel's own `name` already settles.
+    way to test that is a bundle that has one and a bundle that does not. It is
+    the real class, not a stand-in: an earlier stub declared `name = "temporal"`,
+    an attribute no real channel has, and so agreed with a route that read it —
+    `/models/status` said no temporal model was loaded while one was serving
+    (ADR-0080). Constructing the channel fits nothing, so it costs no CPU.
     """
-
-    name = "temporal"
+    return TemporalChannel()
 
 
 def _bundle_dir(tmp_path: Path, *, temporal: bool = False) -> Path:
@@ -97,7 +99,7 @@ def _bundle_dir(tmp_path: Path, *, temporal: bool = False) -> Path:
     for spec in STATION_SPECS[:2]:
         channels: list[object] = [StatisticalChannel()]
         if temporal:
-            channels.append(_TemporalStub())
+            channels.append(_temporal_channel())
         stations[spec.station_id] = tuple(channels)
 
     save_bundle(directory, ModelBundle(version="test-bundle-7", stations=stations))

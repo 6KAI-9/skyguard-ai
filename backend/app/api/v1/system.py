@@ -29,8 +29,11 @@ from app.services.runtime import Runtime
 router = APIRouter(tags=["system"])
 
 #: The channel whose presence answers `temporal_model_loaded`. Matched on the
-#: channel's own `name` rather than on its class, because the bundle is
-#: unpickled and what matters is what it *is*, not which import produced it.
+#: channel's own `channel` identity (the `Channel` protocol's property) rather
+#: than on its class, because the bundle is unpickled and what matters is what
+#: it *is*, not which import produced it. It once read a `name` attribute that
+#: no real channel has, and so reported no temporal model while one was
+#: serving (ADR-0080). `EvidenceChannel` is a StrEnum, so the string compares.
 _TEMPORAL_CHANNEL = "temporal"
 
 
@@ -94,7 +97,7 @@ def _has_temporal(bundle: object) -> bool:
     """
     stations = getattr(bundle, "stations", {})
     return any(
-        getattr(channel, "name", None) == _TEMPORAL_CHANNEL
+        getattr(channel, "channel", None) == _TEMPORAL_CHANNEL
         for channels in stations.values()
         for channel in channels
     )
