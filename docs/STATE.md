@@ -2269,15 +2269,18 @@ exercised. Flag it to the human when it arrives.
 
 ## Next action
 
-**Current (2026-09-24): P8 · Frontend is in progress, on P8.1 (the foundation,
-`docs/plans/2026-09-23-p8-1-foundation.md`) — plan tasks 2 to 8 of 8 are done** (scaffold,
-generated client, tokens, `<Figure>`, the live spine, the shared read cache, and the frontend
-image with the compose profile removed — ADR-0069 to ADR-0075). **The Docker engine now runs on
-this machine, so `make docker-build` exits 0 and the WSL blocker is resolved.** **Task 1, the India
-boundary, is blocked on a human download**: the human supplied Survey of India's print PDF of the
-Political Map (2026-09-24), which is the approved depiction but not geodata — no coordinates, no
-georeferencing — so the portal's boundary data download is still wanted. It does not block P8.2,
-which starts next.
+**Current (2026-09-24): P8 · Frontend is in progress. P8.1 (the foundation) and P8.2 (the
+Command Centre, `docs/plans/2026-09-24-p8-2-command-centre.md`, 8 of 8 tasks) are done**, and
+with P8.2 **P7's transferred Playwright smoke is discharged** (`make frontend-smoke` exit 0,
+ADR-0079). The Command Centre has the offline network map, the counts, the live alert stream,
+the station grid and the cold open (ADR-0076 to ADR-0079). **The India boundary is deferred by
+the human's decision** (ADR-0078): the Survey of India portal is down and nothing else is
+approved, so the map draws no national outline and says so. **Next: P8.3 onward — the four
+remaining §15.2 pages** (Station Detail, Alert Investigation, Sensor Health, FaultLab), which the
+human authorised to proceed without supervision.
+
+*(Previous: P8.1 — scaffold, generated client, tokens, `<Figure>`, live spine, shared read cache,
+frontend image; ADR-0069 to ADR-0075. The Docker engine runs and P0 is tagged `phase-0-green`.)*
 
 *(Previous: P7 is COMPLETE — 9 of 9, tagged `phase-7-green`.)*
 
