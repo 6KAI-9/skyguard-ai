@@ -6210,3 +6210,26 @@ were none, because tasks 2 and 3 had already satisfied both preconditions under 
 answered HTTP 200, and the backend ran all three Alembic migrations against PostgreSQL — the first
 time that branch has executed anywhere. It shows the schema creates on PostgreSQL; it does not yet
 exercise the append-only triggers' *behaviour* there, which remains STATE's open item.
+
+## ADR-0076 — the API admits the console's origin, and only that
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.2 task 1.
+
+**The gap.** The backend had no CORS policy. Every API test passed, because no test is a browser,
+but the console is served from `:3000` and reads `:8000` — a different origin — so the browser
+would have refused every `fetch` the Command Centre made. It was found by reading `main.py` while
+planning P8.2, not by a failure; it would have surfaced as a blank grid the first time the page
+ran against a real backend.
+
+**The policy.** `CORSMiddleware` with `settings.cors_origins` (default `http://localhost:3000` and
+`http://127.0.0.1:3000`, overridable as a JSON list in `SKYGUARD_CORS_ORIGINS`), methods `GET` and
+`POST`, header `Content-Type`. **No wildcard and no credentials**: there is no authentication in
+this system (§3), so there are no cookies to share, and a wildcard would let any page a judge's
+laptop opened read the station network. The WebSocket is not subject to CORS; it is unchanged.
+
+**Evidence.** `test_cors.py` asserts the header for the console on `/health` and on a contract
+route, its absence for an unlisted origin, and the absence of `allow-credentials`; the two
+console-origin cases failed before the middleware existed. The contract is unchanged
+(`make contract-verify` exit 0) and the API suite passes in full.

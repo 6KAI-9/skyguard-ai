@@ -23,6 +23,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import settings
@@ -110,6 +111,16 @@ def create_app(
         description="Trust layer between an Automatic Weather Station stream and its consumers.",
         version=API_VERSION,
         lifespan=lifespan,
+    )
+
+    # The console is served from its own origin, so the browser refuses every read
+    # it makes unless the API names that origin (ADR-0076). No credentials: there is
+    # no auth here (§3), so there is nothing a cookie could carry.
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
     )
 
     # Every `/api/v1` route arrives through this one mount. That is what lets the

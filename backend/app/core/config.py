@@ -67,6 +67,15 @@ class Settings(BaseSettings):
         description="Seconds between replayed readings. A pace for watching, not a measurement.",
     )
 
+    cors_origins: list[str] = Field(
+        default=["http://localhost:3000", "http://127.0.0.1:3000"],
+        description=(
+            "Browser origins allowed to read the API (ADR-0076). The console is served "
+            "from its own port, so without this every fetch it makes is refused by the "
+            "browser. A JSON list in `SKYGUARD_CORS_ORIGINS`; never a wildcard."
+        ),
+    )
+
     @property
     def sync_database_url(self) -> str:
         """The same database, spelled for a synchronous driver.
