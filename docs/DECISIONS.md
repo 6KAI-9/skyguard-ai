@@ -6260,3 +6260,31 @@ requests, not fifty.
 trailing refetch of `["stations"]`; a lone verdict gives one; heartbeats and alerts give none;
 `dispose` cancels the pending trailing call. Watched failing first. The refresher is created and
 disposed inside the provider's socket effect.
+
+## ADR-0078 — the map is computed locally, and ships without a national outline for now
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.2 tasks 4 and 5.
+
+**Dependency (runtime).**
+
+- `d3-delaunay` — the Voronoi tessellation behind the station catchment cells (spec §3); a
+  small, dependency-light module, and the cells are otherwise a computational-geometry routine
+  this project has no reason to own. `@types/d3-delaunay` (dev) types it.
+
+**The projection** is equirectangular with longitude compressed by cos(22°), written in
+`lib/map/geometry.ts` rather than taken from `d3-geo`: nine points and a dot grid inside one
+country do not need a general projection library, and a test pins the property that matters —
+a degree of longitude is cos(22°) of a degree of latitude, so India is not stretched sideways.
+
+**The national outline is deferred, by the human's decision (2026-09-24).** P8.1 task 1 required
+an officially-approved boundary. The Survey of India's Online Maps Portal is the only official
+source (its 1:1M administrative boundary database), and it was not working when the human tried
+it; the other downloads found (GitHub collections, HDX/geoBoundaries, India Geodata) are community
+datasets that the plan's own test refuses by name. The human then ruled that the boundary is not
+worth blocking on. **So the map draws no border at all** — graticule, catchment cells and
+stations — and says in a caption that the outline awaits an approved source. Drawing a community
+outline would have been the one choice that could be wrong in a way that matters for a Government
+of India programme; drawing none cannot be. The outline arrives later as one optional layer, and
+P8.1 task 1's checksum gate still applies to it when it does.
