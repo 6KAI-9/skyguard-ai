@@ -5970,3 +5970,45 @@ whether the token is used illustratively elsewhere. ADR-0014 and ADR-0015 correc
 roadmap errors — §6.1's ISD-Lite quality-flag claim, §9.1's unreachable MULTIVARIATE example — and
 both were established by checking the primary source first. This one was not, and the human caught
 it.
+
+## ADR-0069 — the frontend dependency floor
+
+**Date:** 2026-09-23
+
+**Status:** Accepted. P8.1 task 2. §1.1 requires a one-line justification per dependency; these
+are the ones `create-next-app` introduced, pinned in `frontend/package-lock.json`. The number was
+planned as ADR-0070 with the India boundary at ADR-0069, but the boundary is blocked on a human
+download (Survey of India's portal requires a login), and an append-only log does not hold a
+number open. The boundary takes the next free number when it lands.
+
+**A divergence from ROADMAP §7, recorded as CLAUDE.md requires.** §7's stack table names
+Next.js 15. The scaffold is pinned exactly to the current 16 release instead, and the 15 line was
+tried first and rejected on evidence: on the 15 backport line `npm audit` reports a high-severity
+PostCSS advisory bundled inside `next` whose only fix is the 16 major, and the flat ESLint config
+the scaffold generates does not resolve against `eslint-config-next` 15. On 16 the audit is clean.
+§7's reason for the row — App Router, TypeScript strict, Tailwind v4 — holds unchanged on 16; the
+major number in the table recorded what was current when it was written, not a requirement of its
+own. `next` and `eslint-config-next` are pinned exact (no caret) so the lockfile and the manifest
+agree on the major.
+
+**Runtime dependencies.**
+
+- `next` — §15.1's chosen framework; `output: "standalone"` is what `frontend/Dockerfile`'s
+  runtime stage copies.
+- `react`, `react-dom` — required peers of `next`; not a separate choice.
+
+**Build and tooling dependencies (devDependencies, never shipped in the standalone output).**
+
+- `typescript` — §8: the frontend consumes types generated from `contracts/openapi.json`, which
+  only means something under a type checker.
+- `tailwindcss`, `@tailwindcss/postcss` — §15.4's styling layer; design tokens (P8.1 task 4) are
+  exposed through it, so a colour literal outside `tokens.css` is a review finding.
+- `eslint`, `eslint-config-next` — `make ci` runs `npm run lint`; the Next config is the rule set
+  that knows App Router conventions.
+- `@types/node`, `@types/react`, `@types/react-dom` — type declarations for the three runtimes
+  above; no behaviour of their own.
+
+**What the scaffold also brought, and what was kept.** The generated `layout.tsx` loads Geist through
+`next/font/google`, which downloads at build time — a §3 violation. It is left in place for one
+task on purpose: P8.1 task 4 replaces it with self-hosted Inter, and its offline test needs a real
+Google reference to fail against first. It must not survive task 4.
