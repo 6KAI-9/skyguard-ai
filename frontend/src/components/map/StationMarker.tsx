@@ -1,0 +1,76 @@
+"use client";
+
+/**
+ * One station on the map: a dot in its state's ink, a ring when it is not
+ * normal, its handle beside it, and a link to its page.
+ *
+ * Emphasis is weight and scale, never light (spec section 4): a critical station
+ * sends out an expanding ring that thins as it grows. An unassessed station is a
+ * hollow grey dot — shape as the second channel, as `StateDot` does — so it can
+ * never be read as a healthy one on a monochrome projector.
+ */
+import { motion } from "motion/react";
+import type { StationState } from "@/components/state/Figure";
+
+const INK: Record<StationState, string> = {
+  normal: "var(--sg-state-normal)",
+  watch: "var(--sg-state-watch)",
+  suspicious: "var(--sg-state-suspicious)",
+  critical: "var(--sg-state-critical)",
+};
+
+type Props = {
+  id: string;
+  name: string;
+  state: StationState | null;
+  x: number;
+  y: number;
+  /** Divides stroke and type sizes so they stay constant while the map zooms. */
+  zoom: number;
+  reducedMotion: boolean;
+};
+
+export function StationMarker({ id, name, state, x, y, zoom, reducedMotion }: Props) {
+  const ink = state ? INK[state] : "var(--sg-state-unknown)";
+  const label = `${id} ${name}, ${state ?? "never assessed"}`;
+  const px = (value: number) => value / zoom;
+
+  return (
+    <a href={`/stations/${id}`} role="link" aria-label={label} className="sg-marker">
+      <title>{label}</title>
+      {state === "critical" && !reducedMotion ? (
+        <motion.circle
+          cx={x}
+          cy={y}
+          fill="none"
+          stroke={ink}
+          initial={{ r: px(6), strokeWidth: px(2.5), opacity: 0.9 }}
+          animate={{ r: px(22), strokeWidth: px(0.5), opacity: 0 }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: "easeOut" }}
+        />
+      ) : null}
+      {state && state !== "normal" ? (
+        <circle cx={x} cy={y} r={px(9)} fill="none" stroke={ink} strokeWidth={px(1.5)} />
+      ) : null}
+      <circle
+        cx={x}
+        cy={y}
+        r={px(5)}
+        fill={state ? ink : "var(--sg-canvas)"}
+        stroke={state ? "var(--sg-canvas)" : "var(--sg-rule-strong)"}
+        strokeWidth={px(1.25)}
+      />
+      {/* A generous invisible target: a 10px dot is too small to hit on a projector remote. */}
+      <circle cx={x} cy={y} r={px(14)} fill="transparent" />
+      <text
+        x={x + px(10)}
+        y={y + px(4)}
+        fontSize={px(12)}
+        fill="var(--sg-text)"
+        style={{ fontVariantNumeric: "tabular-nums", pointerEvents: "none" }}
+      >
+        {id}
+      </text>
+    </a>
+  );
+}

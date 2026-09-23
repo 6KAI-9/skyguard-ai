@@ -6272,6 +6272,16 @@ disposed inside the provider's socket effect.
 - `d3-delaunay` — the Voronoi tessellation behind the station catchment cells (spec §3); a
   small, dependency-light module, and the cells are otherwise a computational-geometry routine
   this project has no reason to own. `@types/d3-delaunay` (dev) types it.
+- `motion` — Framer Motion under its current package name; the spring physics the spec's motion
+  rules are written in (§4: stiffness 170, damping 26), with `useReducedMotion` for the
+  reduced-motion path.
+
+**The map component** (`components/map/NetworkMap.tsx`) pans by drag and zooms by wheel or by
+three buttons, on springs, directly under reduced motion. The proximity reveal is a second,
+brighter copy of the dot grid masked by one circle at the cursor: brightness only, never hue, and
+only the mask moves per frame. Markers are links named with the station and its state, and an
+unassessed station is a hollow grey dot whose cell stays untinted. A critical station's emphasis
+is an expanding ring that thins as it grows — weight and scale, not light.
 
 **The projection** is equirectangular with longitude compressed by cos(22°), written in
 `lib/map/geometry.ts` rather than taken from `d3-geo`: nine points and a dot grid inside one
