@@ -6038,3 +6038,40 @@ what was exercised instead — a stale copy staged, the gate exits non-zero nami
 regenerated and restaged, it exits 0. The same property means the gate compares against the
 index, so the generated file must be tracked for it to mean anything; an untracked
 `generated.ts` has no diff and would pass silently.
+
+## ADR-0071 — design tokens, bundled type, and a colour literal outside `tokens.css` fails the build
+
+**Date:** 2026-09-23
+
+**Status:** Accepted. P8.1 task 4. Retires the Geist import ADR-0069 left in place on purpose.
+
+**Dependency (runtime, bundled into the build output).**
+
+- `@fontsource-variable/inter` — ships Inter's `woff2` files inside the package and references
+  them by relative URL, so Next bundles them and nothing resolves at runtime; §3 forbids the
+  build-time download `next/font/google` performs.
+
+**`frontend/src/styles/tokens.css` is the only file that may contain a colour literal.**
+`backend/tests/unit/test_frontend_offline.py` enforces it: any hex or functional colour notation in
+any other source file fails. Tailwind's default colour scale is cleared in `globals.css`
+(`--color-*: initial`) and rebuilt only from the `--sg-*` properties, so `bg-red-500` is not a
+class that exists. Without that, "colour means state" (§15.4) would rest on review, and a
+Tailwind utility is exactly how a second red would arrive.
+
+**Two places the plan's test was strengthened, both found by asking what it would fail on.**
+
+1. *The plan's test passed against the violation it was written for.* It scanned for hostnames,
+   and the scaffold's Geist import never spells one out — `next/font/google` is a module
+   specifier that downloads at build time. The specifier is now on the forbidden list, and the
+   first run failed naming `layout.tsx`. The scan is a plain substring match, so a comment that
+   names the specifier trips it too; the comment was reworded rather than the match narrowed.
+2. *Its colour test did not test its own docstring.* It checked that the four state names were
+   declared, not that colour literals lived nowhere else. That check was added, `--sg-state-unknown`
+   joined the declared names, and the first run failed on the scaffold's `globals.css` and
+   `page.tsx`, both of which minted their own colours. The scaffold's marketing page was replaced
+   with a placeholder that P8.2's Command Centre supersedes.
+
+Both gates were then proved on injected violations — a Google Fonts URL in `tokens.css`, a hex
+literal in `globals.css` — each failing with the file named, and passing again once removed. The
+production build was checked for `googleapis`/`gstatic` references and has none; the Inter files
+land in `.next/static/media`.

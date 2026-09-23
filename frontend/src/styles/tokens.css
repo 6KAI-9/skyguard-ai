@@ -1,0 +1,48 @@
+/*
+ * The only file in this application where a colour literal appears
+ * (backend/tests/unit/test_frontend_offline.py enforces it).
+ *
+ * ROADMAP section 15.4: an operations console for meteorologists, dense and calm,
+ * legible at three metres, with colour reserved almost entirely for state.
+ * The Apple "midnight endurance instrument" system supplies the surface ladder
+ * and the elevation rule; four carve-outs are recorded in the spec, section 2.
+ *
+ * The rule this file exists to make enforceable: the state ramp is the ONLY
+ * saturated ink on screen. Chrome is achromatic plus one blue accent, and blue
+ * can never be mistaken for a station state.
+ */
+:root {
+  /* Surfaces — a ladder, not a gradient. Elevation is value, never light. */
+  --sg-canvas: #111111;
+  --sg-stage: #000000;
+  --sg-surface: #1a1a1c;
+  --sg-control: #333336;
+
+  /* Rules do the work shadows would. No box-shadow on cards, ever. */
+  --sg-rule: #2a2a2e;
+  --sg-rule-strong: #6e6e73;
+
+  /* Type */
+  --sg-text: #f5f5f7;
+  --sg-muted: #86868b;
+  --sg-on-light: #1d1d1f;
+
+  /* The single accent: focus, links, active state, the INJECT control.
+     Blue sits nowhere near the state ramp, so it is never read as status. */
+  --sg-accent: #0066cc;
+  --sg-accent-hover: #0071e3;
+
+  /* THE STATE RAMP — the only saturated ink in the application. */
+  --sg-state-normal: #34d399;
+  --sg-state-watch: #fbbf24;
+  --sg-state-suspicious: #fb923c;
+  --sg-state-critical: #f87171;
+
+  /* "Never assessed" is a value, not an absence. It must not read as healthy. */
+  --sg-state-unknown: #4a4a4f;
+
+  /* Radius — cards and media tiles share one value; controls are pills. */
+  --sg-radius-card: 28px;
+  --sg-radius-control: 980px;
+  --sg-radius-badge: 5px;
+}
