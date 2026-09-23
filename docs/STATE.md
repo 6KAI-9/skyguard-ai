@@ -2254,7 +2254,10 @@ exercised. Flag it to the human when it arrives.
       throttle to ~4 Hz, memoise — and `LiveFrame.kind` exists so a client can cheaply drop
       frame types it is not rendering. `LiveFrame.sequence` is per subscription and **skips on
       drop**: a gap is the server telling this client it fell behind, and it should be shown,
-      not smoothed over.
+      not smoothed over. **Two of the three mitigations landed at P8.1 task 6 (ADR-0073)**: the
+      window is capped in `lib/live/buffer.ts` and gaps are counted in `lib/live/store.ts`. The
+      ~4 Hz throttle and memoisation belong to the chart itself, so this box stays open until
+      P8.2 draws one.
 
 ## Next action
 

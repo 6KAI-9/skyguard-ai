@@ -6101,3 +6101,39 @@ monochrome projector can make "never assessed" read as "normal" (§15.4).
 
 **The gate.** `make frontend-lint` now runs `npm test` after `npm run lint`, so the six tests are
 part of `make ci`. They were watched failing (module not found) before the component existed.
+
+## ADR-0073 — the live spine: one buffer, one store, one socket, and a mirror test for the envelope
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.1 task 6.
+
+**Dependency (runtime).**
+
+- `zustand` — the one client store the socket writes into (spec §6); a hook-based store with no
+  provider, so a frame can be ingested outside React and read by any component.
+
+**What landed.** `frontend/src/lib/live/buffer.ts` caps each stream and drops the oldest, as the
+backend's subscription queues do. `store.ts` holds verdicts, alerts, connection state and a count of
+sequence gaps — a gap is surfaced, never smoothed (§15.3). `socket.ts` owns the one connection and
+its backoff. 15 Vitest tests cover the three.
+
+**Two places the plan was changed, both found by a test that failed first.**
+
+1. *The plan's buffer would have frozen every chart.* It appended in place, and the store hands
+   `items()` straight to subscribers, so after every frame the store held the *same array object*.
+   Zustand selectors compare by identity, so a component selecting `verdicts` would never
+   re-render. A store test asserting a new array per frame failed against the plan's buffer,
+   verbatim, before the buffer was changed to replace its array on push. At a cap of 500 the copy
+   is negligible beside the render it enables.
+2. *The plan left the socket untested.* Five tests now drive it through a fake `WebSocket` and fake
+   timers: frames arrive parsed, a malformed frame does not close a working connection, reconnects
+   back off, an open resets the backoff, and teardown stops the retrying. The consumer call was
+   also moved out of the `try`, so an exception in the store is not misreported as a bad frame.
+
+**The envelope is hand-written, and a test stands in for the generator.** ADR-0070 generates every
+API type from `contracts/openapi.json`, but OpenAPI has no vocabulary for a WebSocket message, so
+`LiveFrame` cannot be generated. `backend/tests/unit/test_live_frame_mirror.py` reads the backend's
+`app.schemas.live.LiveFrame` and the TypeScript declaration and fails when their field names or
+frame kinds differ. It was proved on an injected drift — `heartbeat` removed from the TypeScript
+kinds — which failed, and passed once restored.
