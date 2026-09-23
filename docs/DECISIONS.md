@@ -6137,3 +6137,42 @@ API type from `contracts/openapi.json`, but OpenAPI has no vocabulary for a WebS
 `app.schemas.live.LiveFrame` and the TypeScript declaration and fails when their field names or
 frame kinds differ. It was proved on an injected drift — `heartbeat` removed from the TypeScript
 kinds — which failed, and passed once restored.
+
+## ADR-0074 — reads and the socket share one cache, and only alerts are patched live
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.1 task 7.
+
+**Dependency (runtime).**
+
+- `@tanstack/react-query` — the read cache every page queries (spec §6); the socket writes into
+  the same entries with `setQueryData`, so a page never branches on fetched-versus-streamed.
+
+**What landed.** `lib/api/queries.ts` holds the read keys and hooks (`useStations`, `useAlerts`).
+`lib/live/patch.ts` applies an alert frame to the cached alert list: a new id is prepended and the
+total rises; a known id — a closure, per ADR-0062 — is replaced in place, so it is not mistaken for
+a new alert. An empty cache is left empty, because a list built only from frames would look
+complete and not be. `app/providers.tsx` opens the one socket and routes each frame to both the
+live store and the cache. Four Vitest tests, watched failing first.
+
+**Two departures from the plan.**
+
+1. The plan re-declared `StationList` and `AlertList` by hand in `queries.ts`. Both are in the
+   generated contract, so they are aliased from it; ADR-0070's rule has no exception for types
+   that merely happen to match today.
+2. The plan held the query client in a `useRef` alongside `useState`. A client created once by
+   `useState` already has a stable identity, so the ref was dropped and the client is an ordinary
+   effect dependency.
+
+**What this does not do, stated so it is not assumed.**
+
+- *Station rows are not patched from verdict frames.* A row's `status`, `health` and `trust` are
+  computed by the backend over many verdicts (ADR-0060, ADR-0041, ADR-0047). Re-deriving them in
+  the browser from one verdict would be a second implementation of that logic, free to disagree
+  with the first. How the station grid refreshes — a narrow refetch on verdict frames, throttled,
+  or a station frame kind on the socket (a contract move) — is decided in P8.2 with the grid.
+- *An alert raised during the first fetch can be missed until the next refetch.* A frame that
+  arrives while the cache is still empty is dropped by design, and the fetch may already have read
+  the database before that alert was written. The store's alert buffer still holds it; reconciling
+  the two on fetch completion belongs with the page that renders the list.

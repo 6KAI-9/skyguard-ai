@@ -2261,8 +2261,15 @@ exercised. Flag it to the human when it arrives.
 
 ## Next action
 
-**Current (2026-09-23): P7 is COMPLETE — 9 of 9, tagged `phase-7-green`. The next phase is P8 ·
-Frontend, and its ledger is open below.**
+**Current (2026-09-24): P8 · Frontend is in progress, on P8.1 (the foundation,
+`docs/plans/2026-09-23-p8-1-foundation.md`) — plan tasks 2 to 7 of 8 are done** (scaffold,
+generated client, tokens, `<Figure>`, the live spine, and the shared read cache — ADR-0069 to
+ADR-0074). **Task 1, the India boundary, is blocked on a human download**: the human supplied
+Survey of India's print PDF of the Political Map (2026-09-24), which is the approved depiction but
+not geodata — no coordinates, no georeferencing — so the portal's boundary data download is still
+wanted. **Task 8 needs a Docker engine.** Neither blocks P8.2, which starts next.
+
+*(Previous: P7 is COMPLETE — 9 of 9, tagged `phase-7-green`.)*
 
 P7.7 closed the phase with three pieces of work. The **carried-in split** (ADR-0059 §5):
 `services/inference.py`, 803 lines against §8's 400-line ceiling, is now the package
