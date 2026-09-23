@@ -208,17 +208,31 @@ The cold open is where the reference's **display scale** is used and the only pl
 oversized headline on an absolute-black stage, the map drawing itself in beneath it, no gradient
 behind it. The console that follows uses the low end of the scale throughout.
 
-## 8. `AWS-042`: the roadmap text stands, and the mismatch is recorded
+## 8. `AWS-042` is a placeholder, and P8 binds it
 
-§19's demo script names `AWS-042` as the narrative station. **It does not exist** — the vendored
-network is `AWS-001`–`AWS-009`, and `AWS-042` was an invention of the Day-2 mock, deleted in P7.
-It has no rows, no fitted channels and no bundle entry, so nothing can be demonstrated on it.
+**Corrected 2026-09-23.** An earlier draft of this spec called §19's `AWS-042` a factual error and
+proposed changing it. That was a misreading, and the evidence is in the repository: `AWS-042`
+appears in **eight** places and seven are unambiguously illustrative — `units.py`'s docstring on
+identifier format (*"e.g. `AWS-042`"*), the OpenAPI `station_id` parameter description,
+`attribution.py`'s narrative example, `generator.py`'s CLI usage line and its ROADMAP §6.4 twin,
+§12.2's illustration, and §15.1's worked example payload.
 
-**Human decision, 2026-09-23: ROADMAP §19 is not edited.** The demo runs on **`AWS-001`, New Delhi
-/ Palam**, which the stream simulator already streams and which carries §19's heatwave beat. The
-divergence between the script's label and the station on screen is recorded here and belongs in
-the demo notes; it is **not** to be closed by re-iding a station, which would touch sealed FaultLab
-digests that §1.1 forbids modifying.
+**`AWS-042` is this project's documentation placeholder** — its `foo`, its `192.0.2.1` — used
+consistently throughout. §19 uses the same convention, and it had to: §19 was written before §6.1's
+acquisition existed, so no real handle could have been named there.
+
+**Therefore there is no mismatch, and ROADMAP is not edited** (the human declined an edit, and was
+right to). P8 **binds** the placeholder: the narrative station is **`AWS-001`, New Delhi / Palam**,
+which the stream simulator already streams and which carries §19's heatwave beat. The binding lives
+in one named constant in the frontend and in the demo notes, so it is stated once and cannot drift.
+
+**What was rejected, and why it mattered.** Vendoring a real tenth station named `AWS-042` would
+have added a row to `data/MANIFEST.json` and therefore changed the **dataset manifest hash** that
+every benchmark provenance block records. Future re-runs would stop matching the committed runs,
+breaking the "every measured number has been reproduced at a later commit" property maintained
+since P3 — a serious integrity cost paid for a cosmetic naming fix. Re-iding an existing station
+was rejected separately: the handle is embedded in sealed FaultLab digests that §1.1 forbids
+modifying.
 
 ## 9. Dependencies
 

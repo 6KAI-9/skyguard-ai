@@ -2189,9 +2189,18 @@ CDN-fetched** — §3's no-network rule applies to type exactly as it does to ma
 offline with a manifest entry. The human authorised sourcing it; it is P8.1's first task. *(The
 §15.4 ADR an earlier draft required is gone — there is no longer a divergence to record.)*
 
-**`AWS-042` stays in ROADMAP §19 by human decision.** It does not exist in the vendored network,
-so the demo runs `AWS-001`; the mismatch is recorded in the spec and the demo notes rather than
-closed by re-iding a station, which would touch sealed FaultLab digests §1.1 forbids modifying.
+**`AWS-042` is a documentation placeholder, not an error — ADR-0068, and the agent was wrong
+first.** The spec's first draft called §19's `AWS-042` a factual mistake and proposed editing
+ROADMAP; the human refused, and re-examination proved them right. The handle appears in **eight**
+places and seven are plainly illustrative — `units.py`'s identifier-format docstring, the frozen
+contract's `station_id` parameter description, `attribution.py`'s narrative, `generator.py`'s CLI
+example and its §6.4 twin, §12.2, and §15.1's worked payload. It is this project's `foo`. **ROADMAP
+is not edited**; P8 *binds* the placeholder to `AWS-001` in one named constant plus a demo-notes
+line. **The agent's own earlier proposal — vendoring a real tenth station as `AWS-042` — was the
+dangerous one**: it would have changed `data/MANIFEST.json` and therefore the dataset manifest hash
+in every benchmark provenance block, breaking the since-P3 property that every measured number has
+been reproduced at a later commit. Check whether a token is used illustratively before calling a
+roadmap statement an error.
 
 **Docker's deadline, asked for explicitly and answered in spec §12:** hard deadline is the P8→P9
 boundary, because §17.2's P9 promises a literal `docker compose up --build` and `make ci` cannot

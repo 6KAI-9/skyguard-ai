@@ -5908,3 +5908,65 @@ reason it was not. §1.1's stub scan is clean — no `TODO`, `FIXME`, `pass  # i
 `correction`, `verdict`, `parts`, and the composition in `__init__`. A package rather than
 sibling modules, so the import path is unchanged and no caller moved; `contract-verify` matching
 across it is the evidence that it was a move and not a redesign.
+
+## ADR-0068 — `AWS-042` is a documentation placeholder, and P8 binds it to a real station
+
+**Date:** 2026-09-23
+
+**Status:** Accepted. Supersedes a claim made in the first draft of `docs/P8_FRONTEND_SPEC.md`
+(committed at `f9fe063`) that §19 contained a factual error. It did not. The error was the
+agent's.
+
+**The claim that was wrong.** P7's phase-end work deleted `api/v1/fixtures.py`, which invented
+stations at `AWS-042` and `AWS-063`. From that, the agent concluded that §19's *"One station
+carries the narrative (`AWS-042`)"* was a reference to a deleted fixture and proposed correcting
+ROADMAP. The human declined the edit. On re-examination the human was right.
+
+**The evidence.** `AWS-042` appears in eight places in this repository and seven are
+unambiguously illustrative:
+
+- `engine/units.py` — the docstring on identifier format, *"The zero-padded identifier, e.g.
+  ``AWS-042``"*, and the adjacent note that `aws-042` alongside `AWS-042` creates two stations out
+  of one (ADR-0011's defect 3).
+- `api/v1/stations.py` — the OpenAPI `station_id` parameter description, *"Station handle, e.g.
+  AWS-042"*, which is part of the frozen contract.
+- `engine/attribution.py` and `schemas/inference.py` — the narrative that converts *"an anomaly
+  occurred at AWS-042"* into an actionable instruction.
+- `engine/simulator/generator.py` and ROADMAP §6.4 — the CLI usage example,
+  `--station AWS-042 --days 365 --seed 42`.
+- ROADMAP §12.2 — the same attribution illustration.
+- ROADMAP §15.1 — the worked example payload.
+
+**`AWS-042` is this project's documentation placeholder**, used consistently across roadmap,
+schemas, engine docstrings and the published contract. §19 uses the same convention, and could not
+have done otherwise: §19 predates §6.1's acquisition, so no real handle existed to name.
+
+**Decision.**
+
+1. **ROADMAP is not edited.** There is nothing to correct.
+2. **P8 binds the placeholder** to **`AWS-001`, New Delhi / Palam** — continental plains, already
+   the station `StreamSimulator` replays, and the strongest carrier for §19's recorded-heatwave
+   beat in the 2021–2024 vendored window. The binding is one named constant in the frontend plus a
+   line in the demo notes, so it is stated once and cannot drift.
+3. **The placeholder stays a placeholder everywhere else.** No docstring, contract description or
+   CLI example changes. Replacing an illustrative handle with a real one would imply the example
+   describes a specific station, which is worse documentation than the placeholder.
+
+**Two alternatives rejected, and the second reason is the load-bearing one.**
+
+- **Re-id an existing station to `AWS-042`.** The handle is embedded in data manifests, checksums
+  and the sealed FaultLab `test/` digests. §1.1 forbids modifying sealed artefacts, and the
+  provenance of every evaluation result depends on those digests.
+- **Vendor a real tenth station named `AWS-042`.** This was the agent's own earlier recommendation
+  and it was bad. Adding a station adds a row to `data/MANIFEST.json` and therefore changes the
+  **dataset manifest hash recorded in every benchmark provenance block** (§14.6). Every future
+  re-run would cease to match the committed runs, breaking the property this project has held
+  since P3 and restated at every phase gate: every measured number on the record has been
+  reproduced at a later commit than the run that produced it. That property is the project's
+  strongest evidence claim, and it would have been spent on a naming preference.
+
+**The general rule this leaves behind.** Before treating a roadmap statement as an error, check
+whether the token is used illustratively elsewhere. ADR-0014 and ADR-0015 corrected genuine
+roadmap errors — §6.1's ISD-Lite quality-flag claim, §9.1's unreachable MULTIVARIATE example — and
+both were established by checking the primary source first. This one was not, and the human caught
+it.
