@@ -25,3 +25,12 @@ export const VARIABLE_LABEL: Record<Schemas["Variable"], string> = {
   pressure: "Pressure",
   humidity: "Humidity",
 };
+
+/** The three measured variables, in the order every page shows them (ROADMAP §2). */
+export const VARIABLES: readonly Schemas["Variable"][] = ["temperature", "pressure", "humidity"];
+
+export const VARIABLE_UNIT: Record<Schemas["Variable"], string> = {
+  temperature: "°C",
+  pressure: "hPa",
+  humidity: "%",
+};

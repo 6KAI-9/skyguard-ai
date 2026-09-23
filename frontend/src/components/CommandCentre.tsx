@@ -14,6 +14,7 @@ import { useAlerts, useStations } from "@/lib/api/queries";
 import { AlertStream } from "@/components/bento/AlertStream";
 import { CountTiles } from "@/components/bento/CountTiles";
 import { Panel } from "@/components/bento/Panel";
+import { Failure as Unreachable, Loading } from "@/components/bento/ReadState";
 import { StationGrid } from "@/components/bento/StationGrid";
 import { NetworkMap } from "@/components/map/NetworkMap";
 
@@ -22,19 +23,6 @@ const ITEM: Variants = {
   hidden: { opacity: 0, y: 16 },
   shown: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 170, damping: 26 } },
 };
-
-function Unreachable({ error }: { error: Error }) {
-  return (
-    <div className="px-5 pb-5" role="alert">
-      <p className="text-sm text-text">Backend unreachable — retrying.</p>
-      <p className="mt-1 text-xs text-muted">{error.message}</p>
-    </div>
-  );
-}
-
-function Loading({ what }: { what: string }) {
-  return <p className="px-5 pb-5 text-sm text-muted">Loading {what}…</p>;
-}
 
 export function CommandCentre({ entered = true }: { entered?: boolean }) {
   const reducedMotion = useReducedMotion();
