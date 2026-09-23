@@ -28,9 +28,11 @@ type Props = {
   /** Divides stroke and type sizes so they stay constant while the map zooms. */
   zoom: number;
   reducedMotion: boolean;
+  /** Which side of the dot the handle sits, so neighbouring labels do not collide. */
+  labelSide?: "left" | "right";
 };
 
-export function StationMarker({ id, name, state, x, y, zoom, reducedMotion }: Props) {
+export function StationMarker({ id, name, state, x, y, zoom, reducedMotion, labelSide = "right" }: Props) {
   const ink = state ? INK[state] : "var(--sg-state-unknown)";
   const label = `${id} ${name}, ${state ?? "never assessed"}`;
   const px = (value: number) => value / zoom;
@@ -63,8 +65,9 @@ export function StationMarker({ id, name, state, x, y, zoom, reducedMotion }: Pr
       {/* A generous invisible target: a 10px dot is too small to hit on a projector remote. */}
       <circle cx={x} cy={y} r={px(14)} fill="transparent" />
       <text
-        x={x + px(10)}
+        x={labelSide === "right" ? x + px(10) : x - px(10)}
         y={y + px(4)}
+        textAnchor={labelSide === "right" ? "start" : "end"}
         fontSize={px(12)}
         fill="var(--sg-text)"
         style={{ fontVariantNumeric: "tabular-nums", pointerEvents: "none" }}

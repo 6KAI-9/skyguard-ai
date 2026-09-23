@@ -2209,12 +2209,17 @@ commit that creates `frontend/package.json`**: the self-removing profile gate fi
 `frontend/Dockerfile` has never built anything, so that commit is the first time it can be
 exercised. Flag it to the human when it arrives.
 
-- [ ] **The Playwright smoke test against the live backend — transferred from P7's gate, not
+- [x] **The Playwright smoke test against the live backend — transferred from P7's gate, not
       dropped.** §17.2 names it in P7's row, but no frontend existed there to drive; the human
       decided on 2026-09-21 that P7 tags on its first half and the smoke moves here, and this
       checkbox is that move. It is written down before any P8 feature so the obligation cannot
       be lost between phases. **P7 must not be read as having met it** — the phase header and
-      the P7 gate note both say which half was met.
+      the P7 gate note both say which half was met. **Discharged at P8.2 task 8 (ADR-0079):
+      `make frontend-smoke` exit 0** — Playwright starts a fresh, migrated, seeded SQLite
+      backend with the stream simulator on and the production frontend, and the Command Centre
+      shows nine stations, the socket live, AWS-001 assessed by the real pipeline and AWS-008
+      "never assessed". **Proved able to fail**: with the backend left out
+      (`SMOKE_WITHOUT_BACKEND=1`) it exits 1, expected 9 rows, received 0.
 - [ ] **`GET /alerts` is unbounded** (ADR-0067 §4). `list_alerts` filters in the database and
       then returns every matching row; the frozen contract carries no `limit` or `offset`.
       Bounding it is a **fourth breaking contract move** and belongs with the page that will do

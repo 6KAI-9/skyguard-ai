@@ -66,15 +66,15 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
   const springY = useSpring(panY, SPRING);
   const springScale = useSpring(scale, SPRING);
 
-  const placed = useMemo(
-    () =>
-      stations.map((s) => ({
-        station: s,
-        state: toStationState(s.status),
-        point: project(s.longitude, s.latitude),
-      })),
-    [stations],
-  );
+  const placed = useMemo(() => {
+    const points = stations.map((s) => project(s.longitude, s.latitude));
+    return stations.map((s, i) => ({
+      station: s,
+      state: toStationState(s.status),
+      point: points[i],
+      labelSide: labelSideFor(points[i], points),
+    }));
+  }, [stations]);
   const cells = useMemo(() => catchmentCells(placed.map((p) => p.point), WIDTH, HEIGHT), [placed]);
 
   /** Client pixels to viewBox units. */
@@ -201,7 +201,7 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
             </g>
           ) : null}
 
-          {placed.map(({ station, state, point }) => (
+          {placed.map(({ station, state, point, labelSide }) => (
             <StationMarker
               key={station.id}
               id={station.id}
@@ -211,6 +211,7 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
               y={point[1]}
               zoom={zoom}
               reducedMotion={reducedMotion}
+              labelSide={labelSide}
             />
           ))}
         </motion.g>
@@ -234,6 +235,17 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
       </figcaption>
     </figure>
   );
+}
+
+/** Room a right-hand handle needs, in viewBox units at zoom 1. A layout constant. */
+const LABEL_ROOM = { width: 90, height: 16 };
+
+/** A handle goes left when another station sits in the space it would occupy on the right. */
+function labelSideFor([x, y]: [number, number], all: readonly [number, number][]): "left" | "right" {
+  const crowded = all.some(
+    ([ox, oy]) => ox > x && ox - x < LABEL_ROOM.width && Math.abs(oy - y) < LABEL_ROOM.height,
+  );
+  return crowded ? "left" : "right";
 }
 
 type Camera = { panX: MotionValue<number>; panY: MotionValue<number>; scale: MotionValue<number> };

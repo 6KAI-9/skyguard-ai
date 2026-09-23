@@ -50,6 +50,19 @@ describe("NetworkMap", () => {
     expect(cell).toHaveAttribute("fill", "none");
   });
 
+  it("puts a label on the left when a neighbour sits just to its right", () => {
+    // Bangalore and Madras: the same latitude, 2.5 degrees apart.
+    const { container } = render(
+      <NetworkMap
+        stations={[station("AWS-005", null, 77.67, 12.95), station("AWS-003", null, 80.17, 12.99)]}
+      />,
+    );
+    const label = (id: string) =>
+      [...container.querySelectorAll("text")].find((t) => t.textContent === id)!;
+    expect(label("AWS-005")).toHaveAttribute("text-anchor", "end");
+    expect(label("AWS-003")).toHaveAttribute("text-anchor", "start");
+  });
+
   it("says the outline is pending instead of drawing an unapproved border", () => {
     render(<NetworkMap stations={[]} />);
     expect(screen.getByText(/national outline.*approved source/i)).toBeInTheDocument();

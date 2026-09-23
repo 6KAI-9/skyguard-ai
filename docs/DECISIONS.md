@@ -6298,3 +6298,40 @@ stations — and says in a caption that the outline awaits an approved source. D
 outline would have been the one choice that could be wrong in a way that matters for a Government
 of India programme; drawing none cannot be. The outline arrives later as one optional layer, and
 P8.1 task 1's checksum gate still applies to it when it does.
+
+## ADR-0079 — the Playwright smoke runs against a live backend, and P7's gate is discharged
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.2 task 8. Closes the obligation P7 transferred to P8 (2026-09-21).
+
+**Dependency (devDependency, test-time only).**
+
+- `@playwright/test` — the browser runner §17.2's P7 row names for the smoke; its Chromium is a
+  dev-time download (`npx playwright install chromium`) and never part of the demo path.
+
+**What runs.** `make frontend-smoke` builds the frontend and runs `npx playwright test`.
+Playwright's `webServer` starts both halves itself: `scripts/smoke_stack.py` — a fresh SQLite file
+in a temporary directory, `alembic upgrade head`, the station seed, and uvicorn on `:8000` with the
+stream simulator replaying AWS-001 every 0.3 s and the trained bundle loaded — and `next start` on
+`:3000`. It never touches the developer's own `skyguard.db`. The spec asserts nine station rows,
+the socket reading "Live", AWS-001 leaving "never assessed" once the real pipeline scores it, and
+AWS-008 still "never assessed" because nothing streams it.
+
+**Proved able to fail.** With `SMOKE_WITHOUT_BACKEND=1` Playwright starts only the frontend; the
+page reports the backend unreachable, the row assertion fails (expected 9, received 0), exit 1.
+
+**Why it is not a `ci` prerequisite.** It needs Chromium and free ports 3000 and 8000, which
+`make ci` does not otherwise assume. It is a named, runnable gate beside `ci`, as the benchmark
+targets are.
+
+**Two things found by running the page against the live stack**, neither visible to a unit test:
+
+1. *The backend had no CORS policy* (ADR-0076) — found while planning, fixed first.
+2. *Two station labels collided*: Bangalore and Madras sit at one latitude 2.5° apart, so
+   AWS-005's handle ran into AWS-003's dot. A label now moves left when a neighbour occupies the
+   space on its right; a test pins that pair.
+
+**Known and accepted.** Next warns that `next start` does not match `output: "standalone"`; it
+serves the build correctly, and the container uses the standalone server as the Dockerfile says.
+Next's link prefetch requests `/stations/{id}`, which 404s until P8.3 builds Station Detail.

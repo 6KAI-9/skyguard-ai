@@ -18,7 +18,7 @@ UV := uv
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
-        provenance contract contract-verify frontend-contract-verify ci ci-python frontend-lint frontend-build \
+        provenance contract contract-verify frontend-contract-verify ci ci-python frontend-lint frontend-build frontend-smoke \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-guard bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
         bench-report train migrate seed hooks clean
@@ -139,6 +139,12 @@ frontend-build:  ## npm run build, skipped cleanly until the frontend exists
 	else \
 		echo "frontend-build: frontend/ not scaffolded yet - skipping"; \
 	fi
+
+## P7's transferred gate (ROADMAP section 17.2). Not a `ci` prerequisite: it needs
+## Playwright's Chromium and free ports 3000 and 8000. Playwright starts a fresh,
+## seeded, streaming backend (scripts/smoke_stack.py) and the production build.
+frontend-smoke: frontend-build  ## Playwright smoke of the Command Centre against a live backend
+	cd frontend && npx playwright test
 
 docker-build:  ## docker compose build; loudly skipped when Docker is absent
 	@if command -v docker >/dev/null 2>&1; then \
