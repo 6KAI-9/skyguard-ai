@@ -27,3 +27,71 @@ export function useAlerts() {
     queryFn: ({ signal }) => getJson<AlertList>("/api/v1/alerts", signal),
   });
 }
+
+/**
+ * Per-station and per-alert reads. The socket does not patch these; they poll
+ * at `DETAIL_REFRESH_MS` while their page is open, which at one station's
+ * history is one small request every few seconds.
+ */
+export const DETAIL_REFRESH_MS = 5000;
+
+const id = (value: string) => encodeURIComponent(value);
+
+export const alertQueryKey = (alertId: string) => ["alert", alertId] as const;
+
+export function useStation(stationId: string) {
+  return useQuery({
+    queryKey: ["station", stationId],
+    queryFn: ({ signal }) => getJson<Schemas["StationDetail"]>(`/api/v1/stations/${id(stationId)}`, signal),
+    refetchInterval: DETAIL_REFRESH_MS,
+  });
+}
+
+export function useStationHistory(stationId: string, hours = 24) {
+  return useQuery({
+    queryKey: ["history", stationId, hours],
+    queryFn: ({ signal }) =>
+      getJson<Schemas["StationHistory"]>(`/api/v1/stations/${id(stationId)}/history?hours=${hours}`, signal),
+    refetchInterval: DETAIL_REFRESH_MS,
+  });
+}
+
+export function useStationHealth(stationId: string) {
+  return useQuery({
+    queryKey: ["health", stationId],
+    queryFn: ({ signal }) => getJson<Schemas["StationHealth"]>(`/api/v1/stations/${id(stationId)}/health`, signal),
+    refetchInterval: DETAIL_REFRESH_MS,
+  });
+}
+
+export function useStationAlerts(stationId: string) {
+  return useQuery({
+    queryKey: ["alerts", "station", stationId],
+    queryFn: ({ signal }) => getJson<AlertList>(`/api/v1/alerts?station_id=${id(stationId)}`, signal),
+    refetchInterval: DETAIL_REFRESH_MS,
+  });
+}
+
+export function useAlert(alertId: string) {
+  return useQuery({
+    queryKey: alertQueryKey(alertId),
+    queryFn: ({ signal }) => getJson<Schemas["AlertDetail"]>(`/api/v1/alerts/${id(alertId)}`, signal),
+  });
+}
+
+export function useScenarios() {
+  return useQuery({
+    queryKey: ["scenarios"],
+    queryFn: ({ signal }) => getJson<Schemas["FaultScenarioList"]>("/api/v1/faultlab/scenarios", signal),
+    staleTime: Infinity,
+  });
+}
+
+export function useNetworkConsistency(variable: Schemas["Variable"]) {
+  return useQuery({
+    queryKey: ["network", variable],
+    queryFn: ({ signal }) =>
+      getJson<Schemas["NetworkConsistency"]>(`/api/v1/stations/network-consistency?variable=${variable}`, signal),
+    refetchInterval: DETAIL_REFRESH_MS,
+  });
+}

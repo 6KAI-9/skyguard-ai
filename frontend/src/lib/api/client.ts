@@ -26,14 +26,38 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The body is surfaced rather than swallowed: the backend's refusals carry the
+ * reason, and hiding it would turn a considered refusal into a blank failure.
+ * FastAPI puts that reason in `detail`; anything else is shown as sent.
+ */
+async function refusal(response: Response, path: string): Promise<ApiError> {
+  const text = await response.text().catch(() => "");
+  let message = text || response.statusText;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && "detail" in parsed) {
+      const detail = (parsed as { detail: unknown }).detail;
+      message = typeof detail === "string" ? detail : JSON.stringify(detail);
+    }
+  } catch {
+    // Not JSON: the text itself is the message.
+  }
+  return new ApiError(response.status, path, message);
+}
+
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, { signal });
-  if (!response.ok) {
-    // The body is surfaced rather than swallowed: the backend's refusals carry
-    // the reason a reading was rejected, and hiding it here would turn a
-    // considered refusal into a blank failure.
-    const detail = await response.text().catch(() => "");
-    throw new ApiError(response.status, path, detail || response.statusText);
-  }
+  if (!response.ok) throw await refusal(response, path);
+  return (await response.json()) as T;
+}
+
+export async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await refusal(response, path);
   return (await response.json()) as T;
 }

@@ -9,20 +9,27 @@
  */
 import { AnimatePresence } from "motion/react";
 import { useState } from "react";
+import { AppHeader } from "./AppHeader";
 import { ColdOpen } from "./ColdOpen";
 import { CommandCentre } from "./CommandCentre";
 
+/**
+ * Once per page load. Coming back to the Command Centre from another page is
+ * navigation, not an entrance, so it does not replay; a reload does.
+ */
+let entrancePlayed = false;
+
 export function Console() {
-  const [opening, setOpening] = useState(true);
+  const [opening, setOpening] = useState(!entrancePlayed);
+  const done = () => {
+    entrancePlayed = true;
+    setOpening(false);
+  };
   return (
     <>
-      <header className="flex items-baseline justify-between px-6 pt-5 pb-2">
-        <p className="text-lg font-semibold tracking-tight text-text">
-          SkyGuard <span className="font-normal text-muted">Command Centre</span>
-        </p>
-      </header>
+      <AppHeader current="/" />
       <CommandCentre entered={!opening} />
-      <AnimatePresence>{opening ? <ColdOpen onDone={() => setOpening(false)} /> : null}</AnimatePresence>
+      <AnimatePresence>{opening ? <ColdOpen onDone={done} /> : null}</AnimatePresence>
     </>
   );
 }

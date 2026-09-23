@@ -13,7 +13,6 @@ import { motion, useReducedMotion, type Variants } from "motion/react";
 import { useAlerts, useStations } from "@/lib/api/queries";
 import { AlertStream } from "@/components/bento/AlertStream";
 import { CountTiles } from "@/components/bento/CountTiles";
-import { LiveStatus } from "@/components/bento/LiveStatus";
 import { Panel } from "@/components/bento/Panel";
 import { StationGrid } from "@/components/bento/StationGrid";
 import { NetworkMap } from "@/components/map/NetworkMap";
@@ -69,7 +68,7 @@ export function CommandCentre({ entered = true }: { entered?: boolean }) {
       </motion.div>
 
       <motion.div variants={ITEM} className="min-h-[20rem] lg:col-span-7">
-        <Panel title="Alerts" aside={<LiveStatus />} className="h-full">
+        <Panel title="Alerts" className="h-full">
           {alerts.isError ? (
             <Unreachable error={alerts.error} />
           ) : alerts.data ? (
