@@ -126,9 +126,9 @@ cov-physics:  ## physics.py must be fully covered or the build fails
 ## Frontend and container gates
 ## ---------------------------------------------------------------------------
 
-frontend-lint:  ## npm run lint, skipped cleanly until the frontend exists
+frontend-lint:  ## npm run lint and unit tests, skipped cleanly until the frontend exists
 	@if [ -f frontend/package.json ]; then \
-		cd frontend && npm run lint; \
+		cd frontend && npm run lint && npm test; \
 	else \
 		echo "frontend-lint: frontend/ not scaffolded yet - skipping"; \
 	fi

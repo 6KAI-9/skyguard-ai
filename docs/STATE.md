@@ -2240,7 +2240,10 @@ exercised. Flag it to the human when it arrives.
       surface now depends on: a station nothing has assessed has null status, health and trust,
       and an empty `health_by_variable` or `current` map means "never assessed". A zero, a dash
       rendered as 0, or a green dot would undo the work P7.4c did to stop the API inventing
-      answers.
+      answers. **The primitive landed at P8.1 task 5 (ADR-0072)**: `components/state/Figure.tsx`
+      renders null as "never assessed" and zero as zero, and `StateDot` never shows a state by
+      colour alone; six Vitest tests run inside `make frontend-lint`. This box stays open until
+      P8.2's pages render every figure through it.
 - [ ] **ADR-0008's network-consistency panel must not read as evidence.** It is a
       presentation-layer view: not spatial interpolation, not a sixth evidence channel, and it
       never fed the fusion. Below `minimum_stations` the panel says "insufficient network

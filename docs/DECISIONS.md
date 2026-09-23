@@ -6075,3 +6075,29 @@ Both gates were then proved on injected violations — a Google Fonts URL in `to
 literal in `globals.css` — each failing with the file named, and passing again once removed. The
 production build was checked for `googleapis`/`gstatic` references and has none; the Inter files
 land in `.next/static/media`.
+
+## ADR-0072 — null renders as "never assessed", enforced by one component and its tests
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.1 task 5.
+
+**Dependencies (devDependencies, test-time only; none reaches the build output).**
+
+- `vitest` — the frontend's unit test runner; shares Vite's transform, so TSX and the `@/` alias
+  need no second toolchain.
+- `@vitejs/plugin-react` — lets Vitest compile JSX with React 19's automatic runtime.
+- `jsdom` — the DOM the component tests render into; CPU-only and offline, per §3.
+- `@testing-library/react` — renders components and queries them by role and text, which is how
+  the null rule's accessibility half (`role="status"`, `data-assessed`) is asserted.
+- `@testing-library/jest-dom` — the `toBeInTheDocument` / `toHaveAttribute` matchers those
+  assertions are written in.
+
+**The rule, made structural.** `frontend/src/components/state/Figure.tsx` is the one place a
+figure is formatted. `Figure` renders `null` as "never assessed" and `0` as `0`, because zero is a
+measurement and null is the absence of one (ADR-0060). `StateDot` pairs every state colour with its
+text label, and draws an unassessed station hollow as well as grey, so neither colour alone nor a
+monochrome projector can make "never assessed" read as "normal" (§15.4).
+
+**The gate.** `make frontend-lint` now runs `npm test` after `npm run lint`, so the six tests are
+part of `make ci`. They were watched failing (module not found) before the component existed.
