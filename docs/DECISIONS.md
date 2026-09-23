@@ -6233,3 +6233,30 @@ laptop opened read the station network. The WebSocket is not subject to CORS; it
 route, its absence for an unlisted origin, and the absence of `allow-credentials`; the two
 console-origin cases failed before the middleware existed. The contract is unchanged
 (`make contract-verify` exit 0) and the API suite passes in full.
+
+## ADR-0077 — station rows follow the stream by throttled refetch
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.2 task 3. Settles the question ADR-0074 left open.
+
+**Decision.** A `verdict` frame schedules a refetch of the station list; it is never used to
+compute the row. `lib/live/refresh.ts` throttles those refetches to one per `STATION_REFRESH_MS`
+(1000 ms, a chosen pace) with a leading and a trailing edge: the first verdict of a burst is
+reflected at once, the last is never left unreflected, and fifty verdicts in a second cost two
+requests, not fifty.
+
+**Rejected alternatives.**
+
+- *Deriving the row in the browser from one verdict.* Status, health and trust are computed by
+  the backend over many verdicts (ADR-0041, ADR-0047, ADR-0060); a second implementation in
+  TypeScript would be free to disagree with the first, and the console would then show a number
+  no endpoint returns.
+- *A `station` frame kind on the socket.* It would make rows exact and push-driven, but it is a
+  contract move — `LiveFrame` gains a kind and the mirror test (ADR-0073) with it — and nine rows
+  refreshed once a second do not need it. It stays available if the grid ever grows.
+
+**Evidence.** Four Vitest tests with fake timers: a burst gives exactly one leading and one
+trailing refetch of `["stations"]`; a lone verdict gives one; heartbeats and alerts give none;
+`dispose` cancels the pending trailing call. Watched failing first. The refresher is created and
+disposed inside the provider's socket effect.
