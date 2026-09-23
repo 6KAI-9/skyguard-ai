@@ -141,13 +141,6 @@ frontend-build:  ## npm run build, skipped cleanly until the frontend exists
 	fi
 
 docker-build:  ## docker compose build; loudly skipped when Docker is absent
-	@if [ -f frontend/package.json ] && grep -q "profiles:" docker-compose.yml; then \
-		echo "docker-build: frontend/ is scaffolded, but docker-compose.yml still gates the" >&2; \
-		echo "  frontend service behind a compose profile, so 'docker compose up --build'" >&2; \
-		echo "  does not start it. ROADMAP section 17.2 P9 promises that literal command." >&2; \
-		echo "  Remove 'profiles:' from the frontend service, then delete this guard." >&2; \
-		exit 1; \
-	fi
 	@if command -v docker >/dev/null 2>&1; then \
 		docker compose build; \
 	else \

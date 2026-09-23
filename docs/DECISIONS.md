@@ -6176,3 +6176,37 @@ live store and the cache. Four Vitest tests, watched failing first.
   arrives while the cache is still empty is dropped by design, and the fetch may already have read
   the database before that alert was written. The store's alert buffer still holds it; reconciling
   the two on fetch completion belongs with the page that renders the list.
+
+## ADR-0075 — the frontend image builds, the profile gate comes out, and the stack starts
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.1 task 8. Closes the WSL entry in `docs/BLOCKERS.md`.
+
+**The self-removing gate fired, and had been firing since the scaffold.** `frontend/package.json`
+landed at P8.1 task 2, and from that commit `test_compose_topology.py`'s profile check was red by
+design — it asserts the frontend is profile-gated *exactly* while it has no application. It was
+first seen at task 7, because the full Python suite takes over twenty minutes and had not been run
+in between. That is a cadence finding, not a test defect: the test did its job the moment it ran.
+
+**What changed.**
+
+- `frontend/.dockerignore` is new, and the build depends on it. Without it `COPY . .` would carry
+  the host's `node_modules` into the builder stage, over the Linux tree `npm ci` just installed —
+  and on a Windows host that tree holds Windows-native binaries (Next's SWC, Tailwind's oxide,
+  lightningcss) that cannot run in the image. `.next` and local build caches are excluded for the
+  same reason.
+- The frontend service's `profiles:` key is removed from `docker-compose.yml`, so
+  `docker compose up --build` — §17.2 P9's literal command — starts the whole system.
+- The guard in `make docker-build` that enforced that removal is deleted, as its own message said
+  to do.
+- The Dockerfile's "not yet exercised" header is replaced by the two preconditions it still
+  depends on, which `test_frontend_preconditions.py` asserts.
+
+**Evidence.** The image built on the first attempt; the plan expected failures there and there
+were none, because tasks 2 and 3 had already satisfied both preconditions under test.
+`make docker-build` exited 0, building both images. Beyond the plan, the stack was started with
+`docker compose up --wait`: `db`, `backend` and `frontend` all reached healthy, the frontend
+answered HTTP 200, and the backend ran all three Alembic migrations against PostgreSQL — the first
+time that branch has executed anywhere. It shows the schema creates on PostgreSQL; it does not yet
+exercise the append-only triggers' *behaviour* there, which remains STATE's open item.

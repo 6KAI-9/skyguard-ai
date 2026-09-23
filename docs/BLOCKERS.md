@@ -8,7 +8,15 @@ file is a log, not a todo list to be emptied.
 
 ---
 
-## OPEN, DEFERRED BY DECISION — 2026-08-30 — `make docker-build` cannot run: WSL is not installed
+## RESOLVED 2026-09-24 — 2026-08-30 — `make docker-build` cannot run: WSL is not installed
+
+**Resolved 2026-09-24, at P8.1 task 8.** The Docker engine is now running on this machine (server
+29.8.0, Compose v5.5.1). `make docker-build` exited 0 for the first time in the project's history,
+building both the backend and the frontend image, after the frontend's compose profile and the
+Makefile guard that enforced its removal were taken out (ADR-0075). `docker compose up --wait`
+brought `db`, `backend` and `frontend` up healthy; the backend ran Alembic's three migrations
+against PostgreSQL, the first time that branch has executed. The entry is kept below as the log
+of how the blocker was diagnosed.
 
 **2026-08-31 update — the human has explicitly deferred this**, not asked for it to be chased:
 WSL/Docker install is deliberately postponed until it becomes a hard necessity, i.e. the P9 exit

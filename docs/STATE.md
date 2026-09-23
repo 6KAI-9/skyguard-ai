@@ -86,12 +86,12 @@ priority tier, not a phase. LightGBM is Channel C, and Channel C is P4.
 injectors, the §9.2 realism rules, the three §9.3 suites, label emission, and the six-part §9.4
 gate. `make faultlab-verify` exits 0, and was verified to *fail* on a modified seal, an
 out-of-range base rate, and a holdout violation. **P1 · Data** is done and tagged
-`phase-1-green`. **P0 ·
-Foundation** is feature-complete but **still untagged**: every P0 item is written and green except
-`make docker-build`, which waits on WSL. **This is now a deliberate deferral, not an open
-blocker being worked around** — the human has explicitly said Docker/WSL gets installed at the P9
-exit-gate boundary, when it becomes a hard necessity, not before. Full note in `docs/BLOCKERS.md`;
-do not re-raise it as urgent before then.
+`phase-1-green`. **P0 · Foundation is COMPLETE and tagged `phase-0-green` (2026-09-24)**, the
+last phase to be tagged although the first to be written. It waited on `make docker-build`, which
+could not run without a Docker engine; the engine now runs on this machine, and at P8.1 task 8
+**`make ci` exited 0 end to end** — ruff, format, mypy, 1353 pytest passes, the frontend contract
+check, lint and 25 Vitest passes, `next build`, and `docker compose build` of both images
+(ADR-0075). The WSL entry in `docs/BLOCKERS.md` is marked resolved.
 
 Starting P1 with the physics module rather than with acquisition is a dependency ordering, not a
 reshuffle of §17.2: the synthetic generator (§6.4) derives RH from `e` and `e_s(T)`, and the
@@ -2220,14 +2220,17 @@ exercised. Flag it to the human when it arrives.
       Bounding it is a **fourth breaking contract move** and belongs with the page that will do
       the paging. The alert stream is the one table that grows with every flagged reading at
       every station, so this is the route that degrades first under a flapping sensor.
-- [ ] **Remove the frontend compose profile** and the guard in `make docker-build` that fires
+- [x] **Remove the frontend compose profile** and the guard in `make docker-build` that fires
       when `frontend/package.json` appears (P0 §0.5 task 7, note 2). That gate is self-removing
       by design: it **exits 1** the moment a frontend application exists while `profiles:` is
       still in `docker-compose.yml`, because §17.2's P9 promises a literal
       `docker compose up --build` and a profile-gated service is silently not part of it. Expect
       it to fire on the first commit that adds `package.json`; it is doing its job.
       `frontend/Dockerfile`'s header states the two preconditions to satisfy first: `output:
-      "standalone"` in the Next config, and a `public/` directory that exists.
+      "standalone"` in the Next config, and a `public/` directory that exists. **Done at P8.1
+      task 8 (ADR-0075)**: the profile and the guard are gone, `frontend/.dockerignore` keeps the
+      host's native `node_modules` out of the image, `make docker-build` exits 0 building both
+      images, and `docker compose up --wait` brings `db`, `backend` and `frontend` up healthy.
 - [x] **Generate the client types from `contracts/openapi.json`** (§8, ADR-0010) —
       never hand-write the client types. **Regenerate against the current contract**: P7 made
       three breaking moves (ADR-0060, ADR-0061, ADR-0067), so a client generated before them is
@@ -2262,12 +2265,14 @@ exercised. Flag it to the human when it arrives.
 ## Next action
 
 **Current (2026-09-24): P8 · Frontend is in progress, on P8.1 (the foundation,
-`docs/plans/2026-09-23-p8-1-foundation.md`) — plan tasks 2 to 7 of 8 are done** (scaffold,
-generated client, tokens, `<Figure>`, the live spine, and the shared read cache — ADR-0069 to
-ADR-0074). **Task 1, the India boundary, is blocked on a human download**: the human supplied
-Survey of India's print PDF of the Political Map (2026-09-24), which is the approved depiction but
-not geodata — no coordinates, no georeferencing — so the portal's boundary data download is still
-wanted. **Task 8 needs a Docker engine.** Neither blocks P8.2, which starts next.
+`docs/plans/2026-09-23-p8-1-foundation.md`) — plan tasks 2 to 8 of 8 are done** (scaffold,
+generated client, tokens, `<Figure>`, the live spine, the shared read cache, and the frontend
+image with the compose profile removed — ADR-0069 to ADR-0075). **The Docker engine now runs on
+this machine, so `make docker-build` exits 0 and the WSL blocker is resolved.** **Task 1, the India
+boundary, is blocked on a human download**: the human supplied Survey of India's print PDF of the
+Political Map (2026-09-24), which is the approved depiction but not geodata — no coordinates, no
+georeferencing — so the portal's boundary data download is still wanted. It does not block P8.2,
+which starts next.
 
 *(Previous: P7 is COMPLETE — 9 of 9, tagged `phase-7-green`.)*
 

@@ -74,16 +74,10 @@ services:
     restart: unless-stopped
 
   # -------------------------------------------------------------------------
-  # Next.js frontend — P8 (ROADMAP §17.2, from Day 8).
-  #
-  # `profiles:` keeps this service out of every default compose command. Without
-  # it `docker compose build` fails today, because frontend/ contains a
-  # Dockerfile and no application for it to build. It is not a way of leaving the
-  # service half-wired indefinitely: `make docker-build` fails the moment
-  # frontend/package.json appears while this key is still here.
+  # Next.js frontend — P8 (ROADMAP §17.2, from Day 8). Part of every default
+  # compose command, so `docker compose up --build` starts the whole system.
   # -------------------------------------------------------------------------
   frontend:
-    profiles: ["frontend"]
     build:
       context: ./frontend
       dockerfile: Dockerfile

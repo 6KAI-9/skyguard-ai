@@ -1,26 +1,16 @@
 # syntax=docker/dockerfile:1.7
 #
 # ---------------------------------------------------------------------------
-# NOT YET EXERCISED. Read this before trusting it.
-# ---------------------------------------------------------------------------
-# `frontend/` is scaffolded at P8 (ROADMAP §17.2, from Day 8). This file is
-# written now so the compose topology is complete and reviewable, but it has
-# never built anything — there is no `package.json` yet. Its service in
-# `docker-compose.yml` therefore sits behind the `frontend` profile so that
-# `docker compose build` does not fail on a directory that holds only this file.
-#
-# Two preconditions it assumes, which whoever scaffolds the app must satisfy:
+# Two preconditions this file depends on, both asserted by
+# `backend/tests/unit/test_frontend_preconditions.py`:
 #
 #   1. `next.config.ts` sets `output: "standalone"`. Without it `.next/standalone`
 #      is never emitted and the runtime stage copies a path that does not exist.
 #   2. `public/` exists, even if empty. `COPY` fails on a missing source, and a
 #      Next.js app without a favicon still needs the directory.
 #
-# When the app lands: remove `profiles:` from the frontend service in
-# `docker-compose.yml`, and delete the guard in the Makefile's `docker-build`
-# target that enforces this note. `make docker-build` fails loudly until you do,
-# because ROADMAP §17.2 P9 promises a literal `docker compose up --build` and a
-# profile-gated service is silently not in it.
+# `.dockerignore` keeps the host's node_modules out of the context: it holds
+# platform-native binaries built for the host OS (ADR-0075).
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------

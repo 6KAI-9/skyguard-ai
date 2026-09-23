@@ -1,0 +1,9 @@
+# The image installs its own dependencies with `npm ci` and builds its own
+# output. The host's copies must not reach the build context: node_modules
+# holds platform-native binaries (Next's SWC, Tailwind's oxide, lightningcss)
+# built for the host OS, and `COPY . .` would lay them over the Linux ones.
+node_modules
+.next
+tsconfig.tsbuildinfo
+npm-debug.log*
+.env*
