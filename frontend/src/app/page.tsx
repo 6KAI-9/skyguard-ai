@@ -1,11 +1,9 @@
 /**
- * Placeholder until P8.2's Command Centre replaces it. The scaffold's marketing
- * page is gone because it minted its own colours (test_frontend_offline.py).
+ * The Command Centre (ROADMAP section 15.2). A server shell around a client
+ * console: every read is client-owned (spec section 6), so nothing here fetches.
  */
+import { Console } from "@/components/Console";
+
 export default function Home() {
-  return (
-    <main className="flex min-h-screen items-center justify-center">
-      <h1 className="text-muted text-sm tracking-wide">SkyGuard</h1>
-    </main>
-  );
+  return <Console />;
 }
