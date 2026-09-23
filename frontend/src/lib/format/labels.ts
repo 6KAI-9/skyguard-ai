@@ -26,6 +26,25 @@ export const VARIABLE_LABEL: Record<Schemas["Variable"], string> = {
   humidity: "Humidity",
 };
 
+export const FAULT_LABEL: Record<Schemas["FaultType"], string> = {
+  SPIKE: "Spike",
+  DROP: "Drop",
+  FROZEN: "Frozen value",
+  DRIFT: "Drift",
+  NOISE: "Noise",
+  MISSING: "Missing data",
+  COMMUNICATION: "Communication loss",
+  MULTIVARIATE: "Cross-variable inconsistency",
+  CALIBRATION_OFFSET: "Calibration offset",
+};
+
+export const BAND_LABEL: Record<Schemas["SeverityBand"], string> = {
+  mild: "Mild",
+  moderate: "Moderate",
+  severe: "Severe",
+  gross: "Gross",
+};
+
 export const CHANNEL_LABEL: Record<Schemas["EvidenceChannel"], string> = {
   statistical: "Statistical",
   isolation: "Isolation forest",
