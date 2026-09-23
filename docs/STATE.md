@@ -2172,12 +2172,33 @@ and its `model_registry` dependency is the first thing P7.1b makes answerable. D
 Gate for the phase: §17.2's P8 row, **plus the half of P7's gate that P7 could not discharge**.
 
 **The design is specified in `docs/P8_FRONTEND_SPEC.md`** (2026-09-23), brainstormed with the
-human and awaiting their review. It fixes the palette (dark base, cyan→violet chrome, the
-green→red ramp reserved for state alone), the India-only free-panning canvas with proximity
-reveal, the motion boundary (chrome springs, telemetry snaps, anomalies get emphasis), bento
-layout C, the client-owned data spine, and the cold open in place of a landing page. **Two items
-in it block a feature commit**: an ADR recording the deliberate divergence from §15.4, and an
-officially-approved India boundary file.
+human. It fixes the India-only free-panning canvas with a luminance-only proximity reveal, the
+motion boundary (chrome springs, telemetry snaps, anomalies get emphasis in weight not light),
+bento layout C, the client-owned data spine, and the cold open in place of a landing page.
+
+**The palette followed §15.4 only after a reversal, and the reversal is the point.** A first draft
+deliberately diverged — dark base, cyan→violet chrome, glass and glow — and the human approved
+mockups built on it. On review they **withdrew it and chose §15.4**: muted instrument panel, no
+gradient chrome, no glass, no bloom, elevation by value and rule weight. An Apple
+"midnight-endurance-instrument" reference is adopted as the token system with four recorded
+carve-outs (spacing scale not adopted; its vivid green not adopted, because our green already
+means healthy; blue becomes the single accent; light tiles dropped). **Fonts are self-hosted, never
+CDN-fetched** — §3's no-network rule applies to type exactly as it does to map tiles.
+
+**One item blocks the first feature commit**: an officially-approved India boundary file, vendored
+offline with a manifest entry. The human authorised sourcing it; it is P8.1's first task. *(The
+§15.4 ADR an earlier draft required is gone — there is no longer a divergence to record.)*
+
+**`AWS-042` stays in ROADMAP §19 by human decision.** It does not exist in the vendored network,
+so the demo runs `AWS-001`; the mismatch is recorded in the spec and the demo notes rather than
+closed by re-iding a station, which would touch sealed FaultLab digests §1.1 forbids modifying.
+
+**Docker's deadline, asked for explicitly and answered in spec §12:** hard deadline is the P8→P9
+boundary, because §17.2's P9 promises a literal `docker compose up --build` and `make ci` cannot
+exit 0 without an engine — the one thing still keeping P0 untagged. The **sharper trigger is the
+commit that creates `frontend/package.json`**: the self-removing profile gate fires there, and
+`frontend/Dockerfile` has never built anything, so that commit is the first time it can be
+exercised. Flag it to the human when it arrives.
 
 - [ ] **The Playwright smoke test against the live backend — transferred from P7's gate, not
       dropped.** §17.2 names it in P7's row, but no frontend existed there to drive; the human
