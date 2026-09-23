@@ -14,6 +14,18 @@ const PARTS = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
+const CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** `HH:MM` in IST, for chart axes where the date is shown once elsewhere. */
+export function formatIstClock(instant: number | string): string {
+  return CLOCK.format(new Date(instant));
+}
+
 export function formatIst(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const instant = new Date(iso);

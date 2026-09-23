@@ -24,3 +24,29 @@
   --color-state-critical: var(--sg-state-critical);
   --color-state-unknown: var(--sg-state-unknown);
 }
+
+/*
+ * Emphasis on a flagged reading (spec section 4): a ring that swells and thins
+ * around a point already plotted at full height. Weight and scale, never light,
+ * and not at all when the viewer has asked for reduced motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .sg-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: sg-pulse 1.6s ease-out infinite;
+  }
+}
+
+@keyframes sg-pulse {
+  from {
+    transform: scale(0.7);
+    stroke-width: 3;
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.8);
+    stroke-width: 0.5;
+    opacity: 0.15;
+  }
+}
