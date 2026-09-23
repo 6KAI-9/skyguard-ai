@@ -26,6 +26,31 @@ export const VARIABLE_LABEL: Record<Schemas["Variable"], string> = {
   humidity: "Humidity",
 };
 
+export const CHANNEL_LABEL: Record<Schemas["EvidenceChannel"], string> = {
+  statistical: "Statistical",
+  isolation: "Isolation forest",
+  temporal: "Temporal model",
+  coherence: "Thermodynamic coherence",
+  persistence: "Persistence",
+};
+
+export const DECISION_LABEL: Record<Schemas["HumanDecision"], string> = {
+  confirmed: "sensor fault confirmed",
+  false_alarm: "false alarm",
+  genuine: "genuine weather",
+};
+
+export const GUARD_LABEL: Record<Schemas["GuardVerdict"], string> = {
+  SENSOR_FAULT: "Sensor fault",
+  GENUINE_EXTREME: "Genuine extreme weather",
+  INDETERMINATE: "Undecided",
+};
+
+/** Probabilities and weights as whole percentages. */
+export function percent(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`;
+}
+
 /** The three measured variables, in the order every page shows them (ROADMAP §2). */
 export const VARIABLES: readonly Schemas["Variable"][] = ["temperature", "pressure", "humidity"];
 
