@@ -6012,3 +6012,29 @@ agree on the major.
 `next/font/google`, which downloads at build time — a §3 violation. It is left in place for one
 task on purpose: P8.1 task 4 replaces it with self-hosted Inter, and its offline test needs a real
 Google reference to fail against first. It must not survive task 4.
+
+## ADR-0070 — the frontend's API types are generated, and drift fails `make ci`
+
+**Date:** 2026-09-23
+
+**Status:** Accepted. P8.1 task 3.
+
+**Dependency (devDependency, build-time only).**
+
+- `openapi-typescript` — generates the typed client from the frozen contract; §8 and ADR-0010
+  forbid hand-written API types.
+
+**The gate.** `npm run gen:api` writes `frontend/src/lib/api/generated.ts` from
+`contracts/openapi.json`, and `make frontend-contract-verify` (a `ci` prerequisite, run before
+lint and build) regenerates it and fails when the result differs from the tracked file. It is the
+frontend twin of `contract-verify`: that one pins the document to the app, this one pins the
+client to the document, so a contract move that is not carried into the frontend cannot merge.
+
+**A correction to the plan's own proof step.** The plan proved the gate by appending a line to
+the working copy of `generated.ts` and expecting failure. That exits 0, correctly: the gate
+regenerates before it compares, so a hand edit to the working copy is simply overwritten. The
+drift the gate exists for is a *tracked* client that no longer matches the contract, and that is
+what was exercised instead — a stale copy staged, the gate exits non-zero naming the file;
+regenerated and restaged, it exits 0. The same property means the gate compares against the
+index, so the generated file must be tracked for it to mean anything; an untracked
+`generated.ts` has no diff and would pass silently.

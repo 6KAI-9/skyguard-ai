@@ -2228,10 +2228,14 @@ exercised. Flag it to the human when it arrives.
       it to fire on the first commit that adds `package.json`; it is doing its job.
       `frontend/Dockerfile`'s header states the two preconditions to satisfy first: `output:
       "standalone"` in the Next config, and a `public/` directory that exists.
-- [ ] **Generate `frontend/src/types/api.ts` from `contracts/openapi.json`** (§8, ADR-0010) —
+- [x] **Generate the client types from `contracts/openapi.json`** (§8, ADR-0010) —
       never hand-write the client types. **Regenerate against the current contract**: P7 made
       three breaking moves (ADR-0060, ADR-0061, ADR-0067), so a client generated before them is
-      wrong in five nullable fields and one removed query parameter.
+      wrong in five nullable fields and one removed query parameter. **Done at P8.1 task 3
+      (ADR-0070)**, generated after all three moves, at `frontend/src/lib/api/generated.ts` (the
+      plan's path; the `src/types/api.ts` this line first named was never created).
+      `make frontend-contract-verify`, now a `ci` prerequisite, fails when the tracked client
+      and the contract disagree, so the next contract move cannot skip the frontend.
 - [ ] **Render null as "no data", never as a default.** ADR-0060's rule, which the whole read
       surface now depends on: a station nothing has assessed has null status, health and trust,
       and an empty `health_by_variable` or `current` map means "never assessed". A zero, a dash

@@ -18,7 +18,7 @@ UV := uv
 
 .DEFAULT_GOAL := help
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
-        provenance contract contract-verify ci ci-python frontend-lint frontend-build \
+        provenance contract contract-verify frontend-contract-verify ci ci-python frontend-lint frontend-build \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-guard bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
         bench-report train migrate seed hooks clean
@@ -82,6 +82,21 @@ contract:  ## Regenerate contracts/openapi.json from the live app
 
 contract-verify:  ## Fail if the frozen OpenAPI contract has drifted
 	$(UV) run python scripts/export_openapi.py
+
+## The frontend's twin of `contract-verify`: the TypeScript client is generated
+## from the frozen document, so a regenerated file that differs from the
+## committed one means the two have drifted (ADR-0010).
+frontend-contract-verify:  ## Fail if the generated client has drifted from the contract
+	@if [ -f frontend/package.json ]; then \
+		cd frontend && npm run gen:api >/dev/null 2>&1 && \
+		git diff --exit-code --quiet src/lib/api/generated.ts || { \
+			echo "frontend-contract-verify: generated.ts differs from contracts/openapi.json." >&2; \
+			echo "  Run 'npm run gen:api' in frontend/ and commit the result." >&2; \
+			exit 1; }; \
+		echo "frontend-contract-verify: generated client matches the contract"; \
+	else \
+		echo "frontend-contract-verify: frontend/ not scaffolded yet - skipping"; \
+	fi
 
 ## Coverage floors live in pyproject.toml [tool.skyguard.coverage-floors] and
 ## nowhere else (ADR-0007). These recipes never restate a number — they read it
@@ -147,7 +162,7 @@ docker-build:  ## docker compose build; loudly skipped when Docker is absent
 
 ci-python: lint fmt-check types test provenance contract-verify  ## every Python-side gate
 
-ci: ci-python frontend-lint frontend-build docker-build  ## the full gate
+ci: ci-python frontend-contract-verify frontend-lint frontend-build docker-build  ## the full gate
 	@echo ""
 	@echo "make ci: all gates completed."
 
