@@ -157,6 +157,12 @@ class StreamSimulator:
         if self.exhausted:
             return None
         row = self.source.row(self._cursor, named=True)
+        # Claimed before the await below, not after it. Ingest yields to the
+        # event loop, and an injection landing there reads `_cursor` as "the
+        # next unsent reading": left unclaimed, it faulted and acknowledged a
+        # reading that had already left unfaulted, so FaultLab reported a start
+        # one reading early (BLOCKERS 2026-09-24, finding 4).
+        self._cursor += 1
         observation = ObservationIn(
             station_id=self.station_id,
             observed_at=row["time"],
@@ -174,7 +180,6 @@ class StreamSimulator:
                 verdicts=outcome.verdicts,
                 alert_changes=outcome.alert_changes,
             )
-        self._cursor += 1
         return outcome
 
     def inject(

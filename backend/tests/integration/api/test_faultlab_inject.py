@@ -336,6 +336,56 @@ async def test_an_injection_never_touches_a_reading_already_sent(
     assert simulator.source[: CONTEXT_HOURS + 1].equals(sent)
 
 
+async def test_an_injection_during_a_step_starts_at_the_next_unsent_reading(
+    database: tuple[str, Engine],  # noqa: F811
+    source: pl.DataFrame,
+    bundle: ModelBundle,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The button is pressed while a reading is in flight, not between steps.
+
+    `step` reads its row, then awaits ingest; an injection landing in that await
+    must not claim the in-flight reading, which has already left unfaulted. It
+    did: a gross offset acknowledged as starting at 02:00 first appeared at
+    03:00 (BLOCKERS 2026-09-24, finding 4), and FaultLab's latency was timed
+    from a reading that was never faulted.
+    """
+    import app.services.stream as stream_module
+
+    real_ingest = stream_module.ingest
+    acks: list[object] = []
+
+    async def ingest_with_a_press_mid_flight(*args: object, **kwargs: object) -> object:
+        if not acks:
+            acks.append(
+                simulator.inject(
+                    fault_type=FaultType.CALIBRATION_OFFSET,
+                    variable=Variable.TEMPERATURE,
+                    severity=SeverityBand.GROSS,
+                    duration=None,
+                    seed=1,
+                )
+            )
+        return await real_ingest(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(stream_module, "ingest", ingest_with_a_press_mid_flight)
+
+    url, _ = database
+    async with _simulator(url, source, bundle) as simulator:
+        await simulator.prepare()
+        in_flight = simulator.source["time"][CONTEXT_HOURS]
+        in_flight_temperature = simulator.source["temperature"][CONTEXT_HOURS]
+        await simulator.step()
+        next_unsent = simulator.source["time"][CONTEXT_HOURS + 1]
+
+    ack = acks[0]
+    assert ack is not None
+    assert ack.starts_at == next_unsent  # type: ignore[attr-defined]
+    assert ack.starts_at != in_flight  # type: ignore[attr-defined]
+    # The in-flight reading was sent as it was, and stays as it was.
+    assert simulator.source["temperature"][CONTEXT_HOURS] == in_flight_temperature
+
+
 async def test_an_exhausted_stream_has_nothing_to_inject_into(
     database: tuple[str, Engine],  # noqa: F811
     source: pl.DataFrame,
