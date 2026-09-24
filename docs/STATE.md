@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 2 of 9 items.** P9.0 came
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 4 of 9 items.** P9.0 came
 first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
 the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
 scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
@@ -22,11 +22,16 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
       keep the sealed event metric with its caveat and add an isolated-offset measure beside it.
       Pre-registered in ADR-0084 before any code; `make bench-offsets` exit 0; findings in
       ADR-0085 — **isolated temperature and pressure offsets are essentially not detected**.
-- [ ] **Decide whether to improve offset detection before the sealed run** (human). A model
-      change: it re-opens P5-level work and every unsealed benchmark. ADR-0085 "What follows".
+- [x] **Decide whether to improve offset detection before the sealed run.** Human decision
+      (2026-09-25): **no model change before the sealed run.** The fixes are either out of scope
+      (neighbour comparison, cut by §2) or trade false alarms (a level-shift view), and any of them
+      would stale every P5 measurement including the human FAR audit. The weakness is reported
+      as P9's lead limitation, with neighbour comparison and §10.6's ERA5 corroboration as future
+      work.
 - [ ] **Bound `GET /alerts`** (carried from P8, ADR-0067 §4) — the fourth breaking contract move.
-- [ ] **`test_main.py`'s readiness test depends on test order** — it reads `app.state.runtime`
-      without the lifespan and fails when the unit suite runs alone.
+- [x] **`test_main.py`'s readiness test depended on test order** — it read `app.state.runtime`
+      without the lifespan. It now builds its own app with no bundle and runs the lifespan;
+      `pytest backend/tests/unit/test_main.py` passes alone.
 - [ ] **`scripts/train_bundle.py` is over §8's 400-line ceiling** (it was before P9.0 added to it).
 - [ ] **Open the sealed test suite and run the full benchmark once**; `BENCHMARKS.md` + figures.
 - [ ] **`docker compose up --build` on a clean clone with no network** — the bundle now also
@@ -2312,10 +2317,9 @@ exercised. Flag it to the human when it arrives.
 ## Next action
 
 **Current (2026-09-25): P9 is open, 2 of 9.** P9.0 is done (ADR-0083) and the isolated-offset
-measure is pre-registered, built and run (ADR-0084, ADR-0085). **Next is a human decision:
-whether to improve temperature/pressure offset detection before the sealed run**, which must
-precede opening `test/`. The independent P9 items (bounding `/alerts`, the test-order defect,
-splitting the runner) can proceed meanwhile.
+measure is pre-registered, built and run (ADR-0084, ADR-0085). The human chose (2026-09-25) not to change
+the model before the sealed run; the offset weakness is reported as a limitation. **Next: the
+test-order defect, splitting the runner, bounding `/alerts`, then the sealed run.**
 
 *(Previous:)* **Current (2026-09-24): P8 · Frontend is COMPLETE and tagged `phase-8-green`** — `make ci` exit 0
 at `5324564` (1359 pytest, 110 Vitest, contract checks, `next build`, both Docker images) and
