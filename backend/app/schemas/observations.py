@@ -40,7 +40,11 @@ class ObservationIn(ContractModel):
     observed_at: datetime
     temperature_c: float | None = None
     pressure_hpa: float | None = None
-    relative_humidity_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    #: Unbounded, as temperature and pressure always were. A broken hygrometer
+    #: can report 118 %, and that reading *is* the fault: refusing it at the API
+    #: hid gross humidity faults from the detector entirely (a 422, nothing
+    #: stored, nothing scored). §10.1's Layer 0 flags it ERRONEOUS instead.
+    relative_humidity_pct: float | None = None
     pressure_reference: PressureReference
     source: str = Field(description="meteostat | isd | synthetic | faultlab | simulator")
 

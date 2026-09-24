@@ -12,7 +12,12 @@ decoration (§8's module split, ADR-0059 §5).
 
 from __future__ import annotations
 
-from app.engine.physics import dew_point, saturation_vapour_pressure, vapour_pressure
+from app.engine.physics import (
+    MIN_RELATIVE_HUMIDITY_PERCENT,
+    dew_point,
+    saturation_vapour_pressure,
+    vapour_pressure,
+)
 from app.schemas.common import GuardVerdict
 
 #: Where a §11.2 guard term stops arguing for weather and starts arguing for a
@@ -78,7 +83,12 @@ def derive(observed: dict[str, float | None]) -> dict[str, float | None]:
         return {"dew_point": None, "vapour_pressure": None, "saturation_vapour_pressure": None}
 
     e_s = saturation_vapour_pressure(temperature)
-    if humidity is None:
+    # Outside the physics module's domain -- a humidity above saturation, which
+    # only a faulty sensor reports -- there is no dew point and no vapour
+    # pressure to state. Null, as for a missing humidity: Layer 0 has already
+    # flagged the reading ERRONEOUS, and a number here would be the formula
+    # extrapolated past where it means anything.
+    if humidity is None or not MIN_RELATIVE_HUMIDITY_PERCENT <= humidity <= 100.0:
         return {"dew_point": None, "vapour_pressure": None, "saturation_vapour_pressure": e_s}
 
     return {

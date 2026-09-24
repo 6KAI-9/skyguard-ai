@@ -1255,8 +1255,6 @@
           "relative_humidity_pct": {
             "anyOf": [
               {
-                "maximum": 100.0,
-                "minimum": 0.0,
                 "type": "number"
               },
               {

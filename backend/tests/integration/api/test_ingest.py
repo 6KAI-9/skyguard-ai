@@ -59,7 +59,7 @@ from app.engine.guard import ExtremeEventGuard
 from app.engine.multivariate import fit_multivariate
 from app.engine.simulator.generator import generate_series
 from app.eval.baselines import select_threshold
-from app.schemas.common import EvidenceChannel
+from app.schemas.common import EvidenceChannel, QCFlag
 from app.schemas.inference import InferenceVerdict
 from app.services.ingest import CONTEXT_HOURS
 from app.services.live import Subscription
@@ -282,6 +282,39 @@ async def test_an_ingested_reading_comes_back_with_a_verdict(
     verdict = InferenceVerdict.model_validate(body["verdicts"][0])
     assert verdict.station_id == STATION
     assert verdict.timestamp == arriving["time"]
+
+
+async def test_an_impossible_humidity_is_scored_and_flagged_rather_than_refused(
+    database: tuple[str, Engine], clean: pl.DataFrame, bundle_dir: Path
+) -> None:
+    """A broken hygrometer can report 118 %; that reading is the fault, not bad input.
+
+    Temperature and pressure were never bounded at the API -- §10.1's Layer 0
+    flags them -- but humidity was, so a gross humidity fault was answered with a
+    422, never stored and never scored. FaultLab's gross humidity offset produces
+    exactly such a reading, and the stream simulator died on it (BLOCKERS
+    2026-09-24 follow-up). The benchmark suites hold over a thousand of them and
+    the detector was measured on every one.
+    """
+    url, engine = database
+    _store_history(engine, clean[:-1])
+    arriving = {**clean[-1].to_dicts()[0], "humidity": 118.7}
+
+    async with _serving(url, bundle_dir) as client:
+        response = await client.post(
+            "/api/v1/observations", json={"observations": [_payload(arriving)]}
+        )
+
+    assert response.status_code == 202
+    body = response.json()
+    assert body["accepted"] == 1
+    verdict = InferenceVerdict.model_validate(body["verdicts"][0])
+    assert verdict.observed.humidity == 118.7
+    assert verdict.qc_flags.humidity is QCFlag.ERRONEOUS
+    # A dew point for a humidity above saturation does not exist. Null says so;
+    # any number here would be the physics module extrapolating past its domain.
+    assert verdict.derived.dew_point is None
+    assert verdict.derived.vapour_pressure is None
 
 
 async def test_the_raw_reading_is_persisted_exactly_as_sent(
