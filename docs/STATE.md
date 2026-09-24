@@ -2225,6 +2225,10 @@ exercised. Flag it to the human when it arrives.
       Bounding it is a **fourth breaking contract move** and belongs with the page that will do
       the paging. The alert stream is the one table that grows with every flagged reading at
       every station, so this is the route that degrades first under a flapping sensor.
+      **Carried to P9 explicitly, not dropped (2026-09-24):** no P8 page pages — the alert
+      stream reads the whole list at nine stations and reconciles it every five seconds — so
+      there was no page to own the contract move. It moves with the P9 hardening pass, where a
+      long demo run is exactly when the table grows.
 - [x] **Remove the frontend compose profile** and the guard in `make docker-build` that fires
       when `frontend/package.json` appears (P0 §0.5 task 7, note 2). That gate is self-removing
       by design: it **exits 1** the moment a frontend application exists while `profiles:` is
@@ -2276,7 +2280,13 @@ exercised. Flag it to the human when it arrives.
 
 ## Next action
 
-**Current (2026-09-24): P8 · Frontend is in progress. P8.1 (the foundation) and P8.2 (the
+**Current (2026-09-24): P8 · Frontend is COMPLETE and tagged `phase-8-green`** — `make ci` exit 0
+at `5324564` (1359 pytest, 110 Vitest, contract checks, `next build`, both Docker images) and
+`make frontend-smoke` exit 0. §22's accessibility review (ADR-0081) and phase-end code review
+(ADR-0082, four findings, all fixed) are done. **Next is P9.** Carried into it explicitly: bounding
+`GET /alerts`, and the open `docs/BLOCKERS.md` entry on live detection, which needs the human.
+
+*(How P8 got there:)* **P8.1 (the foundation) and P8.2 (the
 Command Centre, `docs/plans/2026-09-24-p8-2-command-centre.md`, 8 of 8 tasks) are done**, and
 with P8.2 **P7's transferred Playwright smoke is discharged** (`make frontend-smoke` exit 0,
 ADR-0079). The Command Centre has the offline network map, the counts, the live alert stream,
@@ -2286,8 +2296,7 @@ approved, so the map draws no national outline and says so. **P8.3 is done too �
 pages exist, and §17.2's P8 gate is met**: `npm run build` exit 0 and `make frontend-smoke` exit 0
 over two specs, the second being **inject → alert → XAI** through FaultLab (ADR-0080).
 
-**Before `phase-8-green` is tagged**, §22 asks for the accessibility review and the phase-end code
-review, and **one finding needs the human**: live detection misses fault types the P5 benchmark
+**The tag does not settle the backend finding, which needs the human**: live detection misses fault types the P5 benchmark
 catches (a gross calibration offset raised nothing; spikes score far below the operating point),
 alerts can carry severity NORMAL, and attribution named the wrong variable — `docs/BLOCKERS.md`,
 2026-09-24. Nothing in the model or thresholds was changed. `GET /alerts` remains unbounded
