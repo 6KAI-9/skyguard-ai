@@ -59,6 +59,7 @@ from app.eval.harness import on_regular_hourly_grid
 from app.schemas.common import EvidenceChannel, QCFlag, RootCauseType
 from app.schemas.inference import InferenceVerdict
 from app.services.inference import detect, infer, infer_window
+from app.services.inference.scoring import _diagnose
 from app.services.ingest import CONTEXT_HOURS
 from app.services.registry import ModelBundle
 
@@ -353,6 +354,36 @@ def test_a_live_window_scores_as_the_full_record_when_the_bundle_carries_history
             if expected is not None and actual is not None:
                 assert actual == pytest.approx(expected, rel=1e-6, abs=1e-9), (row, channel)
         assert live.score == pytest.approx(whole[row].score, rel=1e-6, abs=1e-9)
+
+
+def test_a_frozen_hygrometer_is_attributed_to_humidity(
+    bundle: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """The live FaultLab run named temperature for a frozen humidity sensor
+    (BLOCKERS 2026-09-24 finding 3). The tree's FROZEN has to reach attribution.
+    """
+    stuck_from, stuck_to = LIVE_ROW, LIVE_ROW + 48
+    humidity = clean["humidity"].to_list()
+    held = humidity[stuck_from]
+    humidity[stuck_from:stuck_to] = [held] * (stuck_to - stuck_from)
+    frozen = clean.with_columns(pl.Series("humidity", humidity, dtype=pl.Float64))
+
+    # The fixture's fusion learned spikes only, so it would not flag a freeze and
+    # `detect` would never reach attribution. `_diagnose` is the wiring under
+    # test -- tree into attribution -- so it is driven with every row flagged.
+    features = build_features(frozen.slice(0, stuck_to), history=clean)
+    evidence = {c.channel: c.score(features).score for c in bundle.stations[STATION]}
+    causes, blamed, _ = _diagnose(
+        features, bundle.scales[STATION], evidence, [True] * features.height
+    )
+
+    diagnosed = [
+        blamed[index]
+        for index in range(stuck_from, stuck_to)
+        if causes[index] is RootCauseType.FROZEN
+    ]
+    assert diagnosed, "the tree must call the freeze FROZEN or this proves nothing"
+    assert set(diagnosed) == {"humidity"}
 
 
 def test_a_bundle_without_the_stations_history_cannot_detect(

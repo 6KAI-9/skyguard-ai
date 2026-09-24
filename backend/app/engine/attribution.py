@@ -28,7 +28,7 @@ was. The two travel as separate fields in §15's payload for that reason.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -52,6 +52,8 @@ class Signature(StrEnum):
     HUMIDITY_SENSOR = "HUMIDITY_SENSOR"
     REAL_EVENT = "REAL_EVENT"
     RESIDUAL_MAGNITUDE = "RESIDUAL_MAGNITUDE"
+    STUCK_SENSOR = "STUCK_SENSOR"
+    SILENT_SENSOR = "SILENT_SENSOR"
     NONE = "NONE"
 
 
@@ -135,16 +137,76 @@ def _by_residual(
     return leader, _confidence(best - runner_up), Signature.RESIDUAL_MAGNITUDE
 
 
-def attribute(frame: pl.DataFrame, *, scales: Mapping[str, float]) -> Attribution:
+def _runs(values: FloatArray, *, of_missing: bool) -> FloatArray:
+    """Per row, how long this variable has repeated its value -- or been absent.
+
+    Repetitions count *repeats* (a fresh value is 0), the same quantity Channel
+    E's repetition view scores, so a stuck sensor and the channel that caught it
+    are describing one thing.
+    """
+    runs = np.zeros(values.size, dtype=np.float64)
+    for index in range(values.size):
+        current, previous = values[index], values[index - 1] if index else np.nan
+        if of_missing:
+            held = bool(np.isnan(current))
+        else:
+            held = index > 0 and not np.isnan(current) and current == previous
+        if held:
+            runs[index] = (runs[index - 1] if index else 0.0) + 1.0
+    return runs
+
+
+def _by_run(
+    runs: Mapping[str, FloatArray], index: int, signature: Signature
+) -> tuple[str | None, float | None, str]:
+    """Name the variable held longest at this row, or nobody on a tie or no run.
+
+    Confidence is the leader's share of lead over the runner-up, `(a - b) / a`:
+    1 when only one sensor is held, falling toward 0 as another catches up.
+    """
+    ranked = sorted(((runs[name][index], name) for name in MEASURED_VARIABLES), reverse=True)
+    (best, leader), (runner_up, _) = ranked[0], ranked[1]
+    if best <= 0.0 or best == runner_up:
+        return None, None, Signature.NONE
+    return leader, float((best - runner_up) / best), signature
+
+
+#: The tree's causes whose signature is the *absence* of change, and the run
+#: that names their sensor. The table and the residual route read changes, so
+#: on these they name whichever sensor is still moving -- the working one.
+_BY_RUN: dict[str, tuple[bool, Signature]] = {
+    "FROZEN": (False, Signature.STUCK_SENSOR),
+    "MISSING": (True, Signature.SILENT_SENSOR),
+}
+
+
+def attribute(
+    frame: pl.DataFrame,
+    *,
+    scales: Mapping[str, float],
+    root_causes: Sequence[str | None] | None = None,
+) -> Attribution:
     """§10.4's table first, per-variable residual magnitude second.
 
     `scales` gives the per-variable change scale from the clean record -- inputs to
     the table, never fitted here, so this runs unchanged on real observations where
     no label exists (ADR-0040 decision 4).
+
+    `root_causes`, when given, is §12.1's answer per row. On FROZEN and MISSING
+    rows the sensor is named by its run instead: those faults are the absence of
+    change, which a change-based table cannot see -- it named the working sensor
+    beside a stuck hygrometer (BLOCKERS 2026-09-24 finding 3), the same
+    blindness ADR-0024 recorded for Channel D.
     """
     _validate(frame, scales)
 
     values = {name: _column(frame, name) for name in MEASURED_VARIABLES}
+    runs = {
+        of_missing: {
+            name: _runs(values[name], of_missing=of_missing) for name in MEASURED_VARIABLES
+        }
+        for of_missing in (False, True)
+    }
     changes = {name: _deltas(values[name]) for name in MEASURED_VARIABLES}
     delta_e = _deltas(_vapour_pressure(values["temperature"], values["humidity"]))
 
@@ -153,6 +215,15 @@ def attribute(frame: pl.DataFrame, *, scales: Mapping[str, float]) -> Attributio
     signatures: list[str] = []
 
     for index in range(frame.height):
+        cause = None if root_causes is None else root_causes[index]
+        if cause in _BY_RUN:
+            of_missing, run_signature = _BY_RUN[cause]
+            variable, confidence, signature = _by_run(runs[of_missing], index, run_signature)
+            variables.append(variable)
+            confidences.append(confidence)
+            signatures.append(signature)
+            continue
+
         d_t = changes["temperature"][index] / scales["temperature"]
         d_rh = changes["humidity"][index] / scales["humidity"]
         d_e = delta_e[index] / scales["vapour_pressure"]

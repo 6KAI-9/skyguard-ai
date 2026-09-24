@@ -163,6 +163,68 @@ def test_it_refuses_a_scale_that_is_not_positive() -> None:
         attribute(_frame(_calm(4)), scales={**SCALES, "vapour_pressure": 0.0})
 
 
+# ---------------------------------------------------------------------------
+# faults whose signature is the absence of change
+# ---------------------------------------------------------------------------
+
+
+def _warming_with_humidity_stuck(stuck_hours: int) -> list[Row]:
+    """Temperature climbs 4 degC an hour; the hygrometer holds one value.
+
+    A working hygrometer would fall as the air warms. A stuck one does not, so
+    `e` rises with T while RH stays flat -- §10.4's row 1, "temperature sensor",
+    read off a sensor that is the only one still working correctly.
+    """
+    return [(20.0 + 4.0 * hour, 1010.0 + 0.5 * hour, 72.0) for hour in range(stuck_hours)]
+
+
+def test_a_frozen_hygrometer_is_named_when_the_tree_says_frozen() -> None:
+    """BLOCKERS 2026-09-24 finding 3: a frozen humidity alert named temperature.
+
+    The table and the residual route both read *changes*, so both name whatever
+    moved -- and a stuck sensor is the one that did not. The tree already knows
+    the fault is FROZEN; the stuck variable is then the one whose value repeats.
+    """
+    rows = _warming_with_humidity_stuck(8)
+    causes: list[str | None] = [None] * 7 + ["FROZEN"]
+
+    result = attribute(_frame(rows), scales=SCALES, root_causes=causes)
+
+    assert result.faulty_variable[7] == "humidity"
+    assert result.signature[7] == Signature.STUCK_SENSOR
+    assert 0.0 < float(result.confidence[7]) <= 1.0
+
+
+def test_a_silent_sensor_is_named_when_the_tree_says_missing() -> None:
+    rows: list[Row] = [*_calm(4), (31.0, 1010.0, None), (31.0, 1010.0, None)]
+    causes: list[str | None] = [None] * 5 + ["MISSING"]
+
+    result = attribute(_frame(rows), scales=SCALES, root_causes=causes)
+
+    assert result.faulty_variable[5] == "humidity"
+    assert result.signature[5] == Signature.SILENT_SENSOR
+
+
+def test_sensors_stuck_equally_long_name_none_of_them() -> None:
+    """A tie is not evidence for any of them; naming one would be a coin toss."""
+    rows: list[Row] = [(35.0, 1010.0, 72.0) for _ in range(4)]
+    causes: list[str | None] = [None] * 3 + ["FROZEN"]
+
+    result = attribute(_frame(rows), scales=SCALES, root_causes=causes)
+
+    assert result.faulty_variable[3] is None
+
+
+def test_other_root_causes_keep_the_decision_table() -> None:
+    rows = [*_calm(6), (55.0, 1010.0, 72.0), *_calm(3)]
+    causes: list[str | None] = [None] * 6 + ["SPIKE"] + [None] * 3
+
+    result = attribute(_frame(rows), scales=SCALES, root_causes=causes)
+
+    assert result.faulty_variable[6] == "temperature"
+    assert result.signature[6] == Signature.TEMPERATURE_SENSOR
+
+
 def test_every_row_gets_an_answer() -> None:
     frame = _frame(_calm(10))
     result = attribute(frame, scales=SCALES)

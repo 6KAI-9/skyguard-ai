@@ -243,7 +243,7 @@ def _diagnose(
         return [None] * rows, [None] * rows, [None] * rows
 
     tree = classify(features, scales=scales, channel_scores=evidence)
-    blame = attribute(features, scales=scales)
+    blame = attribute(features, scales=scales, root_causes=tree.to_list())
 
     causes: list[RootCauseType | None] = []
     blamed: list[str | None] = []
