@@ -4,6 +4,34 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 1 of 8 items.** P9.0 came
+first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
+the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
+scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
+attributed to itself, and FaultLab's start and a humidity above saturation no longer break the
+stream. **It also found the first thing P9 must decide before the sealed suite is opened** — the
+offset event metric credits stacked tail offsets, so it cannot say whether an isolated offset is
+detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
+
+### P9 ledger
+
+- [x] **P9.0 — live detection reconciled with the benchmark** (ADR-0083). Five fixes, each with a
+      test that failed first; the bundle was retrained to carry station histories and
+      reproduced the same operating point and guard lambda.
+- [ ] **Decide how offsets are reported, before opening `test/`** (human). The sealed suite puts
+      every permanent offset in the tail, where they stack. Options include reporting the event
+      metric as-is with that caveat, or pre-registering an additional measure on unsealed suites.
+- [ ] **Bound `GET /alerts`** (carried from P8, ADR-0067 §4) — the fourth breaking contract move.
+- [ ] **`test_main.py`'s readiness test depends on test order** — it reads `app.state.runtime`
+      without the lifespan and fails when the unit suite runs alone.
+- [ ] **`scripts/train_bundle.py` is over §8's 400-line ceiling** (it was before P9.0 added to it).
+- [ ] **Open the sealed test suite and run the full benchmark once**; `BENCHMARKS.md` + figures.
+- [ ] **`docker compose up --build` on a clean clone with no network** — the bundle now also
+      carries station histories, which bears on open item 17 (bundle size).
+- [ ] **README** (§17.2).
+
+The phase before it:
+
 **P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **COMPLETE — 9 of 9 items,
 tagged `phase-7-green`.** Every read endpoint serves the record (ADR-0056, ADR-0058 to
 ADR-0061); an alert is a fault episode that closes on recovery (ADR-0062); the live socket relays
@@ -2280,7 +2308,11 @@ exercised. Flag it to the human when it arrives.
 
 ## Next action
 
-**Current (2026-09-24): P8 · Frontend is COMPLETE and tagged `phase-8-green`** — `make ci` exit 0
+**Current (2026-09-25): P9 is open; P9.0 is done (ADR-0083).** Next is the human decision on how
+offsets are reported, which must precede opening the sealed suite; the independent P9 items
+(bounding `/alerts`, the test-order defect, splitting the runner) can proceed meanwhile.
+
+*(Previous:)* **Current (2026-09-24): P8 · Frontend is COMPLETE and tagged `phase-8-green`** — `make ci` exit 0
 at `5324564` (1359 pytest, 110 Vitest, contract checks, `next build`, both Docker images) and
 `make frontend-smoke` exit 0. §22's accessibility review (ADR-0081) and phase-end code review
 (ADR-0082, four findings, all fixed) are done. **Next is P9.** Carried into it explicitly: bounding

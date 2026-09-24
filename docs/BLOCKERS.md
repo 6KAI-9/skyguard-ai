@@ -8,7 +8,20 @@ file is a log, not a todo list to be emptied.
 
 ---
 
-## OPEN — 2026-09-24 — live detection misses faults the benchmark catches, and three smaller defects
+## RESOLVED 2026-09-25 — 2026-09-24 — live detection misses faults the benchmark catches, and three smaller defects
+
+**Resolved 2026-09-25, at P9.0 (ADR-0083).** The human chose to investigate before the sealed run.
+All four findings had a root cause and each is fixed with a test that failed first: (1, 2) the
+live window's climatology z was null because the expanding reference had no history behind a
+169-hour window, so serving was a calmer detector than the benchmarked one — the bundle now
+carries each station's history and a live window scores identically to whole-record scoring;
+(3) the flag now floors severity at WATCH through a new `Anomaly.flagged` contract field, and a
+FROZEN or MISSING fault is attributed by its run rather than by what moved beside it; (4) the
+stream claims its cursor before awaiting ingest. Two defects were found on the way and fixed: a
+humidity above saturation was refused at the API and killed the stream. **One question is not
+resolved and moves to P9 as a decision:** the benchmark's offset event metric credits stacked
+tail offsets, so it cannot say whether an isolated offset is detected — and on the demo station
+most are not. Hypotheses (a) and (c) below were right in kind; (b) was not the cause.
 
 **Found at P8.3 task 7**, driving FaultLab against a live stack for P8's gate
 (`scripts/smoke_stack.py`: fresh SQLite, seeded, simulator replaying AWS-001 at 0.3 s, the trained

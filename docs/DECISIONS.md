@@ -6436,3 +6436,78 @@ and its compose wiring, and each was fixed with a test that failed first.
    cell. The label is now part of the target and the decorative layers are inert.
 4. *An alert frame could be lost* if it landed while a fetch was in flight. The periodic
    reconcile in (1) bounds the loss to one interval.
+
+## ADR-0083 — P9.0: live detection reconciled with the benchmark, and what the benchmark cannot say about offsets
+
+**Date:** 2026-09-25
+
+**Status:** Accepted. Opens P9. The human chose to investigate `docs/BLOCKERS.md`'s 2026-09-24
+entry before the sealed run (2026-09-25), because the one sealed run should measure the final
+engine. Every fix below has a test that failed first; nothing in the model, the fusion, the
+operating point or the guard was changed.
+
+**Method.** One faulted series was scored two ways — whole, as the benchmark scores, and one
+169-hour window at a time, as ingest scores — and compared row by row. Where they diverged, the
+feature frames were diffed column by column.
+
+1. *Serving was a different detector from the one measured (findings 1 and 2).* The climatology
+   z is an expanding per-(month, hour) reference with a floor of `MINIMUM_CLIMATOLOGY_SAMPLES`
+   prior readings; a 169-hour window holds fewer per cell than the floor, so every climatology z
+   in it was null. Isolation went silent, persistence's CUSUM had nothing to accumulate, and
+   Statistical lost a view. Scoring each row with its full prior history reproduced batch exactly,
+   which located the whole divergence in that one family. **Decision (human, 2026-09-25): seed
+   from the bundle.** `ModelBundle.histories` carries each station's clean record;
+   `build_features(history=)` reduces only the rows **strictly before** the window to a
+   `ClimatologyPrior` and continues the expanding sums from it. The strictly-before rule lives in
+   the feature library, not in callers, because the demo replays the last year of that same
+   record and a reading inside its own reference is the leakage `add_climatology_z` was written
+   to prevent. Raw rows rather than precomputed totals, for the same reason. `detect` refuses a
+   bundle with no history for the station. A live window now scores identically to whole-record
+   scoring (`test_a_live_window_scores_as_the_full_record_when_the_bundle_carries_history`).
+   Loading full history per reading instead was measured and rejected as too slow for the stream.
+2. *A flagged verdict could read NORMAL (finding 3).* The operating point is chosen on `val` and
+   sits inside §11.1's NORMAL band. **Decision (human, 2026-09-25): the flag floors severity at
+   WATCH.** `common.severity_for(score, flagged=)` is the one definition; it only raises, and only
+   flagged rows. `Anomaly.flagged` is a **new required contract field** — the payload could not
+   otherwise say the detector flagged a row, and the validator could not check the floor. This is
+   a breaking move: `contracts/openapi.json`, the generated client and §15.1's worked example are
+   updated together.
+3. *FaultLab's acknowledged start was one reading early (finding 4).* `step` advanced its cursor
+   after awaiting ingest, so an injection landing in the await claimed the in-flight reading. The
+   cursor is now claimed before the await.
+4. *A gross humidity fault could not reach the detector (found here).* `ObservationIn` bounded
+   humidity to its physical range while temperature and pressure were never bounded at the API,
+   so a hygrometer reading above saturation was a 422 and FaultLab's gross humidity offset killed
+   the stream simulator. The benchmark suites contain such readings and the detector was measured
+   on them. The bound is removed (a loosening: no previously valid client becomes invalid); Layer
+   0 flags the value ERRONEOUS, and `parts.derive` returns null dew point and vapour pressure
+   outside the physics module's domain rather than raising.
+5. *A stuck hygrometer was blamed on a working sensor (finding 3, second half).* §12.2's table
+   and residual route read one-step changes, so they name whatever moved; a hygrometer stuck while
+   the air warms produces the table's own "temperature sensor" row. This is ADR-0024's blindness
+   in a new place, and ADR-0040 never measured attribution by fault type. When §12.1's tree says
+   FROZEN or MISSING, `attribute` now names the variable held longest (repeated value, or
+   absence) and nobody on a tie; every other cause keeps the table.
+
+**What the reconciled pipeline shows on the demo station** (scratch diagnostics, not a
+benchmark; no number here is a result). A gross spike is caught at onset and attributed to
+temperature — §15.1's worked example is consistent with the detector again. A frozen hygrometer
+is caught within a day and attributed to humidity. A gross humidity offset is scored and flagged.
+**An isolated gross temperature or pressure calibration offset is mostly not flagged at all.**
+
+6. *Why the benchmark says every offset is detected — an open question for P9, not a fix.* The
+   ablation's event metric reports every CALIBRATION_OFFSET event detected. Replaying `val`
+   through the shipped detector shows why: `faultlab/scenarios.py` places every permanent fault in
+   the series **tail** so its rows fit the base-rate budget, so each station's offsets are packed
+   into the final weeks and **stack**, every offset's window ends at the same final instant, and
+   each is credited with flags raised in a tail that carries several simultaneous offsets and
+   other faults. The event metric is honest about what it counts; what it cannot say is whether
+   an **isolated** offset — the realistic case, and what FaultLab injects live — is detected. The
+   sealed `test` suite was built by the same rule. Deciding how P9 reports offsets must be done
+   before the suite is opened; it is recorded as P9's first open decision in `docs/STATE.md`.
+
+**Carried, not fixed:** `test_main.py::test_liveness_and_readiness_answer_differently` reads
+`app.state.runtime` without running the lifespan and passes only when an earlier test in the
+same process has left it set (it fails under `pytest backend/tests/unit` alone, and passes in
+`make ci`'s full run). `scripts/train_bundle.py` was over §8's 400-line ceiling before this work.
+Both are listed as P9 tasks.
