@@ -175,7 +175,11 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     destination = out_dir / f"{finished_at.strftime('%Y%m%dT%H%M%SZ')}-isolated_offsets.json"
-    destination.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # LF explicitly: on Windows the default is CRLF, which the mixed-line-ending
+    # hook rejects when the results file is committed.
+    destination.write_text(
+        json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
     logger.info("wrote %s (%d events)", destination, len(events))
     return 0
 
