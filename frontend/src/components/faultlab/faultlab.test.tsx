@@ -1,42 +1,54 @@
 /**
- * FaultLab's promises: latency counts only the injected station's first
- * flagged verdict, a refused injection says why in the backend's words, and a
- * sealed scenario can be seen but not fired (§1.1).
+ * FaultLab's promises: latency is measured to the injected station's first
+ * alert, a refused injection says why in the backend's words, and a sealed
+ * scenario can be seen but not fired (§1.1).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { firstFlaggedAfter } from "@/lib/live/latency";
+import { firstAlertAfter } from "@/lib/live/latency";
 import { FaultLab } from "./FaultLab";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const verdict = (station_id: string, timestamp: string, severity: string) =>
-  ({ station_id, timestamp, anomaly: { severity } }) as never;
+const alert = (id: string, station_id: string, raised_at: string, severity = "CRITICAL") =>
+  ({ id, station_id, raised_at, severity }) as never;
+const verdict = (station_id: string, timestamp: string) => ({ station_id, timestamp }) as never;
 
-describe("firstFlaggedAfter", () => {
-  it("finds the injected station's first non-normal verdict at or after the fault began", () => {
-    const found = firstFlaggedAfter(
+describe("firstAlertAfter", () => {
+  const since = "2024-01-08T10:00:00Z";
+  const verdicts = [
+    verdict("AWS-001", "2024-01-08T09:00:00Z"),
+    verdict("AWS-001", "2024-01-08T10:00:00Z"),
+    verdict("AWS-002", "2024-01-08T10:00:00Z"),
+    verdict("AWS-001", "2024-01-08T11:00:00Z"),
+  ];
+
+  it("finds the injected station's first alert raised at or after the fault began", () => {
+    const found = firstAlertAfter(
       [
-        verdict("AWS-001", "2024-01-08T09:00:00Z", "CRITICAL"),
-        verdict("AWS-002", "2024-01-08T10:00:00Z", "CRITICAL"),
-        verdict("AWS-001", "2024-01-08T10:00:00Z", "NORMAL"),
-        verdict("AWS-001", "2024-01-08T11:00:00Z", "SUSPICIOUS"),
-        verdict("AWS-001", "2024-01-08T12:00:00Z", "CRITICAL"),
+        alert("ALERT-1", "AWS-001", "2024-01-08T09:00:00Z"),
+        alert("ALERT-2", "AWS-002", "2024-01-08T10:00:00Z"),
+        alert("ALERT-3", "AWS-001", "2024-01-08T11:00:00Z"),
       ],
+      verdicts,
       "AWS-001",
-      "2024-01-08T10:00:00Z",
+      since,
     );
-    expect(found?.verdict.timestamp).toBe("2024-01-08T11:00:00Z");
-    // AWS-001 from 10:00 on: 10:00 NORMAL is reading 0, 11:00 SUSPICIOUS is reading 1.
-    // The 09:00 verdict predates the fault and the AWS-002 one is another station.
+    expect(found?.alert.id).toBe("ALERT-3");
+    // AWS-001's readings from 10:00: 10:00 is reading 0, 11:00 is reading 1.
     expect(found?.readingIndex).toBe(1);
   });
 
-  it("returns null while nothing has been flagged", () => {
-    expect(
-      firstFlaggedAfter([verdict("AWS-001", "2024-01-08T10:00:00Z", "NORMAL")], "AWS-001", "2024-01-08T10:00:00Z"),
-    ).toBeNull();
+  it("counts an alert whatever severity label it carries", () => {
+    // The live stack raised alerts labelled NORMAL (ADR-0080); an alert is still
+    // the system saying something is wrong, so latency is measured to it.
+    const found = firstAlertAfter([alert("ALERT-9", "AWS-001", "2024-01-08T10:00:00Z", "NORMAL")], verdicts, "AWS-001", since);
+    expect(found?.alert.id).toBe("ALERT-9");
+  });
+
+  it("returns null while no alert has been raised", () => {
+    expect(firstAlertAfter([], verdicts, "AWS-001", since)).toBeNull();
   });
 });
 
