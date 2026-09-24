@@ -26,7 +26,7 @@ from app.schemas.common import (
     GuardVerdict,
     RootCauseType,
     Severity,
-    severity_for_score,
+    severity_for,
 )
 from app.services.inference.parts import cell_value, derive, guard_reasons, guard_verdict
 
@@ -324,7 +324,7 @@ def _assemble(
         # An unscored row has no band of its own; §11.1's lowest band is the
         # honest display for "nothing was said", and `score` stays None beside
         # it so the two are never confused.
-        severity=severity_for_score(score) if score is not None else Severity.NORMAL,
+        severity=severity_for(score, flagged=flagged) if score is not None else Severity.NORMAL,
         contributions=row_shares,
         opposing=opposing,
         root_cause=cause,

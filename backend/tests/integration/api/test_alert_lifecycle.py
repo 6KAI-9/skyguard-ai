@@ -30,7 +30,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DatabaseError
 
 from app.db.repositories.verdicts import store_verdict
-from app.schemas.common import Variable, severity_for_score
+from app.schemas.common import Variable, severity_for
 from app.schemas.inference import InferenceVerdict
 from app.services.alerting import CLEAN_VERDICTS_TO_CLOSE, AlertingOutcome, apply_alerting
 from main import app
@@ -50,7 +50,8 @@ def _verdict(at: datetime, score: float, variable: Variable | None) -> Inference
     data["station_id"] = STATION
     data["timestamp"] = at.isoformat()
     data["anomaly"]["score"] = score
-    data["anomaly"]["severity"] = severity_for_score(score).value
+    data["anomaly"]["flagged"] = score >= THRESHOLD
+    data["anomaly"]["severity"] = severity_for(score, flagged=score >= THRESHOLD).value
     data["root_cause"]["faulty_variable"] = None if variable is None else variable.value
     return InferenceVerdict.model_validate(data)
 

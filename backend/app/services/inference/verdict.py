@@ -8,7 +8,7 @@ scattered through the scoring path.
 
 from __future__ import annotations
 
-from app.schemas.common import RootCauseType, Variable, severity_for_score
+from app.schemas.common import RootCauseType, Variable, severity_for
 from app.schemas.inference import (
     Anomaly,
     ChannelContribution,
@@ -50,7 +50,8 @@ def verdict_for(
         anomaly=Anomaly(
             score=score,
             calibrated_probability=row.calibrated_probability,
-            severity=severity_for_score(score),
+            flagged=row.flagged,
+            severity=severity_for(score, flagged=row.flagged),
             detection_confidence=_detection_confidence(row),
             evidence=EvidenceScores(
                 **{channel.value: (value or 0.0) for channel, value in row.evidence.items()}

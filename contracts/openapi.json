@@ -221,6 +221,11 @@
           "extreme_guard": {
             "$ref": "#/components/schemas/ExtremeGuard"
           },
+          "flagged": {
+            "description": "Whether the detector flagged this reading: the score reached the model's operating point. Alerts are raised on this, never on severity",
+            "title": "Flagged",
+            "type": "boolean"
+          },
           "score": {
             "description": "Fused anomaly score F* after the guard",
             "maximum": 1.0,
@@ -234,6 +239,7 @@
         },
         "required": [
           "score",
+          "flagged",
           "severity",
           "detection_confidence",
           "evidence",

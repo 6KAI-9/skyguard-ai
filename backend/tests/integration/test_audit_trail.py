@@ -40,7 +40,7 @@ from app.schemas.common import (
     GuardVerdict,
     RootCauseType,
     Variable,
-    severity_for_score,
+    severity_for,
 )
 from app.schemas.inference import (
     Anomaly,
@@ -103,7 +103,7 @@ def engine(tmp_path: Path) -> Engine:
 def _verdict(score: float = 0.981, *, applied: bool = True) -> InferenceVerdict:
     """A valid frozen verdict.
 
-    The severity comes from `severity_for_score` rather than being written in:
+    The severity comes from `severity_for` rather than being written in:
     the contract validates the two against each other, so hardcoding a band
     would make this helper a restatement of the rule it is meant to exercise.
     """
@@ -116,7 +116,10 @@ def _verdict(score: float = 0.981, *, applied: bool = True) -> InferenceVerdict:
         anomaly=Anomaly(
             score=score,
             calibrated_probability=0.967,
-            severity=severity_for_score(score),
+            # Every caller passes a score far above any operating point; this
+            # helper builds a flagged verdict, which is what an audit trail is of.
+            flagged=True,
+            severity=severity_for(score, flagged=True),
             detection_confidence=0.8,
             evidence=EvidenceScores(
                 statistical=0.94,

@@ -18,7 +18,14 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.common import GuardVerdict, QCFlag, RootCauseType, Severity, Variable
+from app.schemas.common import (
+    GuardVerdict,
+    QCFlag,
+    RootCauseType,
+    Severity,
+    Variable,
+    severity_for,
+)
 from app.schemas.inference import Anomaly, Correction, Explanation, InferenceVerdict
 
 #: ROADMAP §15.1, verbatim.
@@ -31,6 +38,7 @@ ROADMAP_EXAMPLE: dict[str, object] = {
     "anomaly": {
         "score": 0.981,
         "calibrated_probability": 0.967,
+        "flagged": True,
         "severity": "CRITICAL",
         "detection_confidence": 0.967,
         "evidence": {
@@ -125,6 +133,63 @@ def test_severity_contradicting_its_own_score_is_rejected() -> None:
 
     with pytest.raises(ValidationError, match=r"§11\.1|CRITICAL band"):
         Anomaly.model_validate(anomaly)
+
+
+#: Inside §11.1's NORMAL band (below 0.30) and above the shipped operating point
+#: (0.252 at the time of writing), which is where a flagged verdict used to be
+#: labelled NORMAL (BLOCKERS 2026-09-24, finding 3).
+BETWEEN_OPERATING_POINT_AND_WATCH = 0.27
+
+
+def _anomaly_at(score: float, *, flagged: bool, severity: str) -> dict[str, object]:
+    anomaly = dict(ROADMAP_EXAMPLE["anomaly"])  # type: ignore[arg-type]
+    anomaly.update(score=score, flagged=flagged, severity=severity)
+    return anomaly
+
+
+def test_a_flagged_verdict_is_never_normal() -> None:
+    """The flag is the detector's decision; a NORMAL label on it contradicts it.
+
+    The operating point sits inside the NORMAL band, so the band alone would
+    label some flagged rows NORMAL -- and an alert raised on them read NORMAL.
+    """
+    raised = _anomaly_at(BETWEEN_OPERATING_POINT_AND_WATCH, flagged=True, severity="WATCH")
+    assert Anomaly.model_validate(raised).severity is Severity.WATCH
+
+    contradicted = _anomaly_at(BETWEEN_OPERATING_POINT_AND_WATCH, flagged=True, severity="NORMAL")
+    with pytest.raises(ValidationError, match="flagged"):
+        Anomaly.model_validate(contradicted)
+
+
+def test_an_unflagged_verdict_keeps_its_band() -> None:
+    """The floor raises flagged rows only; it never re-labels a calm one."""
+    calm = _anomaly_at(BETWEEN_OPERATING_POINT_AND_WATCH, flagged=False, severity="NORMAL")
+    assert Anomaly.model_validate(calm).severity is Severity.NORMAL
+
+    inflated = _anomaly_at(BETWEEN_OPERATING_POINT_AND_WATCH, flagged=False, severity="WATCH")
+    with pytest.raises(ValidationError):
+        Anomaly.model_validate(inflated)
+
+
+def test_the_floor_never_lowers_a_higher_band() -> None:
+    critical = _anomaly_at(0.981, flagged=True, severity="CRITICAL")
+    assert Anomaly.model_validate(critical).severity is Severity.CRITICAL
+
+
+@pytest.mark.parametrize(
+    ("score", "flagged", "expected"),
+    [
+        (0.10, False, Severity.NORMAL),
+        (0.10, True, Severity.WATCH),
+        (0.45, True, Severity.WATCH),
+        (0.70, False, Severity.SUSPICIOUS),
+        (0.90, True, Severity.CRITICAL),
+    ],
+)
+def test_severity_for_is_the_band_raised_to_watch_when_flagged(
+    score: float, flagged: bool, expected: Severity
+) -> None:
+    assert severity_for(score, flagged=flagged) is expected
 
 
 def test_contributions_that_do_not_sum_to_one_are_rejected() -> None:

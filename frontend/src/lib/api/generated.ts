@@ -490,6 +490,11 @@ export interface components {
             evidence: components["schemas"]["EvidenceScores"];
             extreme_guard: components["schemas"]["ExtremeGuard"];
             /**
+             * Flagged
+             * @description Whether the detector flagged this reading: the score reached the model's operating point. Alerts are raised on this, never on severity
+             */
+            flagged: boolean;
+            /**
              * Score
              * @description Fused anomaly score F* after the guard
              */

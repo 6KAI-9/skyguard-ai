@@ -156,6 +156,7 @@ CANONICAL_VERDICT = InferenceVerdict(
     anomaly=Anomaly(
         score=0.981,
         calibrated_probability=0.967,
+        flagged=True,
         severity=Severity.CRITICAL,
         detection_confidence=0.967,
         evidence=EvidenceScores(

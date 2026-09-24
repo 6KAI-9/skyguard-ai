@@ -34,6 +34,7 @@ from app.schemas.common import (
     RootCauseType,
     Severity,
     Variable,
+    severity_for,
     severity_for_score,
 )
 
@@ -127,6 +128,12 @@ class Anomaly(ContractModel):
         le=1.0,
         description="Isotonic-calibrated P(fault). Null until calibration exists (§11.1)",
     )
+    flagged: bool = Field(
+        description=(
+            "Whether the detector flagged this reading: the score reached the "
+            "model's operating point. Alerts are raised on this, never on severity"
+        )
+    )
     severity: Severity
     detection_confidence: float = Field(ge=0.0, le=1.0)
     evidence: EvidenceScores
@@ -134,11 +141,14 @@ class Anomaly(ContractModel):
 
     @model_validator(mode="after")
     def _severity_matches_the_score_band(self) -> Anomaly:
-        expected = severity_for_score(self.score)
+        expected = severity_for(self.score, flagged=self.flagged)
         if self.severity is not expected:
+            band = severity_for_score(self.score)
+            raised = " raised to WATCH because it is flagged" if expected is not band else ""
             raise ValueError(
-                f"severity {self.severity} contradicts score {self.score}, "
-                f"which falls in the {expected} band (ROADMAP §11.1)"
+                f"severity {self.severity} contradicts score {self.score} "
+                f"(flagged={self.flagged}), which falls in the {band} band"
+                f"{raised} (ROADMAP §11.1)"
             )
         return self
 

@@ -815,7 +815,8 @@ WS     /api/v1/ws/live                   live telemetry + verdicts + alerts
   "anomaly": {
     "score": 0.981,
     "calibrated_probability": 0.967,
-    "severity": "CRITICAL",
+    "flagged": true,             // score reached the model's operating point (ADR-0083)
+    "severity": "CRITICAL",      // the §11.1 band, raised to WATCH when flagged
     "detection_confidence": 0.967,
     "evidence": { "statistical": 0.94, "isolation": 0.88,
                   "temporal": 0.99, "coherence": 1.00, "persistence": 0.10 },

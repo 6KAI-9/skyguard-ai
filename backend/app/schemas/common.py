@@ -203,3 +203,20 @@ def severity_for_score(score: float) -> Severity:
         if score < upper:
             return Severity(name)
     raise AssertionError("unreachable: the top band is closed above 1.0")
+
+
+def severity_for(score: float, *, flagged: bool) -> Severity:
+    """The severity a verdict displays: its score's band, raised to WATCH when flagged.
+
+    The flag is the detector's decision, read off the score at the bundle's
+    operating point; the bands are §11.1's display scale. The operating point is
+    chosen on `val` and sits inside the NORMAL band, so the band alone labelled
+    some flagged readings -- and the alerts raised on them -- NORMAL, a verdict
+    that contradicts itself (BLOCKERS 2026-09-24, finding 3). The floor only
+    ever raises: an unflagged reading keeps its band, and a band above WATCH is
+    never lowered.
+    """
+    band = severity_for_score(score)
+    if flagged and band is Severity.NORMAL:
+        return Severity.WATCH
+    return band
