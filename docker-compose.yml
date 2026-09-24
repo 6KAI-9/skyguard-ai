@@ -59,6 +59,9 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       SKYGUARD_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-skyguard}:${POSTGRES_PASSWORD:-skyguard}@db:5432/${POSTGRES_DB:-skyguard}
+      # The browser's origin is the frontend's published port, so CORS follows it
+      # (ADR-0076); a console moved off :3000 would otherwise be refused.
+      SKYGUARD_CORS_ORIGINS: '["http://localhost:${FRONTEND_PORT:-3000}", "http://127.0.0.1:${FRONTEND_PORT:-3000}"]'
     depends_on:
       db:
         condition: service_healthy
@@ -81,11 +84,12 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    environment:
-      # Read by the browser, so it names the published host port rather than the
-      # compose service — `http://backend:8000` resolves inside the compose
-      # network and nowhere else.
-      NEXT_PUBLIC_API_BASE_URL: http://localhost:${BACKEND_PORT:-8000}
+      args:
+        # Read by the browser, so it names the published host port rather than
+        # the compose service — `http://backend:8000` resolves inside the compose
+        # network and nowhere else. A build argument, not a runtime variable:
+        # Next inlines NEXT_PUBLIC_* into the bundle at `npm run build`.
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:${BACKEND_PORT:-8000}
     depends_on:
       backend:
         condition: service_healthy

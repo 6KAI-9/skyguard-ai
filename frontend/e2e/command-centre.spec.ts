@@ -26,4 +26,13 @@ test("the Command Centre shows the live network", async ({ page }) => {
 
   await expect(page.getByRole("link", { name: /AWS-001 New Delhi/ })).toBeVisible();
   await expect(page.getByText(/national outline is withheld/i)).toBeVisible();
+
+  // A map marker navigates in-app: a full reload would drop the live store,
+  // the socket and the query cache (code review, P8). The window mark survives
+  // only a client-side navigation.
+  await page.evaluate(() => ((window as unknown as { __sgMark: number }).__sgMark = 1));
+  await page.getByRole("link", { name: /AWS-001 New Delhi/ }).click();
+  await expect(page).toHaveURL(/\/stations\/AWS-001$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("AWS-001");
+  expect(await page.evaluate(() => (window as unknown as { __sgMark?: number }).__sgMark)).toBe(1);
 });

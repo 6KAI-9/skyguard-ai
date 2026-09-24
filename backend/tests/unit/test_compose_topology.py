@@ -84,3 +84,28 @@ def test_frontend_is_profile_gated_exactly_while_it_has_no_application() -> None
     scaffolded = (REPO_ROOT / "frontend" / "package.json").is_file()
 
     assert bool(frontend.get("profiles")) is not scaffolded
+
+
+def test_the_browser_api_url_is_baked_in_at_build_time() -> None:
+    """Next inlines `NEXT_PUBLIC_*` into the client bundle at `npm run build`.
+
+    Set only in the container's runtime environment it does nothing, and the
+    bundle falls back to `localhost:8000` whatever `BACKEND_PORT` says — the
+    code-review finding this pins. It must be a build argument, declared in the
+    Dockerfile's builder stage.
+    """
+    frontend = _compose()["services"]["frontend"]
+    args = frontend["build"].get("args", {})
+    assert "BACKEND_PORT" in str(args.get("NEXT_PUBLIC_API_BASE_URL", ""))
+    assert "NEXT_PUBLIC_API_BASE_URL" not in (frontend.get("environment") or {})
+
+    dockerfile = (REPO_ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    builder = dockerfile.split("AS builder", 1)[1].split("FROM ", 1)[0]
+    assert "ARG NEXT_PUBLIC_API_BASE_URL" in builder
+
+
+def test_the_backend_admits_the_console_on_whatever_port_it_is_published() -> None:
+    """ADR-0076's default admits :3000; compose must follow `FRONTEND_PORT`."""
+    backend = _compose()["services"]["backend"]
+    origins = str(backend["environment"].get("SKYGUARD_CORS_ORIGINS", ""))
+    assert "FRONTEND_PORT" in origins

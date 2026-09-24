@@ -6412,3 +6412,27 @@ in WCAG 2.2 asks less). New alerts are not announced by a live region, deliberat
 pace it would talk over the operator; the stream state is announced instead. Charts carry a name
 but no data table; each sits beside the figures it plots. A screen-reader pass with NVDA or
 VoiceOver was not run and should be before the demo.
+
+## ADR-0082 — P8's phase-end code review: four findings, all fixed before the tag
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. §22's phase-end review over `phase-7-green..HEAD`, medium depth. The backend
+changes (CORS, the `/models/status` fix) were found correct; four findings were in the frontend
+and its compose wiring, and each was fixed with a test that failed first.
+
+1. *"Retrying" was a false statement.* The station and alert lists gave up after React Query's
+   retries, and the socket cannot refill an empty alert cache, so a console opened while the
+   backend was down never recovered. Both lists now reconcile every `LIST_RECONCILE_MS`; a test
+   takes the backend down and back up and watches the panel recover.
+2. *The browser's API URL was set where it does nothing.* Next inlines `NEXT_PUBLIC_*` at
+   `npm run build`, so the compose runtime variable was ignored and a non-default `BACKEND_PORT`
+   broke every read. It is now a build argument declared in the Dockerfile's builder stage, and
+   the backend's CORS origins follow `FRONTEND_PORT`. `test_compose_topology.py` pins both.
+3. *A map click reloaded the page*, dropping the live store, the socket and the cache, and
+   replaying the cold open. Markers are now Next `Link`s; the Command Centre smoke marks `window`,
+   clicks a marker and asserts the mark survived. Running that spec found a second defect: the
+   station label had `pointer-events: none`, so clicking the name fell through to the catchment
+   cell. The label is now part of the target and the decorative layers are inert.
+4. *An alert frame could be lost* if it landed while a fetch was in flight. The periodic
+   reconcile in (1) bounds the loss to one interval.

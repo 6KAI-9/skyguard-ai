@@ -70,6 +70,31 @@ describe("CommandCentre", () => {
     expect(screen.queryByRole("group", { name: /normal/i })).not.toBeInTheDocument();
   });
 
+  it("recovers by itself once the backend comes back, as its retrying message promises", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let up = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (!up) return Promise.reject(new TypeError("Failed to fetch"));
+        const body = url.endsWith("/stations") ? { stations: [] } : { alerts: [], total: 0 };
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <CommandCentre />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findAllByText(/backend unreachable/i)).length).toBeGreaterThan(0);
+    up = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(await screen.findByText(/no active alerts/i)).toBeInTheDocument();
+  });
+
   it("shows the network once the reads land", async () => {
     const body = (path: string) =>
       path.endsWith("/stations")

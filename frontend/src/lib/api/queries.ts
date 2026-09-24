@@ -14,10 +14,19 @@ export const alertsQueryKey = ["alerts"] as const;
 export type StationList = Schemas["StationList"];
 export type AlertList = Schemas["AlertList"];
 
+/**
+ * The lists also reconcile on a slow timer. The socket patches them between
+ * reads, but a frame can land while a fetch is in flight and be overwritten, and
+ * a read that failed while the backend was down would otherwise never be tried
+ * again — leaving "retrying" on screen as a false statement (code review, P8).
+ */
+export const LIST_RECONCILE_MS = 5000;
+
 export function useStations() {
   return useQuery({
     queryKey: stationsQueryKey,
     queryFn: ({ signal }) => getJson<StationList>("/api/v1/stations", signal),
+    refetchInterval: LIST_RECONCILE_MS,
   });
 }
 
@@ -25,6 +34,7 @@ export function useAlerts() {
   return useQuery({
     queryKey: alertsQueryKey,
     queryFn: ({ signal }) => getJson<AlertList>("/api/v1/alerts", signal),
+    refetchInterval: LIST_RECONCILE_MS,
   });
 }
 

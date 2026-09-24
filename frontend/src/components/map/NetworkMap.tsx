@@ -171,7 +171,7 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
             transformOrigin: "0px 0px",
           }}
         >
-          <g aria-hidden="true">
+          <g aria-hidden="true" pointerEvents="none">
             {cells.map((path, i) => {
               const { station, state } = placed[i];
               return (
@@ -188,13 +188,13 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
             })}
           </g>
 
-          <g aria-hidden="true" fill="var(--sg-rule-strong)" opacity={0.35}>
+          <g aria-hidden="true" pointerEvents="none" fill="var(--sg-rule-strong)" opacity={0.35}>
             {DOTS.map(([dx, dy]) => (
               <circle key={`${dx},${dy}`} cx={dx} cy={dy} r={1.1 / zoom} />
             ))}
           </g>
           {cursor ? (
-            <g aria-hidden="true" fill="var(--sg-text)" mask="url(#sg-reveal)">
+            <g aria-hidden="true" pointerEvents="none" fill="var(--sg-text)" mask="url(#sg-reveal)">
               {DOTS.map(([dx, dy]) => (
                 <circle key={`${dx},${dy}`} cx={dx} cy={dy} r={1.4 / zoom} />
               ))}

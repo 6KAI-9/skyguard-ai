@@ -10,6 +10,7 @@
  * never be read as a healthy one on a monochrome projector.
  */
 import { motion } from "motion/react";
+import Link from "next/link";
 import type { StationState } from "@/components/state/Figure";
 
 const INK: Record<StationState, string> = {
@@ -38,7 +39,9 @@ export function StationMarker({ id, name, state, x, y, zoom, reducedMotion, labe
   const px = (value: number) => value / zoom;
 
   return (
-    <a href={`/stations/${id}`} role="link" aria-label={label} className="sg-marker">
+    // A Next Link, not a bare <a>: a full-page navigation would drop the live
+    // store, the socket and the query cache (code review, P8).
+    <Link href={`/stations/${id}`} role="link" aria-label={label} className="sg-marker">
       <title>{label}</title>
       {state === "critical" && !reducedMotion ? (
         <motion.circle
@@ -82,10 +85,10 @@ export function StationMarker({ id, name, state, x, y, zoom, reducedMotion, labe
         textAnchor={labelSide === "right" ? "start" : "end"}
         fontSize={px(12)}
         fill="var(--sg-text)"
-        style={{ fontVariantNumeric: "tabular-nums", pointerEvents: "none" }}
+        style={{ fontVariantNumeric: "tabular-nums" }}
       >
         {id}
       </text>
-    </a>
+    </Link>
   );
 }
