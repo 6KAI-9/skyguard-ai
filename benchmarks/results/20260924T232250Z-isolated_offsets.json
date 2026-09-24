@@ -1,0 +1,2747 @@
+{
+  "config_hash": "a79a74bfa62a16a290721ab0d1ab528ad0f396f0e88553ab8026fb4b08a1156e",
+  "dataset_manifest_sha256": "92f4c0bed5fcc5e1905b98549c7df875adc70dce51b81ce4f9b5888fe1f02040",
+  "events": [
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 127,
+      "onset": 26028,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 46,
+      "onset": 11467,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 31580,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-001",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15471,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-001",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": 29,
+      "onset": 17460,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": 30,
+      "onset": 10384,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11842,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 46,
+      "onset": 15648,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 95,
+      "onset": 24792,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 1,
+      "onset": 15455,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 29823,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 17,
+      "onset": 25133,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 7,
+      "onset": 30805,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16539,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16153,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 41,
+      "onset": 18917,
+      "station": "AWS-001",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 14,
+      "onset": 11467,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 78,
+      "onset": 11145,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": true,
+      "delay": 102,
+      "onset": 33321,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 78,
+      "onset": 31580,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-002",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15471,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-002",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17460,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11842,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 15648,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24792,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 15455,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 29823,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25133,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": true,
+      "delay": 2,
+      "onset": 30805,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 66,
+      "onset": 16539,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 20,
+      "onset": 16153,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 18917,
+      "station": "AWS-002",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11467,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31580,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-003",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15471,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 16,
+      "onset": 16517,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-003",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17460,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": 88,
+      "onset": 11842,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 15648,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 18,
+      "onset": 24792,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 25,
+      "onset": 15455,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 149,
+      "onset": 29823,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 25133,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 2,
+      "onset": 30805,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": true,
+      "delay": 0,
+      "onset": 16539,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16153,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 8,
+      "onset": 18917,
+      "station": "AWS-003",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11467,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31580,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-004",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15471,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-004",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17460,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": 14,
+      "onset": 11842,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 15648,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 24,
+      "onset": 24792,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 1,
+      "onset": 15455,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 29823,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 61,
+      "onset": 25133,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 8,
+      "onset": 30805,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 19,
+      "onset": 16539,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16153,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 14,
+      "onset": 18917,
+      "station": "AWS-004",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11467,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 31580,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-005",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 134,
+      "onset": 15471,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-005",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": 82,
+      "onset": 17460,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": 37,
+      "onset": 11842,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 15648,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 24792,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 0,
+      "onset": 15455,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 119,
+      "onset": 29823,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 65,
+      "onset": 25133,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 8,
+      "onset": 30805,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 18,
+      "onset": 16539,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16153,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 19,
+      "onset": 18917,
+      "station": "AWS-005",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11467,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 126,
+      "onset": 31580,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-006",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15471,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-006",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17460,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11842,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 26,
+      "onset": 15648,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 24792,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 15455,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 29823,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 19,
+      "onset": 25133,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 30805,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 12,
+      "onset": 16539,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16153,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 43,
+      "onset": 18917,
+      "station": "AWS-006",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 27,
+      "onset": 11877,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11467,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": true,
+      "delay": 134,
+      "onset": 31960,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31580,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 57,
+      "onset": 25725,
+      "station": "AWS-007",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15471,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-007",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17460,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 62,
+      "onset": 11842,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 18,
+      "onset": 15648,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 18,
+      "onset": 24792,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": 1,
+      "onset": 15455,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 6,
+      "onset": 29823,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 17,
+      "onset": 25133,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": true,
+      "delay": 11,
+      "onset": 30805,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 16,
+      "onset": 16539,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16153,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 18917,
+      "station": "AWS-007",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 41,
+      "onset": 11467,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 153,
+      "onset": 8780,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": true,
+      "delay": 105,
+      "onset": 31580,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-008",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15471,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 136,
+      "onset": 34541,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": true,
+      "delay": 69,
+      "onset": 24377,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": true,
+      "delay": 10,
+      "onset": 27446,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": true,
+      "delay": 48,
+      "onset": 31444,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-008",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": 111,
+      "onset": 17460,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11842,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 133,
+      "onset": 15648,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24792,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15455,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": true,
+      "delay": 106,
+      "onset": 29823,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25133,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": 9,
+      "onset": 30805,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16539,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 51,
+      "onset": 16153,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 21,
+      "onset": 18917,
+      "station": "AWS-008",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 26028,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11877,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11467,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11145,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17662,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 8780,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31960,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 33321,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30522,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": true,
+      "delay": null,
+      "onset": 31580,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30424,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25725,
+      "station": "AWS-009",
+      "variable": "temperature"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12832,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": true,
+      "delay": 11,
+      "onset": 15471,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10596,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16517,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 16253,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 34541,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24377,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 14311,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 27446,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 31444,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 12863,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24630,
+      "station": "AWS-009",
+      "variable": "pressure"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 17460,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 10384,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "mild",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 11842,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 15648,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 24792,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "moderate",
+      "chance_hit": true,
+      "delay": 0,
+      "onset": 15455,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 29823,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 25133,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "severe",
+      "chance_hit": false,
+      "delay": null,
+      "onset": 30805,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 17,
+      "onset": 16539,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 0,
+      "onset": 16153,
+      "station": "AWS-009",
+      "variable": "humidity"
+    },
+    {
+      "band": "gross",
+      "chance_hit": false,
+      "delay": 156,
+      "onset": 18917,
+      "station": "AWS-009",
+      "variable": "humidity"
+    }
+  ],
+  "fit_source": "data/raw",
+  "generated_at": "2026-09-24T23:22:50.913748+00:00",
+  "git_sha": "675c5cbe8c6cfee1d981dde901acee3bbac30966",
+  "hardware": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel | Windows-11-10.0.26200-SP0",
+  "horizon_hours": 168,
+  "kind": "isolated_offsets",
+  "model_version": "skyguard-482d1f57cf22",
+  "protocol": "ADR-0084",
+  "python": "3.12.6",
+  "results": {
+    "by_band": {
+      "gross": {
+        "chance_rate": 0.04938271604938271,
+        "detected": 31,
+        "detection_rate": 0.38271604938271603,
+        "events": 81,
+        "median_delay_hours": 17.0
+      },
+      "mild": {
+        "chance_rate": 0.09876543209876543,
+        "detected": 15,
+        "detection_rate": 0.18518518518518517,
+        "events": 81,
+        "median_delay_hours": 41.0
+      },
+      "moderate": {
+        "chance_rate": 0.1111111111111111,
+        "detected": 26,
+        "detection_rate": 0.32098765432098764,
+        "events": 81,
+        "median_delay_hours": 8.5
+      },
+      "severe": {
+        "chance_rate": 0.08641975308641975,
+        "detected": 23,
+        "detection_rate": 0.2839506172839506,
+        "events": 81,
+        "median_delay_hours": 11.0
+      }
+    },
+    "by_variable_and_band": {
+      "humidity": {
+        "gross": {
+          "chance_rate": 0.037037037037037035,
+          "detected": 24,
+          "detection_rate": 0.8888888888888888,
+          "events": 27,
+          "median_delay_hours": 15.0
+        },
+        "mild": {
+          "chance_rate": 0.037037037037037035,
+          "detected": 8,
+          "detection_rate": 0.2962962962962963,
+          "events": 27,
+          "median_delay_hours": 49.5
+        },
+        "moderate": {
+          "chance_rate": 0.14814814814814814,
+          "detected": 22,
+          "detection_rate": 0.8148148148148148,
+          "events": 27,
+          "median_delay_hours": 1.0
+        },
+        "severe": {
+          "chance_rate": 0.1111111111111111,
+          "detected": 19,
+          "detection_rate": 0.7037037037037037,
+          "events": 27,
+          "median_delay_hours": 9.0
+        }
+      },
+      "pressure": {
+        "gross": {
+          "chance_rate": 0.037037037037037035,
+          "detected": 1,
+          "detection_rate": 0.037037037037037035,
+          "events": 27,
+          "median_delay_hours": 48.0
+        },
+        "mild": {
+          "chance_rate": 0.07407407407407407,
+          "detected": 2,
+          "detection_rate": 0.07407407407407407,
+          "events": 27,
+          "median_delay_hours": 72.5
+        },
+        "moderate": {
+          "chance_rate": 0.07407407407407407,
+          "detected": 2,
+          "detection_rate": 0.07407407407407407,
+          "events": 27,
+          "median_delay_hours": 76.0
+        },
+        "severe": {
+          "chance_rate": 0.07407407407407407,
+          "detected": 2,
+          "detection_rate": 0.07407407407407407,
+          "events": 27,
+          "median_delay_hours": 39.5
+        }
+      },
+      "temperature": {
+        "gross": {
+          "chance_rate": 0.07407407407407407,
+          "detected": 6,
+          "detection_rate": 0.2222222222222222,
+          "events": 27,
+          "median_delay_hours": 67.5
+        },
+        "mild": {
+          "chance_rate": 0.18518518518518517,
+          "detected": 5,
+          "detection_rate": 0.18518518518518517,
+          "events": 27,
+          "median_delay_hours": 41.0
+        },
+        "moderate": {
+          "chance_rate": 0.1111111111111111,
+          "detected": 2,
+          "detection_rate": 0.07407407407407407,
+          "events": 27,
+          "median_delay_hours": 115.5
+        },
+        "severe": {
+          "chance_rate": 0.07407407407407407,
+          "detected": 2,
+          "detection_rate": 0.07407407407407407,
+          "events": 27,
+          "median_delay_hours": 118.0
+        }
+      }
+    }
+  },
+  "roadmap_section": "14.3",
+  "scenario_suite_digest": "none: unsealed clean record (ADR-0084)",
+  "scoring_source": "data/raw, one copy per event",
+  "seed": 20260903,
+  "stations": [
+    "AWS-001",
+    "AWS-002",
+    "AWS-003",
+    "AWS-004",
+    "AWS-005",
+    "AWS-006",
+    "AWS-007",
+    "AWS-008",
+    "AWS-009"
+  ],
+  "threshold": 0.2519682312697032
+}

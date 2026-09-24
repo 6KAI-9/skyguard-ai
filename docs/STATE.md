@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 1 of 8 items.** P9.0 came
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 2 of 9 items.** P9.0 came
 first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
 the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
 scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
@@ -18,9 +18,12 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
 - [x] **P9.0 — live detection reconciled with the benchmark** (ADR-0083). Five fixes, each with a
       test that failed first; the bundle was retrained to carry station histories and
       reproduced the same operating point and guard lambda.
-- [ ] **Decide how offsets are reported, before opening `test/`** (human). The sealed suite puts
-      every permanent offset in the tail, where they stack. Options include reporting the event
-      metric as-is with that caveat, or pre-registering an additional measure on unsealed suites.
+- [x] **Decide how offsets are reported, before opening `test/`.** Human decision (2026-09-25):
+      keep the sealed event metric with its caveat and add an isolated-offset measure beside it.
+      Pre-registered in ADR-0084 before any code; `make bench-offsets` exit 0; findings in
+      ADR-0085 — **isolated temperature and pressure offsets are essentially not detected**.
+- [ ] **Decide whether to improve offset detection before the sealed run** (human). A model
+      change: it re-opens P5-level work and every unsealed benchmark. ADR-0085 "What follows".
 - [ ] **Bound `GET /alerts`** (carried from P8, ADR-0067 §4) — the fourth breaking contract move.
 - [ ] **`test_main.py`'s readiness test depends on test order** — it reads `app.state.runtime`
       without the lifespan and fails when the unit suite runs alone.
@@ -2308,9 +2311,11 @@ exercised. Flag it to the human when it arrives.
 
 ## Next action
 
-**Current (2026-09-25): P9 is open; P9.0 is done (ADR-0083).** Next is the human decision on how
-offsets are reported, which must precede opening the sealed suite; the independent P9 items
-(bounding `/alerts`, the test-order defect, splitting the runner) can proceed meanwhile.
+**Current (2026-09-25): P9 is open, 2 of 9.** P9.0 is done (ADR-0083) and the isolated-offset
+measure is pre-registered, built and run (ADR-0084, ADR-0085). **Next is a human decision:
+whether to improve temperature/pressure offset detection before the sealed run**, which must
+precede opening `test/`. The independent P9 items (bounding `/alerts`, the test-order defect,
+splitting the runner) can proceed meanwhile.
 
 *(Previous:)* **Current (2026-09-24): P8 · Frontend is COMPLETE and tagged `phase-8-green`** — `make ci` exit 0
 at `5324564` (1359 pytest, 110 Vitest, contract checks, `next build`, both Docker images) and

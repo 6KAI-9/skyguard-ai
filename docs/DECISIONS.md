@@ -6554,3 +6554,37 @@ with that caveat, and add this second measure beside it, built only from unseale
    counts behind each, and the median hours from onset to first flag among detected events — in
    `benchmarks/results/<timestamp>-isolated_offsets.json` with the standard provenance header, and
    in `BENCHMARKS.md` next to the sealed event metric. No single headline number (§14.2).
+
+## ADR-0085 — findings: the shipped system does not see an isolated temperature or pressure offset
+
+**Date:** 2026-09-25
+
+**Status:** Accepted. The first run of ADR-0084's pre-registered protocol,
+`benchmarks/results/20260924T232250Z-isolated_offsets.json` (`make bench-offsets`, exit 0). Every
+figure lives in that file; this entry states only what the figures say, in words, per §14.6.
+Nothing was tuned in response, and ADR-0084 §1 forbids tuning before the sealed run.
+
+1. **Humidity offsets are detected.** From the moderate band up, detection sits well clear of the
+   chance rate in the same windows, and even the mild band clears chance.
+2. **Pressure offsets are not detected at all.** In every band the detection rate equals the chance
+   rate: the flags inside the horizon are the ones the unfaulted series raises anyway.
+3. **Temperature offsets are barely detected.** Only the gross band clears chance, and not by
+   much; the other three bands sit at or below it.
+4. **So the sealed event metric's clean sweep of offsets describes the stacked tail, not the
+   detector** (ADR-0083 §6). §9.1 calls the calibration offset the most common real AWS failure and
+   the hardest to catch; on temperature and pressure, when it arrives alone, the shipped system
+   does not catch it.
+
+**Why, as far as the channels explain it** (not measured here, a reading of the design): an
+offset preserves the diurnal shape, each variable's own dynamics and — for pressure, which Channel
+D's thermodynamic table never reads (ADR-0040) — any coherence test. Channel E's whitened CUSUM
+sees the onset of a step far more readily than its persistence, by its own docstring
+(`cusum.whitened_cusum`), and the expanding climatology absorbs a permanent step over time.
+Humidity is caught because a humidity offset moves vapour pressure against temperature, which is
+exactly what Channel D exists to see.
+
+**What follows.** The P9 report carries both measures side by side (ADR-0084 §7). Whether to
+improve offset detection before the sealed run — a model change, which would re-open P5-level
+work and require re-running the unsealed benchmarks — is a human decision, recorded as open in
+`docs/STATE.md`. The §19 demo leads with a frozen sensor, as decided on 2026-09-25, and should not
+show a temperature or pressure offset as a catch.
