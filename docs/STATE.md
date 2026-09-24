@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 4 of 9 items.** P9.0 came
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 5 of 9 items.** P9.0 came
 first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
 the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
 scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
@@ -32,7 +32,9 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
 - [x] **`test_main.py`'s readiness test depended on test order** — it read `app.state.runtime`
       without the lifespan. It now builds its own app with no bundle and runs the lifespan;
       `pytest backend/tests/unit/test_main.py` passes alone.
-- [ ] **`scripts/train_bundle.py` is over §8's 400-line ceiling** (it was before P9.0 added to it).
+- [x] **`scripts/train_bundle.py` was over §8's 400-line ceiling.** The `sigma_r` derivation and
+      seal check moved verbatim to `scripts/bundle_scales.py` and are re-exported; both files
+      are under the ceiling and `test_training_runner.py` passes unchanged.
 - [ ] **Open the sealed test suite and run the full benchmark once**; `BENCHMARKS.md` + figures.
 - [ ] **`docker compose up --build` on a clean clone with no network** — the bundle now also
       carries station histories, which bears on open item 17 (bundle size).
