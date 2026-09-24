@@ -52,7 +52,19 @@ export function StationMarker({ id, name, state, x, y, zoom, reducedMotion, labe
         />
       ) : null}
       {state && state !== "normal" ? (
-        <circle cx={x} cy={y} r={px(9)} fill="none" stroke={ink} strokeWidth={px(1.5)} />
+        // Shape is the second channel: watch is a dashed ring, suspicious a solid
+        // one, critical a solid one that also pulses. Watch and suspicious inks
+        // come out close under deuteranopia (ADR-0081).
+        <circle
+          data-ring={id}
+          cx={x}
+          cy={y}
+          r={px(9)}
+          fill="none"
+          stroke={ink}
+          strokeWidth={px(1.5)}
+          strokeDasharray={state === "watch" ? `${px(3)} ${px(2.5)}` : undefined}
+        />
       ) : null}
       <circle
         cx={x}

@@ -47,7 +47,7 @@ export function AlertStream({ alerts }: { alerts: readonly AlertSummary[] }) {
             >
               <Link
                 href={`/alerts/${alert.id}`}
-                className="grid grid-cols-[9rem_1fr_auto] items-baseline gap-4 px-5 py-3 hover:bg-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                className="grid grid-cols-[9rem_1fr_auto] items-baseline gap-4 px-5 py-3 hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               >
                 <StateDot state={toStationState(alert.severity)} />
                 <span className="min-w-0 truncate text-sm text-text">

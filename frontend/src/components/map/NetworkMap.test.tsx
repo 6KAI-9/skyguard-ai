@@ -50,6 +50,16 @@ describe("NetworkMap", () => {
     expect(cell).toHaveAttribute("fill", "none");
   });
 
+  it("tells watch from suspicious by ring shape, not colour alone", () => {
+    // Under deuteranopia these two inks come out close (accessibility review, ADR-0081).
+    const { container } = render(
+      <NetworkMap stations={[station("W", "WATCH"), station("S", "SUSPICIOUS", 88, 22)]} />,
+    );
+    const ring = (id: string) => container.querySelector(`[data-ring="${id}"]`);
+    expect(ring("W")).toHaveAttribute("stroke-dasharray");
+    expect(ring("S")).not.toHaveAttribute("stroke-dasharray");
+  });
+
   it("puts a label on the left when a neighbour sits just to its right", () => {
     // Bangalore and Madras: the same latitude, 2.5 degrees apart.
     const { container } = render(

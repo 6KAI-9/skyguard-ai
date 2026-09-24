@@ -6375,3 +6375,40 @@ ending with a human decision recorded. Each spec was proved able to fail with th
    says why in its header.
 4. *Attribution and the ack's start are off.* The frozen-humidity alert blamed another variable,
    and the ack's `starts_at` precedes the first faulted reading by one. Both open, in BLOCKERS.
+
+## ADR-0081 — the accessibility review of the state palette and the five pages
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. §22's `design:accessibility-review` for P8, run against WCAG 2.1 AA.
+
+**Method.** Contrast was computed for every token pair the pages actually use (WCAG relative
+luminance), and the four state inks were passed through the Machado 2009 protanopia,
+deuteranopia and tritanopia matrices and compared in CIELAB. Keyboard and screen-reader
+behaviour was read from the components and their tests.
+
+**Passes.** Body text, muted text on the canvas and on panels, every state ink as text or mark,
+and text on the INJECT button all clear 4.5:1 <!-- threshold: WCAG 1.4.3 --> on the surfaces they
+sit on. The unassessed grey is below 3:1 <!-- threshold: WCAG 1.4.11 --> on its own, but it never
+appears alone: every unassessed mark carries a `rule-strong` outline that clears it, and a text
+label. Every state is carried by a text label beside its colour (`StateDot`, the count tiles, the
+grid, the alert stream) and by an accessible name on each map marker. Landmarks (header, nav,
+main), `lang`, focus-visible rings on every control, the variable stack's arrow keys, the cold
+open's key-to-skip, `role="status"` on the stream state and `role="alert"` on refusals are in
+place, and every form field has a label.
+
+**Three fixes, made here.**
+
+1. *Muted text on the control grey fell below 4.5:1* — FaultLab's placeholder and the hover
+   state of grid and alert rows. Those surfaces now use the canvas value, where muted text passes.
+2. *On the map, watch and suspicious differed by colour alone*, and under deuteranopia those two
+   inks come closest of any pair. Watch now draws a dashed ring, suspicious a solid one, critical
+   a solid one that also pulses; a test pins the dash.
+3. *SVG links draw their focus ring unreliably*, so map markers get an explicit
+   `:focus-visible` outline in the accent.
+
+**Accepted as is.** The map's zoom buttons are smaller than 44 px (that is AAA, 2.5.5; AA's 2.5.8
+in WCAG 2.2 asks less). New alerts are not announced by a live region, deliberately: at stream
+pace it would talk over the operator; the stream state is announced instead. Charts carry a name
+but no data table; each sits beside the figures it plots. A screen-reader pass with NVDA or
+VoiceOver was not run and should be before the demo.

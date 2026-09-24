@@ -27,7 +27,7 @@ export function StationGrid({ stations }: { stations: readonly StationSummary[] 
       </thead>
       <tbody>
         {stations.map((station) => (
-          <tr key={station.id} className="border-t border-rule hover:bg-control">
+          <tr key={station.id} className="border-t border-rule hover:bg-canvas">
             <th scope="row" className="px-5 py-2.5 text-left font-medium">
               <Link
                 href={`/stations/${station.id}`}

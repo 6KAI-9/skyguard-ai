@@ -26,7 +26,7 @@ type FaultType = Schemas["FaultType"];
 type Band = Schemas["SeverityBand"];
 
 const FIELD =
-  "mt-1 w-full rounded-full border border-rule bg-control px-4 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "mt-1 w-full rounded-full border border-rule bg-canvas px-4 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function FaultLab() {
   const stations = useStations();

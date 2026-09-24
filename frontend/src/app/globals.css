@@ -26,6 +26,15 @@
 }
 
 /*
+ * Map markers are SVG links; browsers draw their focus ring unreliably, so it
+ * is drawn here (WCAG 2.4.7, ADR-0081).
+ */
+.sg-marker:focus-visible {
+  outline: 2px solid var(--sg-accent);
+  outline-offset: 2px;
+}
+
+/*
  * Emphasis on a flagged reading (spec section 4): a ring that swells and thins
  * around a point already plotted at full height. Weight and scale, never light,
  * and not at all when the viewer has asked for reduced motion.
