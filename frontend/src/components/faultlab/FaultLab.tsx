@@ -72,7 +72,7 @@ export function FaultLab() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-xs text-muted">
                   Station
-                  <select className={FIELD} value={station} onChange={(e) => setStation(e.target.value)}>
+                  <select aria-label="Station" className={FIELD} value={station} onChange={(e) => setStation(e.target.value)}>
                     {stationIds.map((id) => (
                       <option key={id} value={id}>
                         {id}
@@ -83,7 +83,7 @@ export function FaultLab() {
                 </label>
                 <label className="text-xs text-muted">
                   Fault
-                  <select className={FIELD} value={faultType} onChange={(e) => setFaultType(e.target.value as FaultType)}>
+                  <select aria-label="Fault" className={FIELD} value={faultType} onChange={(e) => setFaultType(e.target.value as FaultType)}>
                     {(Object.keys(FAULT_LABEL) as FaultType[]).map((f) => (
                       <option key={f} value={f}>
                         {FAULT_LABEL[f]}
@@ -93,7 +93,7 @@ export function FaultLab() {
                 </label>
                 <label className="text-xs text-muted">
                   Severity
-                  <select className={FIELD} value={band} onChange={(e) => setBand(e.target.value as Band)}>
+                  <select aria-label="Severity" className={FIELD} value={band} onChange={(e) => setBand(e.target.value as Band)}>
                     {(Object.keys(BAND_LABEL) as Band[]).map((b) => (
                       <option key={b} value={b}>
                         {BAND_LABEL[b]}
@@ -104,6 +104,7 @@ export function FaultLab() {
                 <label className="text-xs text-muted">
                   Variable
                   <select
+                    aria-label="Variable"
                     className={FIELD}
                     value={variable}
                     onChange={(e) => setVariable(e.target.value as Schemas["Variable"] | "")}
@@ -120,6 +121,7 @@ export function FaultLab() {
                   Duration in minutes
                   <input
                     className={FIELD}
+                    aria-label="Duration in minutes"
                     type="number"
                     min={1}
                     inputMode="numeric"

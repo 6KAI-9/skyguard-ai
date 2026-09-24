@@ -2244,20 +2244,24 @@ exercised. Flag it to the human when it arrives.
       plan's path; the `src/types/api.ts` this line first named was never created).
       `make frontend-contract-verify`, now a `ci` prerequisite, fails when the tracked client
       and the contract disagree, so the next contract move cannot skip the frontend.
-- [ ] **Render null as "no data", never as a default.** ADR-0060's rule, which the whole read
+- [x] **Render null as "no data", never as a default.** ADR-0060's rule, which the whole read
       surface now depends on: a station nothing has assessed has null status, health and trust,
       and an empty `health_by_variable` or `current` map means "never assessed". A zero, a dash
       rendered as 0, or a green dot would undo the work P7.4c did to stop the API inventing
       answers. **The primitive landed at P8.1 task 5 (ADR-0072)**: `components/state/Figure.tsx`
       renders null as "never assessed" and zero as zero, and `StateDot` never shows a state by
-      colour alone; six Vitest tests run inside `make frontend-lint`. This box stays open until
-      P8.2's pages render every figure through it.
-- [ ] **ADR-0008's network-consistency panel must not read as evidence.** It is a
+      colour alone; six Vitest tests run inside `make frontend-lint`. **Closed at P8.3
+      (ADR-0080)**: all five pages format figures through it; unassessed stations read "never
+      assessed" in the grid, on the map, in the counts, on Station Detail and on Sensor Health,
+      each with a test, and charts break at a missing reading rather than drawing it at zero.
+- [x] **ADR-0008's network-consistency panel must not read as evidence.** It is a
       presentation-layer view: not spatial interpolation, not a sixth evidence channel, and it
       never fed the fusion. Below `minimum_stations` the panel says "insufficient network
       coverage" and shows *who reported* without a z-score — withholding the number is not the
-      same as withholding the data.
-- [ ] **§15.3's live-chart risk.** Recharts re-renders the whole SVG per tick and the socket can
+      same as withholding the data. **Done at P8.3 task 3**: `components/station/NetworkPanel.tsx`
+      states it never feeds the verdict, and below the minimum lists who reported with no
+      z-score, asserted by test.
+- [x] **§15.3's live-chart risk.** Recharts re-renders the whole SVG per tick and the socket can
       deliver a frame per ingested reading. The mitigation is client-side — cap the window,
       throttle to ~4 Hz, memoise — and `LiveFrame.kind` exists so a client can cheaply drop
       frame types it is not rendering. `LiveFrame.sequence` is per subscription and **skips on
@@ -2265,7 +2269,10 @@ exercised. Flag it to the human when it arrives.
       not smoothed over. **Two of the three mitigations landed at P8.1 task 6 (ADR-0073)**: the
       window is capped in `lib/live/buffer.ts` and gaps are counted in `lib/live/store.ts`. The
       ~4 Hz throttle and memoisation belong to the chart itself, so this box stays open until
-      P8.2 draws one.
+      P8.2 draws one. **Closed at P8.3 (ADR-0080), by removing the risk rather than throttling
+      it**: there is no chart library, and no chart re-renders per socket frame. Charts are
+      hand-written SVG over memoised series that refresh on a 5 s read; station rows refresh on
+      a 1 s throttle (ADR-0077); the only per-frame renders are the alert list and the gap count.
 
 ## Next action
 
@@ -2275,9 +2282,16 @@ with P8.2 **P7's transferred Playwright smoke is discharged** (`make frontend-sm
 ADR-0079). The Command Centre has the offline network map, the counts, the live alert stream,
 the station grid and the cold open (ADR-0076 to ADR-0079). **The India boundary is deferred by
 the human's decision** (ADR-0078): the Survey of India portal is down and nothing else is
-approved, so the map draws no national outline and says so. **Next: P8.3 onward — the four
-remaining §15.2 pages** (Station Detail, Alert Investigation, Sensor Health, FaultLab), which the
-human authorised to proceed without supervision.
+approved, so the map draws no national outline and says so. **P8.3 is done too — all five §15.2
+pages exist, and §17.2's P8 gate is met**: `npm run build` exit 0 and `make frontend-smoke` exit 0
+over two specs, the second being **inject → alert → XAI** through FaultLab (ADR-0080).
+
+**Before `phase-8-green` is tagged**, §22 asks for the accessibility review and the phase-end code
+review, and **one finding needs the human**: live detection misses fault types the P5 benchmark
+catches (a gross calibration offset raised nothing; spikes score far below the operating point),
+alerts can carry severity NORMAL, and attribution named the wrong variable — `docs/BLOCKERS.md`,
+2026-09-24. Nothing in the model or thresholds was changed. `GET /alerts` remains unbounded
+(carried; no page needs paging at nine stations).
 
 *(Previous: P8.1 — scaffold, generated client, tokens, `<Figure>`, live spine, shared read cache,
 frontend image; ADR-0069 to ADR-0075. The Docker engine runs and P0 is tagged `phase-0-green`.)*

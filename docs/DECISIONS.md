@@ -6335,3 +6335,43 @@ targets are.
 **Known and accepted.** Next warns that `next start` does not match `output: "standalone"`; it
 serves the build correctly, and the container uses the standalone server as the Dockerfile says.
 Next's link prefetch requests `/stations/{id}`, which 404s until P8.3 builds Station Detail.
+
+## ADR-0080 — the four remaining pages, P8's gate, and what the live stack showed
+
+**Date:** 2026-09-24
+
+**Status:** Accepted. P8.3 (`docs/plans/2026-09-24-p8-3-pages-and-gate.md`), tasks 1–7.
+
+**What landed.** Station Detail (the T/P/RH card stack, observed against expected, the anomaly
+score, the twin profile, anomaly history, the network comparison), Alert Investigation (narrative,
+confidence, channel contributions, evidence, the guard, raw against corrected, the three
+decisions), Sensor Health (every sensor riskiest first, drift with its interval, time to threshold
+under linear continuation, never a date) and FaultLab (the INJECT control and a live latency
+readout). Charts are hand-written SVG (`lib/charts/path.ts`): a missing reading breaks the line and
+is never drawn at zero or bridged. One shared header; every read and write surfaces the backend's
+refusal in its own words (`client.ts` now reads FastAPI's `detail`).
+
+**P8's §17.2 gate is met.** `npm run build` exits 0, and `make frontend-smoke` exits 0 over two
+specs: the Command Centre against a live stream, and **inject → alert → XAI** through FaultLab,
+ending with a human decision recorded. Each spec was proved able to fail with the backend left out.
+
+**Four things the live stack showed that no unit test could** (full evidence in
+`docs/BLOCKERS.md`, 2026-09-24):
+
+1. *`/models/status` reported no temporal model while one was serving.* `_has_temporal` read a
+   `name` attribute no channel has; the test's stub declared that attribute and so agreed with the
+   bug. **Fixed**: the route reads the `Channel` protocol's `channel` property, and the test uses a
+   real, unfitted `TemporalChannel`.
+2. *Alerts can carry severity NORMAL.* An injected frozen fault raised an alert labelled `normal`
+   whose own narrative places it in the Watch band. FaultLab therefore measures latency **to the
+   alert**, the system's decision, not to a severity label — a readout keyed on severity would
+   have waited for ever. The backend inconsistency itself is open.
+3. *Live detection misses faults the benchmark catches.* A gross calibration offset raised nothing
+   in ~100 faulted readings although the P5 ablation caught every event of that type (`results.learned.full.event.by_fault_type.CALIBRATION_OFFSET` in `benchmarks/results/20260914T145104Z-ablation.json`);
+   a gross spike scored far below the operating point, consistent with the benchmark's
+   minority detection of spikes (`results.learned.full.event.by_fault_type.SPIKE` in `benchmarks/results/20260914T145104Z-ablation.json`). **Nothing in the
+   model, fusion or operating point was changed** — tuning a threshold until the demo fires is what
+   §1.1 forbids. The gate spec injects a gross frozen value, which the live path does catch, and
+   says why in its header.
+4. *Attribution and the ack's start are off.* The frozen-humidity alert blamed another variable,
+   and the ack's `starts_at` precedes the first faulted reading by one. Both open, in BLOCKERS.
