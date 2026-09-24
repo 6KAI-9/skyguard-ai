@@ -20,7 +20,7 @@ UV := uv
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
         provenance contract contract-verify frontend-contract-verify ci ci-python frontend-lint frontend-build frontend-smoke \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
-        bench-ablation bench-guard bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
+        bench-ablation bench-guard bench-offsets bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
         bench-report train migrate seed hooks clean
 
 ## ---------------------------------------------------------------------------
@@ -217,6 +217,9 @@ bench-channels:  ## P4 gate - each section 10.5 channel benchmarked individually
 
 bench-ablation:  ## P5 gate — the section 14.3 ablation table
 	$(UV) run python scripts/bench_ablation.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
+
+bench-offsets:  ## P9 — ADR-0084: isolated calibration offsets, fixed horizon, chance control
+	$(UV) run python scripts/bench_offsets.py --raw data/raw --model-dir models/current --out benchmarks/results --data-manifest data/MANIFEST.json
 
 bench-guard:  ## P5 gate — the section 14.3 "+ Extreme-Event Guard" row
 	$(UV) run python scripts/bench_guard.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
