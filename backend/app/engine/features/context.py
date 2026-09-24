@@ -32,6 +32,8 @@ identical values centre to exactly 0.0. A unit test pins the case.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import polars as pl
 
 from app.engine.features.temporal import FEATURE_VARIABLES
@@ -39,9 +41,11 @@ from app.engine.features.temporal import FEATURE_VARIABLES
 __all__ = [
     "MINIMUM_CLIMATOLOGY_SAMPLES",
     "RESIDUAL_PROXY_WINDOW_HOURS",
+    "ClimatologyPrior",
     "add_climatology_z",
     "add_cross_variable",
     "add_run_lengths",
+    "climatology_prior",
 ]
 
 #: Prior observations a (month, hour) cell needs before it will score anything.
@@ -59,10 +63,68 @@ MINIMUM_CLIMATOLOGY_SAMPLES = 10
 RESIDUAL_PROXY_WINDOW_HOURS = 24
 
 
+_MONTH = "__climatology_month"
+_HOUR = "__climatology_hour"
+
+
+@dataclass(frozen=True)
+class ClimatologyPrior:
+    """One station's earlier record, reduced to running totals per (month, hour) cell.
+
+    **Why it exists.** The reference is expanding, so a row's z depends on every
+    earlier reading in its cell -- years of them, for the benchmark. A live
+    window of 169 hours holds at most seven per cell, below
+    `MINIMUM_CLIMATOLOGY_SAMPLES`, so scored alone every z in it is null and the
+    channels that read z fall silent. Serving was a different detector from the
+    one measured until the earlier record was carried in (BLOCKERS 2026-09-24).
+
+    Per variable, `cells` holds the cell's anchor (its first observed value),
+    the observed count, and the sum and sum of squares of values centred on that
+    anchor -- exactly the totals `add_climatology_z` accumulates, so continuing
+    from them is the same computation, not an approximation of it.
+    """
+
+    cells: pl.DataFrame
+
+
+def climatology_prior(
+    history: pl.DataFrame,
+    *,
+    variables: tuple[str, ...] = FEATURE_VARIABLES,
+) -> ClimatologyPrior:
+    """Reduce `history` to the totals `add_climatology_z` would have reached by its end.
+
+    Args:
+        history: One station's observations **strictly before** the frame the
+            prior will seed, carrying `time` and every column in `variables`.
+            Nothing here checks that ordering; `build_features` enforces it,
+            because only it knows where the scored frame starts.
+        variables: Columns to reduce.
+    """
+    keyed = history.with_columns(
+        pl.col("time").dt.month().alias(_MONTH), pl.col("time").dt.hour().alias(_HOUR)
+    )
+    totals: list[pl.Expr] = []
+    for variable in variables:
+        value = pl.col(variable).cast(pl.Float64)
+        anchor = value.drop_nulls().first()
+        centred = value - anchor
+        totals.extend(
+            [
+                anchor.alias(f"{variable}__anchor"),
+                value.is_not_null().sum().cast(pl.Int64).alias(f"{variable}__count"),
+                centred.fill_null(0.0).sum().alias(f"{variable}__total"),
+                (centred * centred).fill_null(0.0).sum().alias(f"{variable}__squares"),
+            ]
+        )
+    return ClimatologyPrior(cells=keyed.group_by([_MONTH, _HOUR]).agg(totals))
+
+
 def add_climatology_z(
     frame: pl.DataFrame,
     *,
     variables: tuple[str, ...] = FEATURE_VARIABLES,
+    prior: ClimatologyPrior | None = None,
 ) -> pl.DataFrame:
     """Return `frame` with `{variable}_climatology_z` columns added.
 
@@ -72,6 +134,9 @@ def add_climatology_z(
     Args:
         frame: One station's observations, time-ordered, carrying `time`.
         variables: Columns to score.
+        prior: The station's record before `frame`, as totals. Without it the
+            reference starts empty at the frame's first row, which is right for
+            a whole record and wrong for a short live window.
 
     Returns:
         A new frame. A score is null where the observation is missing, where the
@@ -82,10 +147,30 @@ def add_climatology_z(
     """
     cell = [pl.col("time").dt.month(), pl.col("time").dt.hour()]
 
+    working = frame
+    if prior is not None:
+        working = frame.with_columns(
+            pl.col("time").dt.month().alias(_MONTH), pl.col("time").dt.hour().alias(_HOUR)
+        ).join(prior.cells, on=[_MONTH, _HOUR], how="left", maintain_order="left")
+
     expressions: list[pl.Expr] = []
     for variable in variables:
         value = pl.col(variable).cast(pl.Float64)
         observed = value.is_not_null()
+
+        # The prior's totals, or an empty start. Zero counts and sums leave the
+        # arithmetic below exactly as it was with no prior, so the whole-record
+        # path the benchmark measured is unchanged.
+        if prior is None:
+            prior_anchor: pl.Expr = pl.lit(None, dtype=pl.Float64)
+            prior_count: pl.Expr = pl.lit(0, dtype=pl.Int64)
+            prior_total: pl.Expr = pl.lit(0.0)
+            prior_squares: pl.Expr = pl.lit(0.0)
+        else:
+            prior_anchor = pl.col(f"{variable}__anchor")
+            prior_count = pl.col(f"{variable}__count").fill_null(0)
+            prior_total = pl.col(f"{variable}__total").fill_null(0.0)
+            prior_squares = pl.col(f"{variable}__squares").fill_null(0.0)
 
         # Every sum is accumulated on values *shifted by the cell's first
         # observation*. Variance is invariant under that shift, and without it
@@ -99,17 +184,21 @@ def add_climatology_z(
         #
         # The anchor is the first *observed* value in the cell, which lies at or
         # before every row it is used for, so it costs nothing in causality.
-        anchor = value.drop_nulls().first().over(cell)
+        # With a prior it is the prior's anchor, because the prior's totals are
+        # centred on it and a sum is only continued on the same centring.
+        anchor = pl.coalesce(prior_anchor, value.drop_nulls().first().over(cell))
         centred = value - anchor
 
         # `shift(1)` after the cumulative sum is what makes the reference
         # strictly prior: row `t` reads the totals as they stood at `t - 1`.
         # Both the accumulation and the shift are taken `over` the cell, so a
         # row's predecessor is the previous observation *in its own cell*, not
-        # the previous row of the frame.
-        count = observed.cast(pl.Int64).cum_sum().shift(1).over(cell)
-        total = centred.fill_null(0.0).cum_sum().shift(1).over(cell)
-        total_squares = (centred * centred).fill_null(0.0).cum_sum().shift(1).over(cell)
+        # the previous row of the frame. The prior's totals are added on top.
+        count = prior_count + observed.cast(pl.Int64).cum_sum().shift(1).over(cell).fill_null(0)
+        total = prior_total + centred.fill_null(0.0).cum_sum().shift(1).over(cell).fill_null(0.0)
+        total_squares = prior_squares + (centred * centred).fill_null(0.0).cum_sum().shift(1).over(
+            cell
+        ).fill_null(0.0)
 
         mean = total / count
         variance = ((total_squares - count * mean * mean) / (count - 1)).clip(lower_bound=0.0)
@@ -122,7 +211,10 @@ def add_climatology_z(
             .alias(f"{variable}_climatology_z")
         )
 
-    return frame.with_columns(expressions)
+    # Computed on `working`, which carries the prior's columns, and returned on
+    # `frame`, which does not: the join is an implementation detail, and each
+    # (month, hour) key appears once in the prior, so the rows still line up.
+    return frame.with_columns(working.select(expressions).get_columns())
 
 
 def _trailing_run(flag: pl.Expr) -> pl.Expr:

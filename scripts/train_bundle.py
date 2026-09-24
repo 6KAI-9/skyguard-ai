@@ -294,6 +294,23 @@ def fit_corrector(
     return multivariate, bench_correction.derive(suites, probes)
 
 
+def histories_for(raw_dir: Path, stations: list[str]) -> dict[str, pl.DataFrame]:
+    """Each station's clean measured record, on the grid the benchmark scored.
+
+    Serving seeds a live window's climatology reference from it, so the window
+    is scored against the years of earlier readings the benchmark's whole-record
+    run had (BLOCKERS 2026-09-24). Only `time` and the three measured columns:
+    the derived variables are recomputed from them, so storing them too would be
+    a second copy entitled to disagree.
+    """
+    return {
+        station: on_regular_hourly_grid(pl.read_parquet(raw_dir / f"{station}.parquet")).select(
+            "time", *MEASURED_VARIABLES
+        )
+        for station in stations
+    }
+
+
 def fit_supervised(
     selection_dir: Path,
     stations: list[str],
@@ -425,6 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         scales=scales,
         multivariate=multivariate,
         correction=correction,
+        histories=histories_for(raw_dir, stations),
         fusion=None if supervised is None else supervised.fusion,
         calibrator=None if supervised is None else supervised.calibrator,
         threshold=None if supervised is None else supervised.threshold,

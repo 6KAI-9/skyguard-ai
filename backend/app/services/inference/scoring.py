@@ -103,7 +103,9 @@ def detect(
             than served from another station's reference, which would produce
             entirely ordinary-looking numbers that mean nothing (§10.5).
         ValueError: If the bundle has no fusion or no operating point — a
-            channels-only bundle is legal to build and must not half-work.
+            channels-only bundle is legal to build and must not half-work — or
+            no history for the station, without which a short window's
+            climatology is null and every verdict reads calmer than measured.
     """
     if station_id not in bundle.stations:
         raise KeyError(
@@ -116,8 +118,9 @@ def detect(
             "this bundle has no fusion or no operating point, so it cannot flag "
             "anything. Rebuild it with --scenarios (ADR-0050)."
         )
+    history = history_for(bundle, station_id)
 
-    features = build_features(observations)
+    features = build_features(observations, history=history)
     rows = features.height
     channels = bundle.stations[station_id]
 
@@ -175,6 +178,25 @@ def detect(
         )
         for index in range(rows)
     ]
+
+
+def history_for(bundle: ModelBundle, station_id: str) -> pl.DataFrame:
+    """The station's earlier record, which seeds a window's climatology reference.
+
+    Refused when absent rather than scored without: a window scored with no
+    history has every climatology z null, the channels that read z go quiet,
+    and the answer is a well-formed verdict calmer than the measured detector
+    would give -- the live failure in BLOCKERS 2026-09-24.
+    """
+    history = bundle.histories.get(station_id)
+    if history is None:
+        raise ValueError(
+            f"this bundle carries no history for {station_id}, so a live window's "
+            f"climatology reference would start empty and every verdict would read "
+            f"calmer than the detector that was measured. Rebuild it with the "
+            f"current training runner."
+        )
+    return history
 
 
 def _gate_for(

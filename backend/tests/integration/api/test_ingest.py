@@ -161,6 +161,7 @@ def bundle(clean: pl.DataFrame) -> ModelBundle:
         guard_lambda=0.35,
         multivariate={STATION: {v: fit_multivariate(clean, v) for v in MEASURED_VARIABLES}},
         correction=_correction_parameters(),
+        histories={STATION: clean},
     )
 
 

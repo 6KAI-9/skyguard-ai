@@ -16,18 +16,22 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import random
 import statistics
 
 import polars as pl
 import pytest
 
+from app.engine.features import build_features
 from app.engine.features.context import (
     MINIMUM_CLIMATOLOGY_SAMPLES,
     add_climatology_z,
     add_cross_variable,
     add_run_lengths,
+    climatology_prior,
 )
 from app.engine.features.cyclic import add_cyclic_time
+from app.engine.features.temporal import FEATURE_VARIABLES
 
 UTC = dt.UTC
 
@@ -190,6 +194,101 @@ class TestClimatologyIsCausal:
         # A global reference would have scored the noon and midnight rows near
         # +/- 1.4 despite both being the station's ordinary behaviour.
         assert all(value is None for value in out["temperature_climatology_z"])
+
+
+def _noisy_hourly(days: int, *, seed: int = 11) -> pl.DataFrame:
+    """Hourly readings with a diurnal cycle and noise, starting mid-May.
+
+    Starting mid-May puts the window the tests cut into two months, so both
+    "cell carried by the prior" and "cell the prior never saw" are exercised.
+    """
+    rng = random.Random(seed)
+    start = dt.datetime(2024, 5, 10, tzinfo=UTC)
+    hours = days * 24
+    temperature: list[float | None] = [
+        20.0 + 6.0 * math.sin(2 * math.pi * (index % 24) / 24) + rng.gauss(0.0, 1.5)
+        for index in range(hours)
+    ]
+    temperature[30] = None  # a gap inside the prior must stay out of its counts
+    return pl.DataFrame(
+        {
+            "station_id": ["AWS-001"] * hours,
+            "time": [start + dt.timedelta(hours=index) for index in range(hours)],
+            "temperature": temperature,
+            "pressure": [1010.0 + rng.gauss(0.0, 2.0) for _ in range(hours)],
+            "humidity": [min(100.0, max(5.0, 60.0 + rng.gauss(0.0, 8.0))) for _ in range(hours)],
+        }
+    )
+
+
+class TestClimatologyPrior:
+    """Live scoring sees a short window; the benchmark saw the whole record.
+
+    Without a prior, a 169-hour window holds at most seven readings per (month,
+    hour) cell, below `MINIMUM_CLIMATOLOGY_SAMPLES`, so every climatology z in
+    it is null -- and the channels that read it go quiet. The prior carries the
+    earlier record's running totals in, so a window scores what the full record
+    would have scored at the same rows.
+    """
+
+    def test_a_window_seeded_with_its_earlier_record_scores_as_the_full_record(self) -> None:
+        frame = _noisy_hourly(40)
+        cut = 25 * 24 + 7
+        variables = ("temperature",)
+
+        full = add_climatology_z(frame, variables=variables)
+        prior = climatology_prior(frame.slice(0, cut), variables=variables)
+        seeded = add_climatology_z(frame.slice(cut), variables=variables, prior=prior)
+
+        expected = full["temperature_climatology_z"].to_list()[cut:]
+        actual = seeded["temperature_climatology_z"].to_list()
+        assert sum(value is not None for value in expected) > 0
+        assert [value is None for value in actual] == [value is None for value in expected]
+        assert [v for v in actual if v is not None] == pytest.approx(
+            [v for v in expected if v is not None], rel=1e-9, abs=1e-9
+        )
+
+    def test_an_unseeded_short_window_has_no_climatology(self) -> None:
+        """The failure the prior exists to fix, pinned so it stays understood."""
+        frame = _noisy_hourly(40).slice(25 * 24, 169)
+
+        out = add_climatology_z(frame, variables=("temperature",))
+
+        assert all(value is None for value in out["temperature_climatology_z"])
+
+
+class TestBuildFeaturesHistory:
+    def test_history_at_or_after_the_window_start_never_enters_the_reference(self) -> None:
+        """The served record can overlap the history (the demo replays its last
+        year). A row from the window itself, or later, inside the reference is
+        the leakage `add_climatology_z` exists to prevent.
+        """
+        frame = _noisy_hourly(40)
+        cut = 25 * 24
+        window = frame.slice(cut, 169)
+        start = window["time"][0]
+
+        honest = build_features(window, history=frame.filter(pl.col("time") < start))
+        tampered_history = frame.with_columns(
+            pl.when(pl.col("time") >= start)
+            .then(pl.col("temperature") + 500.0)
+            .otherwise(pl.col("temperature"))
+            .alias("temperature")
+        )
+        leaked = build_features(window, history=tampered_history)
+
+        column = "temperature_climatology_z"
+        assert honest[column].null_count() < honest.height
+        assert leaked[column].to_list() == honest[column].to_list()
+
+    def test_history_seeds_every_climatology_variable_including_derived_ones(self) -> None:
+        frame = _noisy_hourly(40)
+        window = frame.slice(25 * 24, 169)
+
+        out = build_features(window, history=frame.slice(0, 25 * 24))
+
+        for variable in FEATURE_VARIABLES:
+            assert out[f"{variable}_climatology_z"].null_count() < out.height, variable
 
 
 class TestRunLengths:

@@ -59,6 +59,7 @@ from app.eval.harness import on_regular_hourly_grid
 from app.schemas.common import EvidenceChannel, QCFlag, RootCauseType
 from app.schemas.inference import InferenceVerdict
 from app.services.inference import detect, infer, infer_window
+from app.services.ingest import CONTEXT_HOURS
 from app.services.registry import ModelBundle
 
 SEED = 7
@@ -181,6 +182,7 @@ def bundle(clean: pl.DataFrame) -> ModelBundle:
         calibrator=calibrator,
         threshold=threshold,
         guard_lambda=0.35,
+        histories={STATION: clean},
     )
 
 
@@ -319,6 +321,49 @@ def test_a_bundle_without_a_fusion_cannot_detect(bundle: ModelBundle, clean: pl.
 
     with pytest.raises(ValueError, match="fusion"):
         detect(clean, station_id=STATION, bundle=channels_only)
+
+
+#: A row late in January, so the full record holds 29 earlier readings in its
+#: (month, hour) cell while a 169-hour window alone holds seven -- below
+#: `MINIMUM_CLIMATOLOGY_SAMPLES`, which is the live failure (BLOCKERS 2026-09-24).
+LIVE_ROW = 700
+
+
+def test_a_live_window_scores_as_the_full_record_when_the_bundle_carries_history(
+    bundle: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """Ingest scores a 169-hour window; the benchmark scored the whole record.
+
+    They are the same detector only if the window's climatology reference is
+    seeded from the record before it. Without that seed every climatology z in
+    the window was null, and a gross calibration offset scored under a tenth of
+    what the benchmark scored it.
+    """
+    faulted = _with_spike(clean, at=LIVE_ROW, delta=18.0)
+    whole = detect(faulted, station_id=STATION, bundle=bundle)
+
+    for row in range(LIVE_ROW, LIVE_ROW + 3):
+        window = faulted.slice(row - CONTEXT_HOURS, CONTEXT_HOURS + 1)
+        live = detect(window, station_id=STATION, bundle=bundle)[-1]
+
+        assert live.timestamp == whole[row].timestamp
+        for channel, expected in whole[row].evidence.items():
+            actual = live.evidence[channel]
+            assert (actual is None) == (expected is None), (row, channel)
+            if expected is not None and actual is not None:
+                assert actual == pytest.approx(expected, rel=1e-6, abs=1e-9), (row, channel)
+        assert live.score == pytest.approx(whole[row].score, rel=1e-6, abs=1e-9)
+
+
+def test_a_bundle_without_the_stations_history_cannot_detect(
+    bundle: ModelBundle, clean: pl.DataFrame
+) -> None:
+    """Scored without history, a live window's climatology is silently null and
+    every verdict reads calmer than the measured detector would. That half-works,
+    so it is refused, as a bundle without a fusion is.
+    """
+    with pytest.raises(ValueError, match="history"):
+        detect(clean, station_id=STATION, bundle=replace(bundle, histories={}))
 
 
 # ---------------------------------------------------------------------------

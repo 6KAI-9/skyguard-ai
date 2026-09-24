@@ -45,7 +45,7 @@ from app.engine.fusion import LearnedFusion
 from app.engine.simulator.generator import generate_series
 from app.eval.baselines import select_threshold
 from app.eval.guard_tuning import tune_lambda
-from app.eval.harness import load_holdout
+from app.eval.harness import load_holdout, on_regular_hourly_grid
 from app.schemas.common import EvidenceChannel
 from app.services.registry import load_bundle
 
@@ -100,6 +100,26 @@ def test_the_bundle_scores_exactly_as_the_benchmarks_own_fit_does(tmp_path: Path
     for spec in bench_channels.CHANNELS:
         key = EvidenceChannel(spec.name).value
         assert served[key] == expected[spec.name], f"{spec.name} does not match the benchmark's fit"
+
+
+def test_the_bundle_carries_each_stations_clean_record_as_history(tmp_path: Path) -> None:
+    """A live window seeds its climatology reference from this record.
+
+    The benchmark scored each station's whole record, so its climatology
+    reference rests on years of earlier readings. The history must be that same
+    record on the same complete grid -- anything shorter, or reindexed
+    differently, is a reference the benchmark never had.
+    """
+    exit_code = train_bundle.main(
+        ["--raw", str(RAW_DIR), "--stations", STATION, "--out", str(tmp_path)]
+    )
+    assert exit_code == 0
+
+    bundle = load_bundle(tmp_path)
+    expected = on_regular_hourly_grid(pl.read_parquet(RAW_DIR / f"{STATION}.parquet")).select(
+        "time", "temperature", "pressure", "humidity"
+    )
+    assert bundle.histories[STATION].equals(expected)
 
 
 @pytest.mark.slow

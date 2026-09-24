@@ -71,7 +71,7 @@ from app.services.inference.correction import (
     health_for,
     needs_correcting,
 )
-from app.services.inference.scoring import MEASURED, Detection, detect
+from app.services.inference.scoring import MEASURED, Detection, detect, history_for
 from app.services.inference.verdict import verdict_for
 
 if TYPE_CHECKING:
@@ -140,7 +140,7 @@ def infer_window(
         )
 
     detections = detect(observations, station_id=station_id, bundle=bundle)
-    features = build_features(observations)
+    features = build_features(observations, history=history_for(bundle, station_id))
 
     reports = health_for(bundle, station_id, features, detections)
     health = {variable: report.health for variable, report in reports.items()}

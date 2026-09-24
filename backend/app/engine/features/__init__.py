@@ -33,6 +33,7 @@ from app.engine.features.context import (
     add_climatology_z,
     add_cross_variable,
     add_run_lengths,
+    climatology_prior,
 )
 from app.engine.features.cyclic import add_cyclic_time
 from app.engine.features.derive import DERIVED_COLUMNS, MEASURED_COLUMNS, add_derived
@@ -83,7 +84,9 @@ __all__ = [
 IDENTITY_COLUMNS: tuple[str, ...] = ("station_id", "time")
 
 
-def build_features(observations: pl.DataFrame) -> pl.DataFrame:
+def build_features(
+    observations: pl.DataFrame, *, history: pl.DataFrame | None = None
+) -> pl.DataFrame:
     """Return one station's observations with the whole §10.3 library attached.
 
     Args:
@@ -92,6 +95,15 @@ def build_features(observations: pl.DataFrame) -> pl.DataFrame:
             `humidity`. Nulls are expected and preserved; rows are never
             dropped, resampled or reordered, because the benchmark joins its
             labels back on by timestamp.
+        history: The same station's earlier record, carrying `time` and the
+            three measured columns. Only its rows **strictly before** the
+            first observation are used, and only to seed the climatology
+            reference (`ClimatologyPrior`). A whole record needs none; a short
+            live window needs it, or every climatology z in it is null. Rows at
+            or after the window start are dropped here rather than trusted to
+            the caller: the served record can overlap the history -- the demo
+            replays the last year of it -- and a reading inside its own
+            reference is exactly the leakage `add_climatology_z` prevents.
 
     Returns:
         A new frame with the same rows in the same order, plus every feature
@@ -111,7 +123,11 @@ def build_features(observations: pl.DataFrame) -> pl.DataFrame:
     frame = add_pressure_tendency(frame)
     frame = add_rolling(frame)
     frame = add_cyclic_time(frame)
-    frame = add_climatology_z(frame)
+    prior = None
+    if history is not None:
+        earlier = history.filter(pl.col("time") < observations["time"].min())
+        prior = climatology_prior(add_derived(earlier))
+    frame = add_climatology_z(frame, prior=prior)
     frame = add_run_lengths(frame)
     return add_cross_variable(frame)
 

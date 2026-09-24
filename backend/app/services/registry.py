@@ -36,6 +36,8 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+import polars as pl
+
 from app.engine.calibration import IsotonicCalibrator
 from app.engine.channels.base import Channel
 from app.engine.fusion import LearnedFusion
@@ -139,6 +141,16 @@ class ModelBundle:
     #: rather than per station, because that is the level `bench_correction`
     #: derives them at: the probes are pooled across stations.
     correction: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    #: Each station's clean measured record -- `time`, `temperature`, `pressure`,
+    #: `humidity` -- kept so a live window's climatology reference can be seeded
+    #: from the rows before it (`build_features(history=...)`). The reference is
+    #: expanding, and a 169-hour window alone leaves every climatology z null, so
+    #: without this the service is a calmer detector than the one benchmarked
+    #: (BLOCKERS 2026-09-24). Raw rows rather than precomputed totals, because
+    #: the served record can overlap it -- the demo replays its last year -- and
+    #: only rows strictly before each window may enter that window's reference.
+    histories: dict[str, pl.DataFrame] = field(default_factory=dict)
 
     #: Defaults to the live environment rather than to `{}`. An empty mapping
     #: would compare equal to every environment, so forgetting to pass this
