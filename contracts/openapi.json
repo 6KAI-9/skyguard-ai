@@ -1910,7 +1910,7 @@
   "paths": {
     "/api/v1/alerts": {
       "get": {
-        "description": "Every filter §15.1 names, applied in one pass.\n\n`total` is the count *after* filtering. Returning the unfiltered total would\nbe more useful for pagination and is not what the field says, and a field\nthat does not mean what it says is worse than a missing one.",
+        "description": "Every filter §15.1 names, applied in one pass.\n\n`total` is the count *after* filtering and *before* paging: every alert the\nfilters match, so a client holding one page can see there are more.\nReturning the unfiltered total is not what the field says, and a field that\ndoes not mean what it says is worse than a missing one.",
         "operationId": "list_alerts_api_v1_alerts_get",
         "parameters": [
           {
@@ -2027,6 +2027,33 @@
               ],
               "description": "open: the episode has not ended; closed: it has (ADR-0062)",
               "title": "Status"
+            }
+          },
+          {
+            "description": "Alerts per page, newest first",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "description": "Alerts per page, newest first",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Alerts to skip before the page",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Alerts to skip before the page",
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],

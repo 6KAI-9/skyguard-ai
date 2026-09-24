@@ -15,9 +15,10 @@ export interface paths {
          * Filter by severity, station, type, variable, time
          * @description Every filter §15.1 names, applied in one pass.
          *
-         *     `total` is the count *after* filtering. Returning the unfiltered total would
-         *     be more useful for pagination and is not what the field says, and a field
-         *     that does not mean what it says is worse than a missing one.
+         *     `total` is the count *after* filtering and *before* paging: every alert the
+         *     filters match, so a client holding one page can see there are more.
+         *     Returning the unfiltered total is not what the field says, and a field that
+         *     does not mean what it says is worse than a missing one.
          */
         get: operations["list_alerts_api_v1_alerts_get"];
         put?: never;
@@ -1289,6 +1290,10 @@ export interface operations {
                 until?: string | null;
                 /** @description open: the episode has not ended; closed: it has (ADR-0062) */
                 status?: components["schemas"]["AlertStatus"] | null;
+                /** @description Alerts per page, newest first */
+                limit?: number;
+                /** @description Alerts to skip before the page */
+                offset?: number;
             };
             header?: never;
             path?: never;

@@ -30,6 +30,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
+from app.api.v1.alerts import ALERT_PAGE_DEFAULT, ALERT_PAGE_MAXIMUM
 from app.schemas.common import HumanDecision, RootCauseType, Severity, Variable
 from app.schemas.inference import InferenceVerdict
 from main import app
@@ -295,6 +296,48 @@ async def test_each_filter_narrows_the_stream(query: str, expected: list[str]) -
     body = response.json()
     assert [alert["id"] for alert in body["alerts"]] == expected
     assert body["total"] == len(expected)
+
+
+async def _three_alerts() -> None:
+    for hour in range(3):
+        await _store_alert(alert_id=f"ALERT-00000{hour + 1}", at=AT + timedelta(hours=hour))
+
+
+async def test_a_page_is_newest_first_and_total_counts_every_match() -> None:
+    """ADR-0067 §4: the stream was unbounded. A page bounds it; `total` is still
+    the count after filtering, so a client can see it holds only part of it.
+    """
+    await _three_alerts()
+
+    async with _client() as client:
+        first = (await client.get("/api/v1/alerts?limit=2")).json()
+        second = (await client.get("/api/v1/alerts?limit=2&offset=2")).json()
+
+    assert [alert["id"] for alert in first["alerts"]] == ["ALERT-000003", "ALERT-000002"]
+    assert [alert["id"] for alert in second["alerts"]] == ["ALERT-000001"]
+    assert first["total"] == second["total"] == 3
+
+
+async def test_the_default_page_is_bounded() -> None:
+    """A client that asks for nothing still gets a bounded answer; the default is
+    part of the contract, not a server whim.
+    """
+    parameters = {
+        parameter["name"]: parameter["schema"]
+        for parameter in app.openapi()["paths"]["/api/v1/alerts"]["get"]["parameters"]
+    }
+
+    assert parameters["limit"]["default"] == ALERT_PAGE_DEFAULT
+    assert parameters["limit"]["maximum"] == ALERT_PAGE_MAXIMUM
+    assert ALERT_PAGE_DEFAULT <= ALERT_PAGE_MAXIMUM
+
+
+@pytest.mark.parametrize("query", ["limit=0", f"limit={1_000_000}", "offset=-1"])
+async def test_a_page_outside_its_bounds_is_refused(query: str) -> None:
+    async with _client() as client:
+        response = await client.get(f"/api/v1/alerts?{query}")
+
+    assert response.status_code == 422
 
 
 async def test_the_detail_serves_the_verdict_that_was_written_down() -> None:

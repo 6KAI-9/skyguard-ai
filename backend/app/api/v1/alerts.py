@@ -35,6 +35,15 @@ router = APIRouter(prefix="/alerts", tags=["alerts"])
 AlertId = Annotated[str, Path(alias="id", description="Alert handle, e.g. ALERT-0001")]
 
 
+#: How many alerts one page holds when the client does not say, and the most it
+#: may ask for. The alert stream is the one table that grows with every flagged
+#: reading at every station, so an unbounded default is the route that degrades
+#: first under a flapping sensor (ADR-0067 §4).
+#: <!-- threshold: page sizes, inputs rather than measurements -->
+ALERT_PAGE_DEFAULT = 200
+ALERT_PAGE_MAXIMUM = 1000
+
+
 @router.get(
     "", response_model=AlertList, summary="Filter by severity, station, type, variable, time"
 )
@@ -50,14 +59,20 @@ async def list_alerts(
         AlertStatus | None,
         Query(description="open: the episode has not ended; closed: it has (ADR-0062)"),
     ] = None,
+    limit: Annotated[
+        int,
+        Query(ge=1, le=ALERT_PAGE_MAXIMUM, description="Alerts per page, newest first"),
+    ] = ALERT_PAGE_DEFAULT,
+    offset: Annotated[int, Query(ge=0, description="Alerts to skip before the page")] = 0,
 ) -> AlertList:
     """Every filter §15.1 names, applied in one pass.
 
-    `total` is the count *after* filtering. Returning the unfiltered total would
-    be more useful for pagination and is not what the field says, and a field
-    that does not mean what it says is worse than a missing one.
+    `total` is the count *after* filtering and *before* paging: every alert the
+    filters match, so a client holding one page can see there are more.
+    Returning the unfiltered total is not what the field says, and a field that
+    does not mean what it says is worse than a missing one.
     """
-    selected = await repository.list_alerts(
+    selected, total = await repository.list_alerts(
         session,
         severity=severity,
         station_id=station_id,
@@ -66,8 +81,10 @@ async def list_alerts(
         since=since,
         until=until,
         status=status,
+        limit=limit,
+        offset=offset,
     )
-    return AlertList(alerts=selected, total=len(selected))
+    return AlertList(alerts=selected, total=total)
 
 
 def _unknown_alert(alert_id: str) -> HTTPException:

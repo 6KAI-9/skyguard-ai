@@ -82,8 +82,13 @@ async def list_alerts(
     since: datetime | None = None,
     until: datetime | None = None,
     status: AlertStatus | None = None,
-) -> list[AlertSummary]:
-    """The alert stream, filtered and newest first.
+    limit: int,
+    offset: int = 0,
+) -> tuple[list[AlertSummary], int]:
+    """One page of the alert stream, filtered and newest first, beside the full count.
+
+    Returns `(page, total)`: `total` counts every row the filters match, not the
+    page, so a caller can tell it holds only part of the stream (ADR-0067 §4).
 
     Filtering happens in the database rather than after it. The alert stream is
     the one table that grows with every flagged reading at every station, so a
@@ -108,13 +113,19 @@ async def list_alerts(
         clauses.append(_STATUS[status])
     parameters = {name: value for name, value in supplied.items() if value is not None}
 
-    statement = f"SELECT {_ALERT_COLUMNS} {_FROM}"
-    if clauses:
-        statement += "WHERE " + " AND ".join(clauses) + " "
-    statement += "ORDER BY a.raised_at DESC, a.id DESC"
+    where = ("WHERE " + " AND ".join(clauses) + " ") if clauses else ""
 
-    result = await session.execute(text(statement), parameters)
-    return [_summary(row) for row in result.mappings().all()]
+    counted = await session.execute(text(f"SELECT COUNT(*) {_FROM}{where}"), parameters)
+    total = int(counted.scalar_one())
+
+    statement = (
+        f"SELECT {_ALERT_COLUMNS} {_FROM}{where}"
+        "ORDER BY a.raised_at DESC, a.id DESC LIMIT :limit OFFSET :offset"
+    )
+    result = await session.execute(
+        text(statement), {**parameters, "limit": limit, "offset": offset}
+    )
+    return [_summary(row) for row in result.mappings().all()], total
 
 
 def _summary(row: Any) -> AlertSummary:

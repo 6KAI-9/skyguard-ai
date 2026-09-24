@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 5 of 9 items.** P9.0 came
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 6 of 9 items.** P9.0 came
 first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
 the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
 scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
@@ -28,7 +28,9 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
       would stale every P5 measurement including the human FAR audit. The weakness is reported
       as P9's lead limitation, with neighbour comparison and §10.6's ERA5 corroboration as future
       work.
-- [ ] **Bound `GET /alerts`** (carried from P8, ADR-0067 §4) — the fourth breaking contract move.
+- [x] **Bound `GET /alerts`** (carried from P8, ADR-0067 §4). `limit` (default and maximum are
+      named constants in `api/v1/alerts.py`) and `offset`, newest first; `total` now counts every
+      match before paging, so a client can see it holds one page. Contract and client regenerated.
 - [x] **`test_main.py`'s readiness test depended on test order** — it read `app.state.runtime`
       without the lifespan. It now builds its own app with no bundle and runs the lifespan;
       `pytest backend/tests/unit/test_main.py` passes alone.
@@ -2320,8 +2322,8 @@ exercised. Flag it to the human when it arrives.
 
 **Current (2026-09-25): P9 is open, 2 of 9.** P9.0 is done (ADR-0083) and the isolated-offset
 measure is pre-registered, built and run (ADR-0084, ADR-0085). The human chose (2026-09-25) not to change
-the model before the sealed run; the offset weakness is reported as a limitation. **Next: the
-test-order defect, splitting the runner, bounding `/alerts`, then the sealed run.**
+the model before the sealed run; the offset weakness is reported as a limitation. **The three
+independent items are done; next is the sealed run.**
 
 *(Previous:)* **Current (2026-09-24): P8 · Frontend is COMPLETE and tagged `phase-8-green`** — `make ci` exit 0
 at `5324564` (1359 pytest, 110 Vitest, contract checks, `next build`, both Docker images) and
