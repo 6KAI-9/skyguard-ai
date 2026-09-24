@@ -6511,3 +6511,46 @@ is caught within a day and attributed to humidity. A gross humidity offset is sc
 same process has left it set (it fails under `pytest backend/tests/unit` alone, and passes in
 `make ci`'s full run). `scripts/train_bundle.py` was over §8's 400-line ceiling before this work.
 Both are listed as P9 tasks.
+
+## ADR-0084 — pre-registered: detection of an isolated calibration offset
+
+**Date:** 2026-09-25
+
+**Status:** Accepted, and **pre-registered**: written and committed before the benchmark it
+describes exists, as ADR-0030 and ADR-0043 were. Nothing below may be changed after the first
+run except by a new ADR that says why.
+
+**Context.** ADR-0083 §6: the sealed suites place every permanent fault in the series tail, where
+the offsets stack and share one end instant, so the event metric credits each offset with flags
+raised on the stack. It cannot say whether an **isolated** offset — the realistic case, and what
+FaultLab injects live — is detected, and scratch diagnostics on the demo station suggest most
+are not. **Decision (human, 2026-09-25):** keep the sealed event metric, untouched and reported
+with that caveat, and add this second measure beside it, built only from unsealed data.
+
+**Protocol.**
+
+1. **What is scored:** the shipped system — `models/current`, through `services.inference.detect`,
+   at the bundle's own operating point, with the station history that serving uses. No channel,
+   fusion, guard or threshold is refitted or tuned for this measure, and none may be tuned in
+   response to it before the sealed run.
+2. **Series:** each station's clean record in `data/raw/`, one private copy per scenario, so no two
+   faults ever share a series. The channels were fitted on this same record; the sealed suites are
+   built on it too, so this measure carries the same exposure and is no more flattering in that
+   respect than they are.
+3. **Scenarios:** every station × {temperature, pressure, humidity} × §9.1's four severity bands ×
+   `ONSETS_PER_CELL` onsets. The offset is §9.1's own injector at the band's magnitude, sized by the
+   bundle's frozen `sigma_r` — exactly what FaultLab injects live.
+4. **Onsets:** drawn from a fixed seed, uniformly over rows that have at least
+   `MINIMUM_HISTORY_HOURS` of record before them (so every (month, hour) climatology cell is
+   populated) and `HORIZON_HOURS` after.
+   <!-- threshold: one year of history, one week of horizon, three onsets per cell -- inputs chosen before any run -->
+5. **Detection:** an offset is detected if any reading in `[onset, onset + HORIZON_HOURS)` is
+   flagged. A fixed horizon is what removes the stacked-tail artefact: every event gets the same
+   number of chances, whenever it starts.
+6. **Chance:** the same windows are scored on the **unfaulted** copy, and the fraction flagged is
+   reported beside every detection rate. A detection rate means nothing without it: a week is long
+   enough for background flags to "detect" an offset that the detector never saw.
+7. **Reported:** detection rate and chance rate per variable × band and pooled per band, the event
+   counts behind each, and the median hours from onset to first flag among detected events — in
+   `benchmarks/results/<timestamp>-isolated_offsets.json` with the standard provenance header, and
+   in `BENCHMARKS.md` next to the sealed event metric. No single headline number (§14.2).
