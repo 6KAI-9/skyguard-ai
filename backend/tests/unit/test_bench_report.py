@@ -144,3 +144,12 @@ def test_a_paired_chart_draws_two_bars_per_group() -> None:
 
     assert svg.count('<rect class="bar') == 4
     assert "—" in svg
+
+
+def test_earlier_complete_runs_are_named(tmp_path: Path) -> None:
+    for kind in bench_report.REQUIRED_KINDS:
+        _write(tmp_path, "20260901T000000Z", kind, sha="old111")
+        _write(tmp_path, "20260926T000000Z", kind, sha="new222")
+    _write(tmp_path, "20260910T000000Z", "guard", sha="partial")
+
+    assert bench_report.earlier_runs(tmp_path, "new222") == ["old111"]

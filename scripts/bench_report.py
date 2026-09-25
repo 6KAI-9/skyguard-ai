@@ -25,6 +25,7 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -139,10 +140,34 @@ def provenance_section(results: dict[str, dict[str, Any]]) -> str:
     )
 
 
-def render(results: dict[str, dict[str, Any]], paths: dict[str, Path]) -> str:
-    """The whole document, generated marker on line 1."""
+def earlier_runs(results_dir: Path, current_sha: str) -> list[str]:
+    """Other commits for which every required kind has a results file, oldest first."""
+    kinds_by_sha: dict[str, set[str]] = {}
+    first_seen: dict[str, str] = {}
+    for path in sorted(results_dir.glob("*.json")):
+        match = _FILENAME.match(path.name)
+        if match is None or match["kind"] not in REQUIRED_KINDS:
+            continue
+        sha = str(json.loads(path.read_text(encoding="utf-8")).get("git_sha"))
+        kinds_by_sha.setdefault(sha, set()).add(match["kind"])
+        first_seen.setdefault(sha, match["stamp"])
+    complete = [s for s, k in kinds_by_sha.items() if k >= set(REQUIRED_KINDS) and s != current_sha]
+    return sorted(complete, key=first_seen.__getitem__)
+
+
+def render(
+    results: dict[str, dict[str, Any]], paths: dict[str, Path], *, earlier: Sequence[str] = ()
+) -> str:
+    """The whole document, generated marker on line 1.
+
+    `earlier` names other complete runs (ADR-0088 §6): a second opening of `test`
+    is reported beside the first, never in its place.
+    """
     sha = require_one_commit(results)
     parts = [header(sha, paths)]
+    if earlier:
+        named = ", ".join(f"`{s}`" for s in earlier)
+        parts.append(f"Earlier complete runs, kept in `benchmarks/results/` and in git: {named}.")
     parts += [_SECTIONS[kind](results[kind]) for kind in REQUIRED_KINDS]
     parts.append(provenance_section(results))
     return "\n\n".join(parts) + "\n"
@@ -182,7 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         paths = latest_results(Path(args.results))
         results = load(paths)
-        text = render(results, paths)
+        earlier = earlier_runs(Path(args.results), require_one_commit(results))
+        text = render(results, paths, earlier=earlier)
     except (MissingResultError, MixedCommitError) as error:
         print(f"bench-report: {error}", file=sys.stderr)
         return 1
