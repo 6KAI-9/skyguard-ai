@@ -21,7 +21,7 @@ UV := uv
         provenance contract contract-verify frontend-contract-verify ci ci-python frontend-lint frontend-build frontend-smoke \
         docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-guard bench-offsets bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
-        bench-report train migrate seed hooks clean
+        bench-report bench-all train migrate seed hooks clean
 
 ## ---------------------------------------------------------------------------
 ## Setup
@@ -245,6 +245,12 @@ bench-root-cause:  ## P6 gate — section 12.1 stage 1 against stage 2 on the se
 bench-report:  ## P9 — generate docs/BENCHMARKS.md from results JSON
 	$(UV) run python scripts/bench_report.py --results benchmarks/results \
 		--out docs/BENCHMARKS.md --figures docs/figures
+
+bench-all:  ## P9 — the single run: every benchmark at one clean commit, then the report
+	@test -z "$$(git status --porcelain)" || { echo "bench-all: the tree is dirty; commit first so git_sha names these numbers" >&2; exit 1; }
+	$(MAKE) data-verify faultlab-verify train
+	$(MAKE) bench-baselines bench-channels bench-ablation bench-guard bench-calibration bench-holdout bench-isd bench-correction bench-root-cause bench-offsets
+	$(MAKE) bench-report
 
 ## ---------------------------------------------------------------------------
 
