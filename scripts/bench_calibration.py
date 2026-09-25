@@ -60,7 +60,7 @@ from app.engine.calibration import (  # noqa: E402
     calibration_report,
     time_blocks,
 )
-from app.engine.fusion import LearnedFusion, fixed_weight_fusion  # noqa: E402
+from app.engine.fusion import FIXED_CHANNELS, LearnedFusion, fixed_weight_fusion  # noqa: E402
 from app.eval.harness import BENCHMARK_SEED, provenance, stations_in  # noqa: E402
 from app.schemas.common import EvidenceChannel  # noqa: E402
 
@@ -103,7 +103,7 @@ def _pool(suite: bench_guard.SuiteScores) -> dict[EvidenceChannel, pl.Series]:
 
 def _score_all(variant: str, pooled: dict[EvidenceChannel, pl.Series], fusion: Any) -> pl.Series:
     if variant == "fixed":
-        return fixed_weight_fusion(pooled, channels=ALL_CHANNELS)
+        return fixed_weight_fusion(pooled, channels=FIXED_CHANNELS)
     scored: pl.Series = fusion.score(pooled)
     return scored
 
@@ -131,7 +131,7 @@ def out_of_fold_scores(
     is fitted -- which is exactly why that variant is the control.
     """
     if variant == "fixed":
-        return fixed_weight_fusion(pooled_val, channels=ALL_CHANNELS)
+        return fixed_weight_fusion(pooled_val, channels=FIXED_CHANNELS)
 
     rows = len(truth)
     collected = np.full(rows, np.nan, dtype=np.float64)

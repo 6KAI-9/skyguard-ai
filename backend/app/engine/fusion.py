@@ -42,6 +42,7 @@ from sklearn.linear_model import LogisticRegression
 from app.schemas.common import EvidenceChannel
 
 __all__ = [
+    "FIXED_CHANNELS",
     "FIXED_WEIGHTS",
     "LearnedFusion",
     "contributions",
@@ -57,6 +58,10 @@ FIXED_WEIGHTS: Mapping[EvidenceChannel, float] = {
     EvidenceChannel.COHERENCE: 0.25,
     EvidenceChannel.PERSISTENCE: 0.10,
 }
+
+#: The fixed variant's channels: §11.1's blueprint five. Channel F (ADR-0088) is fused only by
+#: the learned variant -- a sixth blueprint weight would be a judgement with nothing behind it.
+FIXED_CHANNELS: tuple[EvidenceChannel, ...] = tuple(FIXED_WEIGHTS)
 
 #: The logistic regression's iteration ceiling. Raised from sklearn's 100 so that a
 #: poorly scaled suite fails to converge loudly rather than never; five bounded

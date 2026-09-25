@@ -53,7 +53,7 @@ import bench_channels  # noqa: E402
 import bench_guard  # noqa: E402
 from isd_format import FLAGGED_QUALITIES, quality_of  # noqa: E402
 
-from app.engine.fusion import LearnedFusion, fixed_weight_fusion  # noqa: E402
+from app.engine.fusion import FIXED_CHANNELS, LearnedFusion, fixed_weight_fusion  # noqa: E402
 from app.engine.guard import ExtremeEventGuard, damp  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.guard_tuning import DEFAULT_RECALL_RETENTION, LAMBDA_GRID, tune_lambda  # noqa: E402
@@ -174,7 +174,7 @@ def fit_fusion(variant: str, val: bench_guard.SuiteScores) -> Scorer:
     real one -- so it is returned rather than consumed.
     """
     if variant == "fixed":
-        return lambda scores: fixed_weight_fusion(scores, channels=ALL_CHANNELS)
+        return lambda scores: fixed_weight_fusion(scores, channels=FIXED_CHANNELS)
 
     pooled = {
         channel: pl.concat([scores[channel] for scores in val.scores]) for channel in ALL_CHANNELS

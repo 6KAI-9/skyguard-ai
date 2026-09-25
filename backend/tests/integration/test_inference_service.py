@@ -56,7 +56,7 @@ from app.engine.multivariate import fit_multivariate
 from app.engine.simulator.generator import generate_series
 from app.eval.baselines import select_threshold
 from app.eval.harness import on_regular_hourly_grid
-from app.schemas.common import EvidenceChannel, QCFlag, RootCauseType
+from app.schemas.common import QCFlag, RootCauseType
 from app.schemas.inference import InferenceVerdict
 from app.services.inference import detect, infer, infer_window
 from app.services.inference.scoring import _diagnose
@@ -153,7 +153,9 @@ def bundle(clean: pl.DataFrame) -> ModelBundle:
         [index in set(TRAINING_SPIKES) for index in range(training_features.height)],
     )
 
-    fusion = LearnedFusion(channels=tuple(EvidenceChannel))
+    # Fused over the channels this bundle fitted: a five-channel bundle is a valid one
+    # (Channel F unenabled, ADR-0088 §4), and serving must honour whichever it holds.
+    fusion = LearnedFusion(channels=tuple(c.channel for c in fitted))  # type: ignore[attr-defined]
     fusion.fit(scores, truth)
 
     # The operating point is *selected*, exactly as the real runner selects it,

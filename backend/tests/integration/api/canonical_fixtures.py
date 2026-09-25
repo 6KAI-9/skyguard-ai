@@ -165,6 +165,7 @@ CANONICAL_VERDICT = InferenceVerdict(
             temporal=0.99,
             coherence=1.00,
             persistence=0.10,
+            reanalysis=0.0,
         ),
         extreme_guard=ExtremeGuard(
             G=0.04,

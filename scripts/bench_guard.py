@@ -53,7 +53,7 @@ if str(_REPO_ROOT / "scripts") not in sys.path:
 
 import bench_channels  # noqa: E402
 
-from app.engine.fusion import LearnedFusion, fixed_weight_fusion  # noqa: E402
+from app.engine.fusion import FIXED_CHANNELS, LearnedFusion, fixed_weight_fusion  # noqa: E402
 from app.engine.guard import MINIMUM_EXCURSION_HOURS, ExtremeEventGuard, damp  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.guard_tuning import (  # noqa: E402
@@ -156,8 +156,8 @@ def fuse(
     """The full five-channel fusion on `val` and `test`, in one variant."""
     if variant == "fixed":
         return (
-            [fixed_weight_fusion(scores, channels=ALL_CHANNELS) for scores in val.scores],
-            [fixed_weight_fusion(scores, channels=ALL_CHANNELS) for scores in test.scores],
+            [fixed_weight_fusion(scores, channels=FIXED_CHANNELS) for scores in val.scores],
+            [fixed_weight_fusion(scores, channels=FIXED_CHANNELS) for scores in test.scores],
         )
 
     pooled = {

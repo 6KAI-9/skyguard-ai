@@ -90,13 +90,20 @@ class QCFlags(ContractModel):
 
 
 class EvidenceScores(ContractModel):
-    """The five channel scores that fusion consumes (§11.1). Each in [0, 1]."""
+    """The six channel scores that fusion consumes (§11.1; F by ADR-0088). Each in [0, 1].
+
+    A channel that was silent on the row is sent as 0.0, the existing convention:
+    `detection_confidence` is where silence is reported.
+    """
 
     statistical: float = Field(ge=0.0, le=1.0)
     isolation: float = Field(ge=0.0, le=1.0)
     temporal: float = Field(ge=0.0, le=1.0)
     coherence: float = Field(ge=0.0, le=1.0)
     persistence: float = Field(ge=0.0, le=1.0)
+    #: Additive (ADR-0088): defaulted so a payload written before Channel F -- §15.1's own
+    #: example among them -- still validates.
+    reanalysis: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
 class ExtremeGuard(ContractModel):

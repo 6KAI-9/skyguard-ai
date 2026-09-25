@@ -25,9 +25,9 @@ still carry evidence no other channel has (ADR-0027) -- so this runner measures 
   variant**. Both, because both variants are reported and a channel cut on the
   strength of one would have to be defended against the other.
 
-`CONFIGURATIONS` holds the full system and all five of §14.3's ablation rows -- `-A`,
-`-B`, `-C`, `-D` and `-E` -- fixed together before the first run, so that no row's
-presence depends on another row's result.
+`CONFIGURATIONS_BY_VARIANT` holds, per fusion variant, the full system and one row per
+channel removed -- `-A` to `-E` for both, `-F` for the learned variant only (ADR-0088) --
+fixed together before the run, so that no row's presence depends on another row's result.
 
 No number from this run belongs in a document except by generated copy (§14.6).
 """
@@ -55,7 +55,7 @@ if str(_REPO_ROOT / "scripts") not in sys.path:
 
 import bench_channels  # noqa: E402
 
-from app.engine.fusion import LearnedFusion, fixed_weight_fusion  # noqa: E402
+from app.engine.fusion import FIXED_CHANNELS, LearnedFusion, fixed_weight_fusion  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.harness import (  # noqa: E402
     BENCHMARK_SEED,
@@ -96,22 +96,28 @@ class Configuration:
     removed: EvidenceChannel | None = None
 
 
-def _without(removed: EvidenceChannel) -> Configuration:
+def _without(removed: EvidenceChannel, among: tuple[EvidenceChannel, ...]) -> Configuration:
     """The full system with one channel removed -- one of §14.3's ablation rows."""
     return Configuration(
         f"minus_{removed.value}",
-        tuple(channel for channel in ALL_CHANNELS if channel is not removed),
+        tuple(channel for channel in among if channel is not removed),
         removed=removed,
     )
 
 
-#: The reference system and §14.3's five ablation rows, fixed **before any ablation
-#: number existed**. All five are pre-registered together, deliberately: adding a row
-#: after reading an earlier one would make the set of questions depend on the answers.
-CONFIGURATIONS: tuple[Configuration, ...] = (
-    Configuration(REFERENCE, ALL_CHANNELS),
-    *(_without(channel) for channel in ALL_CHANNELS),
-)
+def _configurations(among: tuple[EvidenceChannel, ...]) -> tuple[Configuration, ...]:
+    return (Configuration(REFERENCE, among), *(_without(channel, among) for channel in among))
+
+
+#: The reference system and §14.3's ablation rows, fixed **before any ablation number
+#: existed**. All are pre-registered together, deliberately: adding a row after reading an
+#: earlier one would make the set of questions depend on the answers. The fixed variant is
+#: §11.1's five-channel blueprint; Channel F joins the learned variant only (ADR-0088 §3),
+#: so `minus_reanalysis` is a learned row alone and every fixed row reproduces run 1.
+CONFIGURATIONS_BY_VARIANT: dict[str, tuple[Configuration, ...]] = {
+    "fixed": _configurations(FIXED_CHANNELS),
+    "learned": _configurations(ALL_CHANNELS),
+}
 
 
 @dataclass(frozen=True)
@@ -128,8 +134,9 @@ def _config_hash() -> str:
     payload = json.dumps(
         {
             "configurations": [
-                [configuration.name, [channel.value for channel in configuration.channels]]
-                for configuration in CONFIGURATIONS
+                [variant, configuration.name, [c.value for c in configuration.channels]]
+                for variant, configurations in CONFIGURATIONS_BY_VARIANT.items()
+                for configuration in configurations
             ],
             "variants": list(VARIANTS),
             "seed": BENCHMARK_SEED,
@@ -254,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     flags: dict[tuple[str, str], list[pl.Series]] = {}
     for variant in VARIANTS:
         results[variant] = {}
-        for configuration in CONFIGURATIONS:
+        for configuration in CONFIGURATIONS_BY_VARIANT[variant]:
             val_fused, test_fused, parameters = fuse(variant, configuration, val, test)
             threshold = select_threshold(pl.concat(val_fused), pooled_val_truth)
             logger.info(
@@ -271,10 +278,12 @@ def main(argv: list[str] | None = None) -> int:
 
     significance: dict[str, dict[str, Any]] = {variant: {} for variant in VARIANTS}
     verdicts: dict[str, Any] = {}
-    for configuration in CONFIGURATIONS:
+    for configuration in CONFIGURATIONS_BY_VARIANT["learned"]:
         if configuration.removed is None:
             continue
-        for variant in VARIANTS:
+        # A row is judged in every variant that has it: `minus_reanalysis` is learned-only.
+        present = [v for v in VARIANTS if configuration.name in results[v]]
+        for variant in present:
             significance[variant][configuration.name] = compare(
                 flags[(variant, REFERENCE)],
                 flags[(variant, configuration.name)],
@@ -284,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         drops = {
             variant: significance[variant][configuration.name]["significant_drop"]
-            for variant in VARIANTS
+            for variant in present
         }
         verdicts[configuration.removed.value] = {
             "configuration": configuration.name,

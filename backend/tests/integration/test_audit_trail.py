@@ -127,6 +127,7 @@ def _verdict(score: float = 0.981, *, applied: bool = True) -> InferenceVerdict:
                 temporal=0.99,
                 coherence=1.0,
                 persistence=0.10,
+                reanalysis=0.0,
             ),
             extreme_guard=ExtremeGuard(
                 G=0.04,

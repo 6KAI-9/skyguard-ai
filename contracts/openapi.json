@@ -532,20 +532,21 @@
         "type": "object"
       },
       "EvidenceChannel": {
-        "description": "The five fusion channels, `s_A`..`s_E` (§11.1, §15.1).",
+        "description": "The six fusion channels, `s_A`..`s_F` (§11.1, §15.1; F by ADR-0088).",
         "enum": [
           "statistical",
           "isolation",
           "temporal",
           "coherence",
-          "persistence"
+          "persistence",
+          "reanalysis"
         ],
         "title": "EvidenceChannel",
         "type": "string"
       },
       "EvidenceScores": {
         "additionalProperties": false,
-        "description": "The five channel scores that fusion consumes (§11.1). Each in [0, 1].",
+        "description": "The six channel scores that fusion consumes (§11.1; F by ADR-0088). Each in [0, 1].\n\nA channel that was silent on the row is sent as 0.0, the existing convention:\n`detection_confidence` is where silence is reported.",
         "properties": {
           "coherence": {
             "maximum": 1.0,
@@ -563,6 +564,13 @@
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Persistence",
+            "type": "number"
+          },
+          "reanalysis": {
+            "default": 0.0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Reanalysis",
             "type": "number"
           },
           "statistical": {

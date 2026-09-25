@@ -51,6 +51,7 @@ export const CHANNEL_LABEL: Record<Schemas["EvidenceChannel"], string> = {
   temporal: "Temporal model",
   coherence: "Thermodynamic coherence",
   persistence: "Persistence",
+  reanalysis: "ERA5 reanalysis",
 };
 
 export const DECISION_LABEL: Record<Schemas["HumanDecision"], string> = {

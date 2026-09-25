@@ -632,13 +632,16 @@ export interface components {
         };
         /**
          * EvidenceChannel
-         * @description The five fusion channels, `s_A`..`s_E` (§11.1, §15.1).
+         * @description The six fusion channels, `s_A`..`s_F` (§11.1, §15.1; F by ADR-0088).
          * @enum {string}
          */
-        EvidenceChannel: "statistical" | "isolation" | "temporal" | "coherence" | "persistence";
+        EvidenceChannel: "statistical" | "isolation" | "temporal" | "coherence" | "persistence" | "reanalysis";
         /**
          * EvidenceScores
-         * @description The five channel scores that fusion consumes (§11.1). Each in [0, 1].
+         * @description The six channel scores that fusion consumes (§11.1; F by ADR-0088). Each in [0, 1].
+         *
+         *     A channel that was silent on the row is sent as 0.0, the existing convention:
+         *     `detection_confidence` is where silence is reported.
          */
         EvidenceScores: {
             /** Coherence */
@@ -647,6 +650,11 @@ export interface components {
             isolation: number;
             /** Persistence */
             persistence: number;
+            /**
+             * Reanalysis
+             * @default 0
+             */
+            reanalysis: number;
             /** Statistical */
             statistical: number;
             /** Temporal */

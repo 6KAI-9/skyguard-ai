@@ -109,16 +109,22 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
     for key in ("git_sha", "seed", "config_hash", "scenario_suite_digest", "hardware"):
         assert key in payload
 
+    blueprint = {
+        "full",
+        "minus_statistical",
+        "minus_isolation",
+        "minus_temporal",
+        "minus_coherence",
+        "minus_persistence",
+    }
+    # ADR-0088 §3: the fixed variant is the five-channel blueprint; Channel F is learned-only.
+    assert set(payload["results"]["fixed"]) == blueprint
+    assert set(payload["results"]["learned"]) == blueprint | {"minus_reanalysis"}
+    assert "reanalysis" not in payload["results"]["fixed"]["full"]["channels"]
+    assert "reanalysis" in payload["results"]["learned"]["full"]["channels"]
+
     for variant in ("fixed", "learned"):
         rows = payload["results"][variant]
-        assert set(rows) == {
-            "full",
-            "minus_statistical",
-            "minus_isolation",
-            "minus_temporal",
-            "minus_coherence",
-            "minus_persistence",
-        }
         assert "isolation" in rows["full"]["channels"]
         assert "isolation" not in rows["minus_isolation"]["channels"]
         for row in rows.values():
@@ -137,6 +143,7 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
         "temporal",
         "coherence",
         "persistence",
+        "reanalysis",
     }
     assert set(learned["full"]["coefficients"]) == {
         "statistical",
@@ -144,6 +151,7 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
         "temporal",
         "coherence",
         "persistence",
+        "reanalysis",
     }
 
     assert set(payload["verdicts"]) == {
@@ -152,6 +160,13 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
         "temporal",
         "coherence",
         "persistence",
+        "reanalysis",
+    }
+    # Channel F is fused by the learned variant alone, so it is judged there alone.
+    assert set(payload["verdicts"]["reanalysis"]["significant_drop_by_variant"]) == {"learned"}
+    assert set(payload["verdicts"]["isolation"]["significant_drop_by_variant"]) == {
+        "fixed",
+        "learned",
     }
     for verdict in payload["verdicts"].values():
         assert isinstance(verdict["redundant"], bool)

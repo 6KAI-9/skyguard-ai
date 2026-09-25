@@ -285,6 +285,7 @@ class TestTheRunner:
             "temporal",
             "coherence",
             "persistence",
+            "reanalysis",  # Channel F, ADR-0088
         }
 
         statistical = payload["results"]["statistical"]

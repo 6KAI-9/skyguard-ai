@@ -53,7 +53,7 @@ if str(_REPO_ROOT / "scripts") not in sys.path:
 import bench_channels  # noqa: E402
 import bench_guard  # noqa: E402
 
-from app.engine.fusion import LearnedFusion, fixed_weight_fusion  # noqa: E402
+from app.engine.fusion import FIXED_CHANNELS, LearnedFusion, fixed_weight_fusion  # noqa: E402
 from app.engine.guard import damp  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.guard_tuning import DEFAULT_RECALL_RETENTION, LAMBDA_GRID, tune_lambda  # noqa: E402
@@ -116,7 +116,7 @@ def _fit_supervised(
 
     scorer: Any
     if variant == "fixed":
-        scorer = lambda row: fixed_weight_fusion(row, channels=ALL_CHANNELS)  # noqa: E731
+        scorer = lambda row: fixed_weight_fusion(row, channels=FIXED_CHANNELS)  # noqa: E731
     else:
         pooled = {
             channel: pl.concat([entry[channel] for entry in scores]) for channel in ALL_CHANNELS

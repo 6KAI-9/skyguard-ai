@@ -60,6 +60,7 @@ from app.engine.channels.base import Channel  # noqa: E402
 from app.engine.channels.coherence import CoherenceChannel  # noqa: E402
 from app.engine.channels.isolation import IsolationChannel  # noqa: E402
 from app.engine.channels.persistence import PersistenceChannel  # noqa: E402
+from app.engine.channels.reanalysis import ReanalysisChannel  # noqa: E402
 from app.engine.channels.statistical import StatisticalChannel  # noqa: E402
 from app.engine.channels.temporal import TemporalChannel  # noqa: E402
 from app.engine.features import build_features, with_reanalysis  # noqa: E402
@@ -127,6 +128,11 @@ CHANNELS: tuple[ChannelSpec, ...] = (
         name="temporal",
         label="Channel C - temporal residual: cross-fitted LightGBM per variable, sigma_r (10.5)",
         factory=partial(TemporalChannel, random_state=BENCHMARK_SEED),
+    ),
+    ChannelSpec(
+        name="reanalysis",
+        label="Channel F - pressure against ERA5 reanalysis, de-biased trailing day (10.6)",
+        factory=ReanalysisChannel,
     ),
 )
 

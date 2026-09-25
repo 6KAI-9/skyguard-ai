@@ -59,7 +59,7 @@ from app.engine.guard import ExtremeEventGuard
 from app.engine.multivariate import fit_multivariate
 from app.engine.simulator.generator import generate_series
 from app.eval.baselines import select_threshold
-from app.schemas.common import EvidenceChannel, QCFlag
+from app.schemas.common import QCFlag
 from app.schemas.inference import InferenceVerdict
 from app.services.ingest import CONTEXT_HOURS
 from app.services.live import Subscription
@@ -139,7 +139,9 @@ def bundle(clean: pl.DataFrame) -> ModelBundle:
         "truth", [index in set(TRAINING_SPIKES) for index in range(training_features.height)]
     )
 
-    fusion = LearnedFusion(channels=tuple(EvidenceChannel))
+    # Fused over the channels this bundle fitted: a five-channel bundle is a valid one
+    # (Channel F unenabled, ADR-0088 §4), and serving must honour whichever it holds.
+    fusion = LearnedFusion(channels=tuple(c.channel for c in fitted))  # type: ignore[attr-defined]
     fusion.fit(scores, truth)
 
     fused = fusion.score(scores)

@@ -136,13 +136,14 @@ class FaultType(StrEnum):
 
 
 class EvidenceChannel(StrEnum):
-    """The five fusion channels, `s_A`..`s_E` (§11.1, §15.1)."""
+    """The six fusion channels, `s_A`..`s_F` (§11.1, §15.1; F by ADR-0088)."""
 
     STATISTICAL = "statistical"
     ISOLATION = "isolation"
     TEMPORAL = "temporal"
     COHERENCE = "coherence"
     PERSISTENCE = "persistence"
+    REANALYSIS = "reanalysis"
 
 
 class GuardVerdict(StrEnum):

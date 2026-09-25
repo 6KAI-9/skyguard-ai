@@ -13,10 +13,11 @@ import polars as pl
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from app.engine.fusion import contributions, fixed_weight_fusion
+from app.engine.fusion import FIXED_CHANNELS, contributions, fixed_weight_fusion
 from app.schemas.common import EvidenceChannel
 
-CHANNELS = tuple(EvidenceChannel)
+#: The fixed variant's domain: §11.1's five (ADR-0088 §3 keeps Channel F out of it).
+CHANNELS = FIXED_CHANNELS
 ROWS = 6
 
 score = st.one_of(st.none(), st.floats(min_value=0.0, max_value=1.0, allow_nan=False))
