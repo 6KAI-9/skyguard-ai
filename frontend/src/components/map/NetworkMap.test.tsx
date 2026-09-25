@@ -73,8 +73,23 @@ describe("NetworkMap", () => {
     expect(label("AWS-003")).toHaveAttribute("text-anchor", "start");
   });
 
-  it("says the outline is pending instead of drawing an unapproved border", () => {
+  it("draws India's outline from the vendored boundary, and no other border", () => {
+    // ADR-0087: the India point-of-view edition, checksummed by test_geo_manifest.py.
+    const { container } = render(<NetworkMap stations={[]} />);
+    const outlines = container.querySelectorAll("[data-outline]");
+    expect(outlines).toHaveLength(1);
+    expect(outlines[0].getAttribute("d")).toMatch(/^M/);
+  });
+
+  it("keeps each catchment cell inside the national outline", () => {
+    const { container } = render(<NetworkMap stations={[station("A", "NORMAL")]} />);
+    const cells = container.querySelector("[data-cell]")!.parentElement!;
+    expect(cells.getAttribute("clip-path")).toBe("url(#sg-india)");
+    expect(container.querySelector("clipPath#sg-india path")).not.toBeNull();
+  });
+
+  it("credits the boundary's source", () => {
     render(<NetworkMap stations={[]} />);
-    expect(screen.getByText(/national outline.*approved source/i)).toBeInTheDocument();
+    expect(screen.getByText(/Natural Earth.*India point-of-view/i)).toBeInTheDocument();
   });
 });

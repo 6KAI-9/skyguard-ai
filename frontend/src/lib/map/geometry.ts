@@ -7,8 +7,25 @@
  * scale without a projection library. Catchment cells are a Voronoi tessellation
  * over the stations: "the area this station speaks for", a regions reading that
  * makes no claim about any border (spec section 3).
+ *
+ * The national outline is vendored, never drawn by hand (ADR-0087): Natural
+ * Earth's India point-of-view edition, public domain, which shows the boundary as
+ * the Government of India depicts it. `data/GEO_MANIFEST.json` records its source
+ * and checksum, and `test_geo_manifest.py` asserts both and the depiction itself.
  */
 import { Delaunay } from "d3-delaunay";
+import indiaGeoJson from "./india.geo.json";
+
+export type MultiPolygon = { type: "MultiPolygon"; coordinates: number[][][][] };
+
+export type IndiaFeature = {
+  type: "Feature";
+  properties: { name: string };
+  geometry: MultiPolygon;
+};
+
+/** India's outline, as vendored. Cast once: the JSON's inferred type is its literal contents. */
+export const INDIA_OUTLINE = indiaGeoJson as unknown as IndiaFeature;
 
 /** India's extent, generous on every side — the envelope P8.1's boundary manifest asserts. */
 export const INDIA_EXTENT = { west: 67, east: 98.5, south: 6, north: 38 } as const;
@@ -43,6 +60,26 @@ export function graticule(step: number): { lon: number; lat: number }[] {
     }
   }
   return dots;
+}
+
+/** An SVG path for a MultiPolygon: one closed subpath per ring, holes included (even-odd). */
+export function outlinePath(
+  geometry: MultiPolygon,
+  project: (lon: number, lat: number) => Point,
+): string {
+  return geometry.coordinates
+    .flatMap((polygon) =>
+      polygon.map(
+        (ring) =>
+          ring
+            .map(([lon, lat], i) => {
+              const [x, y] = project(lon, lat);
+              return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+            })
+            .join("") + "Z",
+      ),
+    )
+    .join("");
 }
 
 export function catchmentCells(points: readonly Point[], width: number, height: number): string[] {

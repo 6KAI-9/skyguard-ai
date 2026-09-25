@@ -65,6 +65,15 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
       `BENCHMARKS.md`, no number copied), and Limitations leading with ADR-0085, then ADR-0078.
       `check_number_provenance.py README.md` exit 0.
 
+**After the phase gate (2026-09-26):**
+
+- [x] **India's outline is drawn** (ADR-0087, superseding ADR-0078's deferral by the human's
+      decision that any commercially available boundary map may be used). Natural Earth's India
+      point-of-view edition, public domain, vendored with `data/GEO_MANIFEST.json`;
+      `test_geo_manifest.py` checks the checksum (proven to fail on a one-byte change) and the
+      depiction by place, and fails on Natural Earth's default edition. The map clips its
+      catchment cells to the outline; the README's outline limitation is removed.
+
 The phase before it:
 
 **P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **COMPLETE — 9 of 9 items,
@@ -2347,7 +2356,8 @@ exercised. Flag it to the human when it arrives.
 at `929cf7c`, exit 0) and `docs/BENCHMARKS.md` is generated from it. Packaging is done
 (ADR-0086): a clean clone comes up with `docker compose up --build`, and runs with no route to
 the internet. The README is written. `make ci` and the phase gate passed at `7e14b02`, and the
-phase is tagged `phase-9-green`. **§17.2's build sequence is complete.** What remains is the human's:
+phase is tagged `phase-9-green`. **§17.2's build sequence is complete.** Since the tag, the map
+draws India's outline (ADR-0087). What remains is the human's:
 the §19 demo rehearsal (lead with a frozen sensor, never a temperature or pressure offset, per
 ADR-0085), merging `p9-0-live-detection`, and adding a remote (pushing will show GitHub's
 large-file warning for the bundle, which ADR-0086 accepts).

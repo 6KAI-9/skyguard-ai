@@ -1,0 +1,16 @@
+{
+  "path": "frontend/src/lib/map/india.geo.json",
+  "source_url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries_ind.geojson",
+  "source_authority": "Natural Earth — Admin-0 countries, India point-of-view edition (1:10m)",
+  "source_sha256": "3e67a5a6ddeff3247ca8400cd2514fd4a5ac6e5432823b25d610a7028597d45f",
+  "licence": "Public domain (https://www.naturalearthdata.com/about/terms-of-use/)",
+  "retrieved_at": "2026-09-25T20:12:55+00:00",
+  "sha256": "590c8da3b676a29f3beb81ea454c2ae4af2cd62d7a9ae7093dac8f5f2c4f86a1",
+  "bounds": [
+    68.143,
+    6.746,
+    97.362,
+    37.054
+  ],
+  "notes": "India's feature extracted unchanged except: coordinates rounded to 3 decimal places, consecutive duplicate points dropped, rings that collapse below a triangle dropped. By scripts/vendor_india_boundary.py."
+}

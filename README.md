@@ -47,7 +47,7 @@ to check the services from inside. This is exactly how the packaging gate was ru
 
 | Page | What it shows |
 |---|---|
-| **Command Centre** | The station network: trust and health state per station, live counts, the active alert stream, and a locally computed map |
+| **Command Centre** | The station network: trust and health state per station, live counts, the active alert stream, and a map of India drawn locally — the outline is Natural Earth's India point-of-view edition, showing the boundary as the Government of India depicts it (ADR-0087) |
 | **Station Detail** | Temperature, pressure and humidity against their expected bands, the anomaly score over time, the trust badge and the station's anomaly history |
 | **Alert Investigation** | One fault episode: score, confidence, severity, root cause, **which variable is at fault**, per-channel contributions, the plain-language explanation, raw against corrected values, and accept / reject / flag-as-genuine |
 | **Sensor Health** | Per-variable degradation trend, drift slope with a confidence interval, degradation risk and maintenance recommendations |
@@ -94,9 +94,6 @@ Stated plainly, because knowing what the system does not do is part of trusting 
   reported in `BENCHMARKS.md` beside the sealed benchmark's own offset figures, which credit
   offsets that were stacked with other faults. Comparing a station with its neighbours, and
   corroboration against reanalysis, are the planned remedies.
-- **The map has no national outline yet.** Stations are placed and the map is computed locally,
-  but the outline of India awaits an officially approved boundary source; drawing an unofficial
-  one would be worse than drawing none (ADR-0078).
 - **Faults are mostly synthetic.** Detection is validated against faults injected with parameters
   taken from real records, plus a real-label subset from NOAA ISD — not against real failures at
   scale.

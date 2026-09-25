@@ -6650,3 +6650,43 @@ reports — and the same version as the bundle before it, the retrain being dete
 --build`, open the console. `make train` still works and still writes `models/current`; running it
 produces a working-tree change to a tracked file, which is the intended signal that the served
 model no longer matches the measured one.
+
+## ADR-0087 — India's outline is vendored from Natural Earth's India point-of-view edition
+
+**Date:** 2026-09-26
+
+**Status:** Accepted. **Supersedes ADR-0078's deferral** of the national outline, and P8.1 task 1's
+rule that only an officially approved source (Survey of India, `data.gov.in`) may supply it.
+**Human decision (2026-09-26):** any commercially available Indian political boundary map may be
+used.
+
+**The source.** Natural Earth's Admin-0 countries at 1:10m, **India point-of-view edition**
+(`ne_10m_admin_0_countries_ind`), from the project's own repository. Natural Earth is public
+domain, so commercial use and redistribution are unrestricted. The point-of-view edition is the
+deciding detail, not the publisher: Natural Earth draws disputed boundaries once per viewpoint,
+and this edition draws them as the Government of India depicts them. Its default edition does not
+— checked on 2026-09-26, it leaves Aksai Chin, Gilgit and Muzaffarabad outside India. For a
+Government of India programme the relaxed rule widens *who may publish* the outline, never *what
+it may show*; a commercially available map with the wrong depiction would still be wrong.
+
+**The gate** is P8.1's design, kept, with its source test replaced by a depiction test.
+`data/GEO_MANIFEST.json` records the source URL and its checksum, the licence, the retrieval
+time, the vendored file's checksum and its bounds; `test_geo_manifest.py` asserts the checksum
+(proven to fail on a one-byte change), the India point-of-view source, the extent, and **the
+depiction by place**: Aksai Chin, Gilgit, Muzaffarabad, Tawang, New Delhi, Port Blair and Kavaratti
+inside; Lahore, Kathmandu, Dhaka and Colombo outside. Run against the default edition, that test
+fails on exactly the three places the default edition moves.
+
+**The file** is GeoJSON at `frontend/src/lib/map/india.geo.json`, not P8.1's TopoJSON under
+`data/geo/`: the frontend image builds from `frontend/` alone, so the file must live inside it, and
+GeoJSON needs no decoding library, so no dependency is added. `scripts/vendor_india_boundary.py`
+produces it from the downloaded source: India's feature, unchanged except for coordinates rounded
+to three decimal places (about 110 m, finer than the 1:10m source and than any zoom the map
+allows) and the consecutive duplicate points that rounding creates. No ring was lost.
+
+**The map** draws a faint land tint, clips the catchment cells to the outline (they previously ran
+into the sea and across borders), and strokes a hairline boundary above them; the caption credits
+the source. It remains the only border drawn: no state boundaries.
+
+**Consequences.** The README's limitation about the missing outline is removed. The outline is
+committed and fetched from nowhere at run time, so ADR-0086's offline property is unchanged.

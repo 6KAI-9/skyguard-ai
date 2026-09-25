@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catchmentCells, createProjection, graticule, INDIA_EXTENT } from "./geometry";
+import { catchmentCells, createProjection, graticule, INDIA_EXTENT, INDIA_OUTLINE, outlinePath } from "./geometry";
 
 describe("createProjection", () => {
   const { project } = createProjection(800, 900);
@@ -58,5 +58,38 @@ describe("catchmentCells", () => {
 
   it("draws nothing for an empty network rather than throwing", () => {
     expect(catchmentCells([], 800, 900)).toEqual([]);
+  });
+});
+
+describe("outlinePath", () => {
+  const { project } = createProjection(800, 900);
+  const square = {
+    type: "MultiPolygon" as const,
+    coordinates: [
+      [[[70, 20], [71, 20], [71, 21], [70, 20]]],
+      [[[80, 10], [81, 10], [81, 11], [80, 10]], [[80.2, 10.2], [80.4, 10.2], [80.4, 10.4], [80.2, 10.2]]],
+    ],
+  };
+
+  it("draws one closed subpath per ring, holes included, through the map's projection", () => {
+    const path = outlinePath(square, project);
+    expect(path.match(/M/g)).toHaveLength(3);
+    expect(path.match(/Z/g)).toHaveLength(3);
+    const [x, y] = project(70, 20);
+    expect(path.startsWith(`M${x.toFixed(1)},${y.toFixed(1)}`)).toBe(true);
+  });
+});
+
+describe("INDIA_OUTLINE", () => {
+  it("is the vendored India feature, inside the map's extent", () => {
+    expect(INDIA_OUTLINE.properties.name).toBe("India");
+    const points = INDIA_OUTLINE.geometry.coordinates.flat(2);
+    expect(points.length).toBeGreaterThan(1000);
+    for (const [lon, lat] of points) {
+      expect(lon).toBeGreaterThanOrEqual(INDIA_EXTENT.west);
+      expect(lon).toBeLessThanOrEqual(INDIA_EXTENT.east);
+      expect(lat).toBeGreaterThanOrEqual(INDIA_EXTENT.south);
+      expect(lat).toBeLessThanOrEqual(INDIA_EXTENT.north);
+    }
   });
 });

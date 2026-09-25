@@ -16,8 +16,11 @@
  *
  * The camera pans by drag and zooms by wheel or by the controls, on springs so
  * it settles rather than stopping dead; under reduced motion it moves directly
- * and the reveal is off. No national outline is drawn until an officially
- * approved one is vendored.
+ * and the reveal is off.
+ *
+ * India's outline (ADR-0087) is vendored from Natural Earth's India point-of-view
+ * edition: a faint land tint beneath the cells, the cells clipped to it, and a
+ * hairline boundary above them. It is the only border drawn.
  */
 import {
   motion,
@@ -28,7 +31,13 @@ import {
 } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { StationSummary } from "@/lib/api/client";
-import { catchmentCells, createProjection, graticule } from "@/lib/map/geometry";
+import {
+  catchmentCells,
+  createProjection,
+  graticule,
+  INDIA_OUTLINE,
+  outlinePath,
+} from "@/lib/map/geometry";
 import { toStationState } from "@/lib/state/severity";
 import type { StationState } from "@/components/state/Figure";
 import { StationMarker } from "./StationMarker";
@@ -50,6 +59,8 @@ const TINT: Record<StationState, string> = {
 
 const { project } = createProjection(WIDTH, HEIGHT);
 const DOTS = graticule(1).map(({ lon, lat }) => project(lon, lat));
+/** Projected once: the outline never moves in viewBox space, only the camera does. */
+const OUTLINE = outlinePath(INDIA_OUTLINE.geometry, project);
 
 export function NetworkMap({ stations }: { stations: readonly StationSummary[] }) {
   const reducedMotion = useReducedMotion() ?? false;
@@ -156,6 +167,9 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
             <stop offset="0%" stopColor="var(--sg-text)" />
             <stop offset="100%" stopColor="var(--sg-stage)" />
           </radialGradient>
+          <clipPath id="sg-india">
+            <path d={OUTLINE} clipRule="evenodd" />
+          </clipPath>
           <mask id="sg-reveal" maskUnits="userSpaceOnUse">
             {cursor ? (
               <circle cx={cursor[0]} cy={cursor[1]} r={REVEAL_RADIUS / zoom} fill="url(#sg-reveal-falloff)" />
@@ -171,7 +185,15 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
             transformOrigin: "0px 0px",
           }}
         >
-          <g aria-hidden="true" pointerEvents="none">
+          <path
+            aria-hidden="true"
+            pointerEvents="none"
+            d={OUTLINE}
+            fillRule="evenodd"
+            fill="var(--sg-text)"
+            fillOpacity={0.03}
+          />
+          <g aria-hidden="true" pointerEvents="none" clipPath="url(#sg-india)">
             {cells.map((path, i) => {
               const { station, state } = placed[i];
               return (
@@ -187,6 +209,17 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
               );
             })}
           </g>
+          <path
+            data-outline
+            aria-hidden="true"
+            pointerEvents="none"
+            d={OUTLINE}
+            fillRule="evenodd"
+            fill="none"
+            stroke="var(--sg-rule-strong)"
+            strokeWidth={1.2 / zoom}
+            strokeLinejoin="round"
+          />
 
           <g aria-hidden="true" pointerEvents="none" fill="var(--sg-rule-strong)" opacity={0.35}>
             {DOTS.map(([dx, dy]) => (
@@ -230,8 +263,8 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
       </div>
 
       <figcaption className="px-4 pb-3 text-xs text-muted">
-        Cells show the area each station speaks for. The national outline is withheld until an
-        officially approved source is vendored.
+        Cells show the area each station speaks for. Boundary: Natural Earth, India point-of-view
+        edition (public domain).
       </figcaption>
     </figure>
   );
