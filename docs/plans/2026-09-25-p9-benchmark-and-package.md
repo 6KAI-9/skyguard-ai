@@ -330,12 +330,12 @@ exit code. Requires Docker Desktop running (it was not on 2026-09-25).
 
 **Files:** Modify: `README.md`
 
-- [ ] **Step 1:** Rewrite around what a judge does first: what SkyGuard is (one paragraph from CLAUDE.md
+- [x] **Step 1:** Rewrite around what a judge does first: what SkyGuard is (one paragraph from CLAUDE.md
 "What this is"), how to run it (Task 4's exact steps), the five pages, FaultLab, and **where the numbers
 are** — a link to `docs/BENCHMARKS.md`, never a copied number. A **Limitations** section leads with
 ADR-0085 (isolated temperature and pressure offsets) in words, then the India boundary deferral
 (ADR-0078). Wording rules: "aligned with WMO-No.8 principles", never "WMO-compliant"; trust score is
 "a product-level reliability index".
-- [ ] **Step 2:** `uv run python scripts/check_number_provenance.py README.md` → exit 0.
+- [x] **Step 2:** `uv run python scripts/check_number_provenance.py README.md` → exit 0.
 - [ ] **Step 3:** Commit; tick STATE; run `make ci` (Docker up) → exit 0; then the phase gate from
 Task 4 Step 5 → exit 0; tag `phase-9-green` with the gate command in the message.

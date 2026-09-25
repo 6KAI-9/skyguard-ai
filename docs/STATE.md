@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 8 of 9 items.** P9.0 came
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 9 of 9 items; the phase gate remains.** P9.0 came
 first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
 the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
 scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
@@ -52,7 +52,10 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
       inside, `pypi.org` unreachable, and the stream still ingesting. The client bundle and the
       rendered page load nothing from another origin (the scan finds only namespace strings,
       error-doc links and a licence string).
-- [ ] **README** (§17.2).
+- [x] **README** (§17.2). Written around what a judge does first: what SkyGuard is, the run steps
+      the clean-clone gate proved, the five pages, where the numbers are (a link to
+      `BENCHMARKS.md`, no number copied), and Limitations leading with ADR-0085, then ADR-0078.
+      `check_number_provenance.py README.md` exit 0.
 
 The phase before it:
 
@@ -2335,7 +2338,8 @@ exercised. Flag it to the human when it arrives.
 **Current (2026-09-25): P9 is open, 8 of 9.** The single benchmark run is done (`make bench-all`
 at `929cf7c`, exit 0) and `docs/BENCHMARKS.md` is generated from it. Packaging is done
 (ADR-0086): a clean clone comes up with `docker compose up --build`, and runs with no route to
-the internet. **Next is the README** (plan Task 5), then `make ci` and the phase gate.
+the internet. The README is written. **Next is `make ci` and the phase gate** (the clean-clone
+run from the final commit), then the `phase-9-green` tag.
 
 *Earlier, same day:* P9.0 is done (ADR-0083) and the isolated-offset
 measure is pre-registered, built and run (ADR-0084, ADR-0085). The human chose (2026-09-25) not to change
