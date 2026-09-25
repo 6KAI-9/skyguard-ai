@@ -30,6 +30,7 @@ import numpy.typing as npt
 import polars as pl
 from lightgbm import LGBMClassifier
 
+from app.engine.features.reference import REFERENCE_COLUMNS
 from app.schemas.common import RootCauseType
 
 __all__ = ["FAULT_CLASSES", "RootCauseModel", "model_columns"]
@@ -41,8 +42,9 @@ FAULT_CLASSES: tuple[str, ...] = tuple(
     member.value for member in RootCauseType if member is not RootCauseType.UNKNOWN
 )
 
-#: Never inputs, whatever their dtype (ADR-0045 decision 3).
-_EXCLUDED: frozenset[str] = frozenset({"station_id", "time"})
+#: Never inputs, whatever their dtype (ADR-0045 decision 3). Reference columns
+#: (ADR-0088) are Channel F's alone: reading them here would change stage 2.
+_EXCLUDED: frozenset[str] = frozenset({"station_id", "time", *REFERENCE_COLUMNS})
 
 
 def model_columns(frame: pl.DataFrame) -> list[str]:

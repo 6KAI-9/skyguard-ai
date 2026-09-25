@@ -62,7 +62,7 @@ from app.engine.channels.isolation import IsolationChannel  # noqa: E402
 from app.engine.channels.persistence import PersistenceChannel  # noqa: E402
 from app.engine.channels.statistical import StatisticalChannel  # noqa: E402
 from app.engine.channels.temporal import TemporalChannel  # noqa: E402
-from app.engine.features import build_features  # noqa: E402
+from app.engine.features import build_features, with_reanalysis  # noqa: E402
 from app.eval.baselines import select_threshold  # noqa: E402
 from app.eval.harness import (  # noqa: E402
     BENCHMARK_SEED,
@@ -161,8 +161,25 @@ def features_for(parquet: Path) -> pl.DataFrame:
     call either -- every lag, rolling window and tendency is defined by the row's
     neighbours, so removing or skipping a row would silently change the meaning
     of every feature after it.
+
+    The ERA5 reference (ADR-0088) is joined last, by time: a column only Channel
+    F reads, so every other channel sees exactly the frame it saw before.
     """
-    return build_features(on_regular_hourly_grid(pl.read_parquet(parquet)))
+    observations = on_regular_hourly_grid(pl.read_parquet(parquet))
+    station = observations["station_id"].drop_nulls()[0]
+    return with_reanalysis(build_features(observations), reference_for(station))
+
+
+#: ADR-0088: ERA5 references, vendored by `make data-era5`.
+REFERENCE_DIR = Path("data/era5")
+
+
+def reference_for(station_id: str) -> pl.DataFrame:
+    """One station's vendored ERA5 pressure; refused rather than scored without."""
+    path = REFERENCE_DIR / f"{station_id}.parquet"
+    if not path.exists():
+        raise FileNotFoundError(f"no ERA5 reference at {path}; run 'make data-era5'")
+    return pl.read_parquet(path)
 
 
 def fit_channels(raw_dir: Path, stations: list[str]) -> dict[str, dict[str, Channel]]:

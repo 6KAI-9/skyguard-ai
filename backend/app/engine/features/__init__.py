@@ -37,6 +37,7 @@ from app.engine.features.context import (
 )
 from app.engine.features.cyclic import add_cyclic_time
 from app.engine.features.derive import DERIVED_COLUMNS, MEASURED_COLUMNS, add_derived
+from app.engine.features.reference import REFERENCE_COLUMN, REFERENCE_COLUMNS, with_reanalysis
 from app.engine.features.rolling import (
     ROLLING_STATISTICS,
     ROLLING_WINDOWS_HOURS,
@@ -61,6 +62,8 @@ __all__ = [
     "LAG_HOURS",
     "MEASURED_COLUMNS",
     "MINIMUM_CLIMATOLOGY_SAMPLES",
+    "REFERENCE_COLUMN",
+    "REFERENCE_COLUMNS",
     "ROLLING_STATISTICS",
     "ROLLING_WINDOWS_HOURS",
     "add_climatology_z",
@@ -76,6 +79,7 @@ __all__ = [
     "feature_columns",
     "minimum_samples",
     "require_regular_hourly_grid",
+    "with_reanalysis",
 ]
 
 #: Columns that identify an observation rather than describe it. Everything else
@@ -139,8 +143,13 @@ def feature_columns(frame: pl.DataFrame) -> list[str]:
         frame: A frame returned by `build_features`.
 
     Returns:
-        Every column except `IDENTITY_COLUMNS`. Kept in one place so a model, a
-        benchmark and an ablation cannot disagree about what the feature matrix
-        is.
+        Every column except `IDENTITY_COLUMNS` and `REFERENCE_COLUMNS` (ADR-0088:
+        a reference describes the atmosphere, not the instrument, and is read by
+        Channel F alone). Kept in one place so a model, a benchmark and an
+        ablation cannot disagree about what the feature matrix is.
     """
-    return [column for column in frame.columns if column not in IDENTITY_COLUMNS]
+    return [
+        column
+        for column in frame.columns
+        if column not in IDENTITY_COLUMNS and column not in REFERENCE_COLUMNS
+    ]
