@@ -310,19 +310,19 @@ bundle (which now carries station histories), `data/demo/`, the station seed and
 without the raw record. And `docker compose up --build` pulls base images and packages, so "no
 network" can only mean at **run** time unless images and caches are pre-pulled.
 
-- [ ] **Step 1: Ask the human** (AskUserQuestion): how the bundle ships (Git LFS, committed plainly,
+- [x] **Step 1: Ask the human** (AskUserQuestion): how the bundle ships (Git LFS, committed plainly,
 or built by `make train` before `compose up` with `data/raw` vendored), and whether the gate's "no
 network" means at run time or at build time too.
-- [ ] **Step 2: Record the answer as ADR-0086.**
-- [ ] **Step 3: Write the failing test** — extend `backend/tests/integration/test_compose_topology.py`
+- [x] **Step 2: Record the answer as ADR-0086.**
+- [x] **Step 3: Write the failing test** — extend `backend/tests/integration/test_compose_topology.py`
 with an assertion matching the decision (for a shipped bundle: the backend service mounts or copies
 `models/current` and sets `SKYGUARD_MODEL_DIR`; the simulator source is `data/demo/AWS-001-2024.parquet`).
-- [ ] **Step 4: Implement** the compose/Dockerfile change the ADR names; `make docker-build` exit 0.
-- [ ] **Step 5: The gate** — `git clone` the repo into a scratch directory, follow only the README's
+- [x] **Step 4: Implement** the compose/Dockerfile change the ADR names; `make docker-build` exit 0.
+- [x] **Step 5: The gate** — `git clone` the repo into a scratch directory, follow only the README's
 steps, `docker compose up --build --wait`, then `curl localhost:8000/health` and
 `curl localhost:8000/api/v1/health` (expect `"ready": true`) and the frontend port 200. Capture every
 exit code. Requires Docker Desktop running (it was not on 2026-09-25).
-- [ ] **Step 6: Commit** and tick STATE.
+- [x] **Step 6: Commit** and tick STATE.
 
 ---
 

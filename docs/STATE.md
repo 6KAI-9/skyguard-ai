@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 7 of 9 items.** P9.0 came
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 8 of 9 items.** P9.0 came
 first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
 the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
 scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
@@ -44,8 +44,14 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
       number-provenance check exit 0 afterwards. The retrain reproduced the isolated-offset results
       exactly, so ADR-0085 stands; the ladder now scores the complete hourly grid (open item 10).
       Nothing was tuned between run and report.
-- [ ] **`docker compose up --build` on a clean clone with no network** — the bundle now also
-      carries station histories, which bears on open item 17 (bundle size).
+- [x] **`docker compose up --build` on a clean clone with no network** (ADR-0086). From a fresh
+      `git clone` of `b65c84c`: `docker compose up --build --wait` exit 0; `/health` 200;
+      `/api/v1/health` `"ready": true` with 9 stations seeded and bundle `skyguard-482d1f57cf22`
+      loaded; frontend 200; the stream ingesting. Then again on `docker-compose.offline.yml`'s
+      internal-only network: all three services healthy, readiness true and the page 200 from
+      inside, `pypi.org` unreachable, and the stream still ingesting. The client bundle and the
+      rendered page load nothing from another origin (the scan finds only namespace strings,
+      error-doc links and a licence string).
 - [ ] **README** (§17.2).
 
 The phase before it:
@@ -2326,10 +2332,10 @@ exercised. Flag it to the human when it arrives.
 
 ## Next action
 
-**Current (2026-09-25): P9 is open, 7 of 9.** The single benchmark run is done (`make bench-all`
-at `929cf7c`, exit 0) and `docs/BENCHMARKS.md` is generated from it. **Next is packaging**: the
-human chose (2026-09-25) to commit the measured bundle and require no network at run time
-(ADR-0086), then the clean-clone gate, then the README.
+**Current (2026-09-25): P9 is open, 8 of 9.** The single benchmark run is done (`make bench-all`
+at `929cf7c`, exit 0) and `docs/BENCHMARKS.md` is generated from it. Packaging is done
+(ADR-0086): a clean clone comes up with `docker compose up --build`, and runs with no route to
+the internet. **Next is the README** (plan Task 5), then `make ci` and the phase gate.
 
 *Earlier, same day:* P9.0 is done (ADR-0083) and the isolated-offset
 measure is pre-registered, built and run (ADR-0084, ADR-0085). The human chose (2026-09-25) not to change
@@ -2807,7 +2813,11 @@ repeating that with its own deadline would be the same failure twice.
    adopt either only on that evidence, with an ADR. It also bears on §13.4: a corrector weaker than
    persistence would lose to the named baselines. **Owner: ML Core. Due: before P6's corrector.**
 
-17. **The model bundle is large, and P9's gate is a clean clone with no network** (ADR-0050). The
+17. ~~**The model bundle is large, and P9's gate is a clean clone with no network**~~ **DONE**
+   (ADR-0086, human decision 2026-09-25): the measured bundle is committed through a two-file
+   exception and baked into the image; "no network" means at run time. The staleness guard does
+   not fire in the container because the image installs from `uv.lock` — proven by the clean-clone
+   gate. The original entry, as written: (ADR-0050). The
    LightGBM boosters dominate it. `docker compose up --build` must work offline on a fresh clone, so
    either the image ships a bundle or it builds one at image-build time — the first bloats the image
    and pins it to the library versions that wrote it (ADR-0049's staleness guard would then fire
