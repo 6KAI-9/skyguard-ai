@@ -1,0 +1,115 @@
+{
+  "source": "https://archive-api.open-meteo.com/v1/archive",
+  "licence": "ERA5 (Copernicus C3S) via Open-Meteo, CC BY 4.0 - cite Hersbach et al. (2020) and open-meteo.com",
+  "retrieved_at": "2026-09-25T21:52:56+00:00",
+  "stations": {
+    "AWS-001": {
+      "path": "data/era5/AWS-001.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=28.5665&longitude=77.1031&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "1cedabea6bbca6ad3dfb0f39c419b6a5e835e6e2034c30b84276f7f808a2747a",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": 0.5,
+        "robust_spread_hpa": 0.7413,
+        "near_identical_fraction": 0.04004106776180698
+      }
+    },
+    "AWS-002": {
+      "path": "data/era5/AWS-002.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=19.0887&longitude=72.8679&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "10e6e909db9c6e5cb61f18a0415670769d12084e5dc1a2e054754c6248b7788c",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": -0.39999999999997726,
+        "robust_spread_hpa": 0.44477999999993256,
+        "near_identical_fraction": 0.06530914898471367
+      }
+    },
+    "AWS-003": {
+      "path": "data/era5/AWS-003.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=12.9941&longitude=80.1709&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "6478d614dafbb0de1f3e2c95fea9fde8b08b84df09a7fd697176f964220eb182",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": -0.39999999999997726,
+        "robust_spread_hpa": 0.5930399999999663,
+        "near_identical_fraction": 0.0629420488250057
+      }
+    },
+    "AWS-004": {
+      "path": "data/era5/AWS-004.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=22.6547&longitude=88.4467&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "b404eeac38bde62dcbc00aea626902320c9641180d6d97cc41498e2128244c4a",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": -0.5,
+        "robust_spread_hpa": 0.5930399999999663,
+        "near_identical_fraction": 0.053102897558749716
+      }
+    },
+    "AWS-005": {
+      "path": "data/era5/AWS-005.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=12.95&longitude=77.6683&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "55f6e0f4aa07694a979739411b7c9b7704d65d0f259f8c9a5e4342f9dcc266aa",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": 2.5,
+        "robust_spread_hpa": 1.334339999999966,
+        "near_identical_fraction": 0.002081907369381702
+      }
+    },
+    "AWS-006": {
+      "path": "data/era5/AWS-006.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=21.0922&longitude=79.0472&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "dada764c12d5382088da5a9f89f99d35e96caa396a0264ffc952b33e9009663a",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": 1.1000000000000227,
+        "robust_spread_hpa": 0.8895600000000337,
+        "near_identical_fraction": 0.014687428701802419
+      }
+    },
+    "AWS-007": {
+      "path": "data/era5/AWS-007.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=8.4821&longitude=76.92&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "54cea1b379b531f3f33f9219cc62ec40e602da5ac83f609c246982e4ea8854ee",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": -0.6000000000000227,
+        "robust_spread_hpa": 0.44477999999993256,
+        "near_identical_fraction": 0.03476500114077116
+      }
+    },
+    "AWS-008": {
+      "path": "data/era5/AWS-008.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=33.9871&longitude=74.7742&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "4d1bbb07e49df3a65cf53dc108d85088f8772137ca604641795c3b220d52395a",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35028,
+        "median_hpa": -0.0999999999999659,
+        "robust_spread_hpa": 3.2617200000001514,
+        "near_identical_fraction": 0.011447984469567204
+      }
+    },
+    "AWS-009": {
+      "path": "data/era5/AWS-009.parquet",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=23.0672&longitude=72.6347&start_date=2021-01-01&end_date=2024-12-31&hourly=pressure_msl&models=era5&timezone=GMT",
+      "sha256": "08eadfcbf3e55d56928b3d7e6bf18d32ff276363db462dc92c7d5b552e01d03f",
+      "rows": 35064,
+      "agreement": {
+        "rows": 35064,
+        "median_hpa": -0.39999999999997726,
+        "robust_spread_hpa": 0.4447800000001011,
+        "near_identical_fraction": 0.06724845995893224
+      }
+    }
+  }
+}

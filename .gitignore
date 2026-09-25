@@ -5,6 +5,8 @@ data/processed/
 # The NOAA ISD validation set (§6.1 source 2). Same rule as data/raw/: the
 # bytes are reproducible from data/ISD_MANIFEST.json, which is committed.
 data/isd/
+# ERA5 references (ADR-0088). Reproducible from data/ERA5_MANIFEST.json, which is committed.
+data/era5/
 
 # FaultLab suites (section 9.3). Byte-reproducible from their seeds, so the
 # parquet is ignored while MANIFEST.json, HOLDOUT.json and test/SEAL.json --

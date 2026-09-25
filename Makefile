@@ -19,7 +19,7 @@ UV := uv
 .DEFAULT_GOAL := help
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
         provenance contract contract-verify frontend-contract-verify ci ci-python frontend-lint frontend-build frontend-smoke \
-        docker-build data data-isd data-verify data-profile faultlab faultlab-verify bench-baselines \
+        docker-build data data-isd data-era5 data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-guard bench-offsets bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
         bench-report bench-all train migrate seed hooks clean
 
@@ -195,9 +195,15 @@ data-isd:  ## P1 — acquire the NOAA ISD validation set (§6.1 source 2, §14.4
 		--out-dir data/isd --manifest data/ISD_MANIFEST.json \
 		--start-year $(ISD_START_YEAR) --end-year $(ISD_END_YEAR)
 
-data-verify:  ## P1 gate — checksums against both manifests
+## §6.1 source 3 — ERA5 mean-sea-level pressure at each station, the reference
+## Channel F reads (ADR-0088). Development time only: the served bundle carries it.
+data-era5:  ## ADR-0088 - fetch and vendor ERA5 pressure at each station (development time only)
+	$(UV) run python scripts/fetch_era5.py
+
+data-verify:  ## P1 gate — checksums against every data manifest
 	$(UV) run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
 	$(UV) run python scripts/verify_data.py --manifest data/ISD_MANIFEST.json --data-dir data/isd
+	$(UV) run python scripts/fetch_era5.py --verify
 
 data-profile:  ## Regenerate both data profiles (§6.3; GENERATED, never hand-edit)
 	$(UV) run python scripts/profile_data.py --data-dir data/raw --manifest data/MANIFEST.json --out docs/DATA_PROFILE.md

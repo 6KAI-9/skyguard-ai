@@ -138,6 +138,28 @@ alongside it so the derivation stays auditable.
 and left out. A generated series carries no NOAA flags, so falling back would manufacture a
 "validation set" labelled by us and present it as external corroboration.
 
+## Reference source — ERA5 via Open-Meteo (§6.1 source 3, ADR-0088)
+
+Hourly ERA5 **mean-sea-level pressure** at each station's coordinates, from Open-Meteo's
+archive API (`models=era5`, `hourly=pressure_msl`, `timezone=GMT`, no key), for the same
+2021–2024 span as `data/raw/`. It is the reference Channel F compares station pressure against;
+it is never an input to any other channel or model. Fetched once at development time by
+`make data-era5` into `data/era5/` (gitignored) with `data/ERA5_MANIFEST.json` (committed);
+the demo never fetches, because the served bundle carries the reference (ADR-0086).
+
+**Licence:** ERA5 is Copernicus Climate Change Service data; Open-Meteo redistributes it under
+CC BY 4.0. Cite Hersbach et al. (2020), *The ERA5 global reanalysis*, and open-meteo.com.
+
+**Agreement with the station record** is recorded per station in the manifest's `agreement`
+block — the median and robust spread of station minus ERA5, and the share of near-identical
+rows. Read on 2026-09-26: the timezone is right at every station (shifting ERA5 by five or six
+hours widens the spread everywhere); no station's pressure looks copied from a model; the
+low-lying stations agree closely. The two elevated stations do not, for a known reason:
+reducing a high station's pressure to sea level depends on temperature, so **AWS-005
+(Bangalore)** carries a steady offset with a strong daily cycle, and **AWS-008 (Srinagar)** a
+seasonal one. Channel F learns a bias per hour of day, which absorbs the first but not the
+second, so Channel F is expected to be less sensitive at Srinagar.
+
 ## Known data-quality notes
 
 The raw vendored files are stored exactly as acquired — append-only in spirit, never modified
