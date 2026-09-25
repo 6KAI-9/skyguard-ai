@@ -2713,7 +2713,10 @@ repeating that with its own deadline would be the same failure twice.
    revise it against the vendored network (§6.2) — with an ADR, since it is part of the frozen
    surface.
 
-10. **The ladder and the channel runner disagree by a few dozen rows on one station.** The channel
+10. ~~**The ladder and the channel runner disagree by a few dozen rows on one station.**~~ **DONE**
+   (P9 Task 1): `bench_baselines._score_suite` now reads each suite through `on_regular_hourly_grid`,
+   pinned by `backend/tests/unit/test_bench_baselines.py`. `BENCHMARKS.md` still owes the sentence
+   saying so (P9 Task 2). The original entry, as written: The channel
    runner regularises the hourly grid (ADR-0022); the ladder does not, because aligning it would
    change numbers already committed. The added rows are unobserved, so precision, recall, F1 and
    average precision are untouched and only clean-row counts shift very slightly — but the two

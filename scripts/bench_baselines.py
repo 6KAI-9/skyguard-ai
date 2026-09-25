@@ -40,6 +40,7 @@ from app.eval.harness import (  # noqa: E402
     BENCHMARK_SEED,
     evaluate,
     load_holdout,
+    on_regular_hourly_grid,
     provenance,
     stations_in,
 )
@@ -81,7 +82,8 @@ def _score_suite(
     times_per_station: list[pl.Series] = []
 
     for station in stations:
-        observations = pl.read_parquet(suite_dir / f"{station}.parquet")
+        # STATE item 10: the same complete hourly grid bench_channels scores.
+        observations = on_regular_hourly_grid(pl.read_parquet(suite_dir / f"{station}.parquet"))
         labels = pl.read_parquet(suite_dir / f"{station}.labels.parquet")
         scores.append(rung.score(observations, BENCHMARK_SEED))
         truths.append(faulted_row_mask(observations["time"], labels))

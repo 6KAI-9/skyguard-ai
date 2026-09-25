@@ -54,7 +54,7 @@ station. "Align both at the single P9 benchmark run."
 - Consumes: `app.eval.harness.on_regular_hourly_grid(pl.DataFrame) -> pl.DataFrame`, `app.eval.baselines.Rung`.
 - Produces: unchanged `_score_suite` signature.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """STATE item 10: the ladder and the channel runner score the same hourly grid."""
@@ -103,23 +103,23 @@ def test_a_gapped_station_is_scored_on_the_complete_grid(tmp_path: Path) -> None
     assert rows_seen == [48]
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 Run: `uv run pytest backend/tests/unit/test_bench_baselines.py -q`
 Expected: FAIL, `assert [45] == [48]`.
 
-- [ ] **Step 3: Regularise the grid**
+- [x] **Step 3: Regularise the grid**
 
 In `_score_suite` replace `observations = pl.read_parquet(suite_dir / f"{station}.parquet")` with
 `observations = on_regular_hourly_grid(pl.read_parquet(suite_dir / f"{station}.parquet"))` and add
 `on_regular_hourly_grid` to the existing `app.eval.harness` import. Add a one-line comment citing
 STATE item 10.
 
-- [ ] **Step 4: Run it and watch it pass**
+- [x] **Step 4: Run it and watch it pass**
 
 Run: `uv run pytest backend/tests/unit/test_bench_baselines.py -q` → PASS.
 
-- [ ] **Step 5: Commit** — `fix: the ladder scores the complete hourly grid, as the channel runner does`; tick STATE item 10.
+- [x] **Step 5: Commit** — `fix: the ladder scores the complete hourly grid, as the channel runner does`; tick STATE item 10.
 
 ---
 
