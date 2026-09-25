@@ -277,7 +277,7 @@ is the feature; record it in the commit message.
 - Modify: `Makefile` (a `bench-all` target and its `.PHONY` entry)
 - Produces: one results file per kind in `benchmarks/results/`, `docs/BENCHMARKS.md`, `docs/figures/*.svg`
 
-- [ ] **Step 1: Add `bench-all`** — refuses on a dirty tree, verifies the seals, retrains, runs every benchmark, reports:
+- [x] **Step 1: Add `bench-all`** — refuses on a dirty tree, verifies the seals, retrains, runs every benchmark, reports:
 
 ```make
 bench-all:  ## P9 — the single run: every benchmark at one clean commit, then the report
@@ -287,16 +287,16 @@ bench-all:  ## P9 — the single run: every benchmark at one clean commit, then 
 	$(MAKE) bench-report
 ```
 
-- [ ] **Step 2: Prove the guard** — touch an untracked file, run `make bench-all`, expect exit 1 with the message; delete the file.
+- [x] **Step 2: Prove the guard** — touch an untracked file, run `make bench-all`, expect exit 1 with the message; delete the file.
 
-- [ ] **Step 3: Commit the target**, then run `make bench-all` from the clean tree. Capture exit code.
+- [x] **Step 3: Commit the target**, then run `make bench-all` from the clean tree. Capture exit code.
 Expected: 0. If a benchmark fails, stop: that is a defect, diagnose it with superpowers:systematic-debugging before anything is re-run.
 
-- [ ] **Step 4: Verify** — `make faultlab-verify` still exits 0 (the seal is unchanged);
+- [x] **Step 4: Verify** — `make faultlab-verify` still exits 0 (the seal is unchanged);
 `uv run python scripts/check_number_provenance.py` exits 0; open `docs/BENCHMARKS.md` and confirm
 line 1 is the generated marker and the provenance table names one SHA.
 
-- [ ] **Step 5: Commit** — `docs: P9's single benchmark run - every result from <sha>, BENCHMARKS.md generated`,
+- [x] **Step 5: Commit** — `docs: P9's single benchmark run - every result from <sha>, BENCHMARKS.md generated`,
 with the results, `docs/BENCHMARKS.md` and `docs/figures/`. Tick the STATE item.
 
 ---

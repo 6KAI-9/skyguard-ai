@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 484" role="img" aria-label="Isolated calibration offsets: detection beside chance">
+<style>text{fill:currentColor;font:12px system-ui,sans-serif}.title{font-weight:600;font-size:13px}.bar{fill:currentColor;fill-opacity:.75}.bar.second{fill-opacity:.3}.axis{stroke:currentColor;stroke-opacity:.4}</style>
+<text class="title" x="0" y="16">Isolated calibration offsets: detection beside chance</text><text x="200" y="29">darker: detection rate; lighter: chance rate</text>
+<line class="axis" x1="200" y1="36" x2="200" y2="472"/>
+<text x="0" y="58.0">humidity gross</text>
+<rect class="bar first" x="200" y="40.0" width="302.2" height="14"/><text x="506.2" y="51.0">0.889</text>
+<rect class="bar second" x="200" y="54.0" width="12.6" height="14"/><text x="216.6" y="65.0">0.037</text>
+<text x="0" y="94.0">humidity mild</text>
+<rect class="bar first" x="200" y="76.0" width="100.7" height="14"/><text x="304.7" y="87.0">0.296</text>
+<rect class="bar second" x="200" y="90.0" width="12.6" height="14"/><text x="216.6" y="101.0">0.037</text>
+<text x="0" y="130.0">humidity moderate</text>
+<rect class="bar first" x="200" y="112.0" width="277.0" height="14"/><text x="481.0" y="123.0">0.815</text>
+<rect class="bar second" x="200" y="126.0" width="50.4" height="14"/><text x="254.4" y="137.0">0.148</text>
+<text x="0" y="166.0">humidity severe</text>
+<rect class="bar first" x="200" y="148.0" width="239.3" height="14"/><text x="443.3" y="159.0">0.704</text>
+<rect class="bar second" x="200" y="162.0" width="37.8" height="14"/><text x="241.8" y="173.0">0.111</text>
+<text x="0" y="202.0">pressure gross</text>
+<rect class="bar first" x="200" y="184.0" width="12.6" height="14"/><text x="216.6" y="195.0">0.037</text>
+<rect class="bar second" x="200" y="198.0" width="12.6" height="14"/><text x="216.6" y="209.0">0.037</text>
+<text x="0" y="238.0">pressure mild</text>
+<rect class="bar first" x="200" y="220.0" width="25.2" height="14"/><text x="229.2" y="231.0">0.074</text>
+<rect class="bar second" x="200" y="234.0" width="25.2" height="14"/><text x="229.2" y="245.0">0.074</text>
+<text x="0" y="274.0">pressure moderate</text>
+<rect class="bar first" x="200" y="256.0" width="25.2" height="14"/><text x="229.2" y="267.0">0.074</text>
+<rect class="bar second" x="200" y="270.0" width="25.2" height="14"/><text x="229.2" y="281.0">0.074</text>
+<text x="0" y="310.0">pressure severe</text>
+<rect class="bar first" x="200" y="292.0" width="25.2" height="14"/><text x="229.2" y="303.0">0.074</text>
+<rect class="bar second" x="200" y="306.0" width="25.2" height="14"/><text x="229.2" y="317.0">0.074</text>
+<text x="0" y="346.0">temperature gross</text>
+<rect class="bar first" x="200" y="328.0" width="75.6" height="14"/><text x="279.6" y="339.0">0.222</text>
+<rect class="bar second" x="200" y="342.0" width="25.2" height="14"/><text x="229.2" y="353.0">0.074</text>
+<text x="0" y="382.0">temperature mild</text>
+<rect class="bar first" x="200" y="364.0" width="63.0" height="14"/><text x="267.0" y="375.0">0.185</text>
+<rect class="bar second" x="200" y="378.0" width="63.0" height="14"/><text x="267.0" y="389.0">0.185</text>
+<text x="0" y="418.0">temperature moderate</text>
+<rect class="bar first" x="200" y="400.0" width="25.2" height="14"/><text x="229.2" y="411.0">0.074</text>
+<rect class="bar second" x="200" y="414.0" width="37.8" height="14"/><text x="241.8" y="425.0">0.111</text>
+<text x="0" y="454.0">temperature severe</text>
+<rect class="bar first" x="200" y="436.0" width="25.2" height="14"/><text x="229.2" y="447.0">0.074</text>
+<rect class="bar second" x="200" y="450.0" width="25.2" height="14"/><text x="229.2" y="461.0">0.074</text>
+</svg>

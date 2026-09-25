@@ -1,0 +1,4312 @@
+{
+  "kind": "holdout",
+  "roadmap_section": "14.1",
+  "generated_at": "2026-09-25T17:36:12.378431+00:00",
+  "git_sha": "929cf7c33edc5fca3a645d9a409783fcf782ba58",
+  "seed": 20260903,
+  "config_hash": "e58112e9046db1aded56497a359e8871ae4f71c1d87f399af509b57dcc1e14ee",
+  "dataset_manifest_sha256": "92f4c0bed5fcc5e1905b98549c7df875adc70dce51b81ce4f9b5888fe1f02040",
+  "scenario_suite_digest": "09c5ba9e6334daf8966923395bf97cff38718ec71da903e6ecea6cdbfd106ddc",
+  "fit_source": "data/raw (un-injected record)",
+  "selection_suite": "val",
+  "scoring_suite": "test",
+  "stations": [
+    "AWS-001",
+    "AWS-002",
+    "AWS-003",
+    "AWS-004",
+    "AWS-005",
+    "AWS-006",
+    "AWS-007",
+    "AWS-008",
+    "AWS-009"
+  ],
+  "hardware": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel | Windows-11-10.0.26200-SP0",
+  "python": "3.12.6",
+  "protocol": {
+    "split": "leave-one-station-out; every station is the unseen one exactly once",
+    "held_out": "the supervised and tuned layer only - fusion coefficients, operating point and lambda, re-derived from the training stations and applied unchanged",
+    "not_held_out": "the per-station channel fits, which use that station's own clean record and no labels at all; holding them out would measure a system nobody ships",
+    "comparison": "each station against itself under the shipping all-station layer, so the delta separates the cost of being unseen from the station being harder",
+    "no_retuning_on_the_held_out_station": true,
+    "deviation_from_14_1": "section 14.1's literal 7/2 assumes fifteen stations; with nine the answer would depend on which two of thirty-six pairs were picked (ADR-0038)"
+  },
+  "results": {
+    "fixed": {
+      "shipping_threshold": 0.41313797845470357,
+      "shipping_lambda": 0.0,
+      "by_station": {
+        "AWS-001": {
+          "unseen": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 413,
+              "false_positives": 653,
+              "false_negatives": 816,
+              "precision": 0.3874296435272045,
+              "recall": 0.3360455655004068,
+              "f1": 0.3599128540305011
+            },
+            "average_precision": 0.30222525997921157,
+            "false_alarm_rate_per_station_day": 0.4631890054677109,
+            "event": {
+              "events": 92,
+              "detected": 45,
+              "detection_rate": 0.4891304347826087,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 8.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 8,
+                  "detection_rate": 0.34782608695652173,
+                  "median_detection_delay_samples": 1.5
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 2.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 7.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 9.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 8,
+                  "detection_rate": 0.6666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 22,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.13010204081632654
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 413,
+              "false_positives": 653,
+              "false_negatives": 816,
+              "precision": 0.3874296435272045,
+              "recall": 0.3360455655004068,
+              "f1": 0.3599128540305011
+            },
+            "average_precision": 0.30222525997921157,
+            "false_alarm_rate_per_station_day": 0.4631890054677109,
+            "event": {
+              "events": 92,
+              "detected": 45,
+              "detection_rate": 0.4891304347826087,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 8.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 8,
+                  "detection_rate": 0.34782608695652173,
+                  "median_detection_delay_samples": 1.5
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 2.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 7.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 9.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 8,
+                  "detection_rate": 0.6666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 22,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.13010204081632654
+            }
+          },
+          "delta": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": 0.0
+          },
+          "fold_threshold": 0.41313797845470357,
+          "fold_lambda": 0.0
+        },
+        "AWS-002": {
+          "unseen": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 374,
+              "false_positives": 974,
+              "false_negatives": 854,
+              "precision": 0.2774480712166172,
+              "recall": 0.30456026058631924,
+              "f1": 0.29037267080745344
+            },
+            "average_precision": 0.22768527234790084,
+            "false_alarm_rate_per_station_day": 0.6908618039957443,
+            "event": {
+              "events": 92,
+              "detected": 45,
+              "detection_rate": 0.4891304347826087,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 5,
+                  "detection_rate": 0.21739130434782608,
+                  "median_detection_delay_samples": 7.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 1.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 5.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 9.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.20170454545454544
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 374,
+              "false_positives": 974,
+              "false_negatives": 854,
+              "precision": 0.2774480712166172,
+              "recall": 0.30456026058631924,
+              "f1": 0.29037267080745344
+            },
+            "average_precision": 0.22768527234790084,
+            "false_alarm_rate_per_station_day": 0.6908618039957443,
+            "event": {
+              "events": 92,
+              "detected": 45,
+              "detection_rate": 0.4891304347826087,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 5,
+                  "detection_rate": 0.21739130434782608,
+                  "median_detection_delay_samples": 7.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 1.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 5.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 9.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.20170454545454544
+            }
+          },
+          "delta": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": 0.0
+          },
+          "fold_threshold": 0.41313797845470357,
+          "fold_lambda": 0.0
+        },
+        "AWS-003": {
+          "unseen": {
+            "threshold": 0.3869411761210167,
+            "pointwise": {
+              "true_positives": 329,
+              "false_positives": 1620,
+              "false_negatives": 1174,
+              "precision": 0.16880451513596717,
+              "recall": 0.21889554224883567,
+              "f1": 0.1906141367323291
+            },
+            "average_precision": 0.14985689039247785,
+            "false_alarm_rate_per_station_day": 1.1584875301689461,
+            "event": {
+              "events": 92,
+              "detected": 53,
+              "detection_rate": 0.5760869565217391,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 0.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 10,
+                  "detection_rate": 0.43478260869565216,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 8,
+                  "detection_rate": 0.6666666666666666,
+                  "median_detection_delay_samples": 7.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 7.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 1,
+              "preservation_rate": 0.058823529411764705,
+              "observation_flag_rate": 0.25747863247863245
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 273,
+              "false_positives": 884,
+              "false_negatives": 1230,
+              "precision": 0.23595505617977527,
+              "recall": 0.18163672654690619,
+              "f1": 0.20526315789473684
+            },
+            "average_precision": 0.14985689039247785,
+            "false_alarm_rate_per_station_day": 0.6321623312773755,
+            "event": {
+              "events": 92,
+              "detected": 50,
+              "detection_rate": 0.5434782608695652,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 6,
+                  "detection_rate": 0.2608695652173913,
+                  "median_detection_delay_samples": 0.5
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 10,
+                  "detection_rate": 0.43478260869565216,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 16,
+                  "detection_rate": 0.6956521739130435,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 6.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 14.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 1,
+              "preservation_rate": 0.058823529411764705,
+              "observation_flag_rate": 0.16987179487179488
+            }
+          },
+          "delta": {
+            "precision": -0.0671505410438081,
+            "recall": 0.03725881570192949,
+            "f1": -0.014649021162407738,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": 0.5263251988915706
+          },
+          "fold_threshold": 0.3869411761210167,
+          "fold_lambda": 0.0
+        },
+        "AWS-004": {
+          "unseen": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 376,
+              "false_positives": 664,
+              "false_negatives": 852,
+              "precision": 0.36153846153846153,
+              "recall": 0.30618892508143325,
+              "f1": 0.3315696649029983
+            },
+            "average_precision": 0.2774488320685692,
+            "false_alarm_rate_per_station_day": 0.4709776569334437,
+            "event": {
+              "events": 92,
+              "detected": 41,
+              "detection_rate": 0.44565217391304346,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 16,
+                  "detection_rate": 0.6956521739130435,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 5.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 3.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 6.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 12.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 1.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 16,
+              "preserved": 1,
+              "preservation_rate": 0.0625,
+              "observation_flag_rate": 0.12612612612612611
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 376,
+              "false_positives": 664,
+              "false_negatives": 852,
+              "precision": 0.36153846153846153,
+              "recall": 0.30618892508143325,
+              "f1": 0.3315696649029983
+            },
+            "average_precision": 0.2774488320685692,
+            "false_alarm_rate_per_station_day": 0.4709776569334437,
+            "event": {
+              "events": 92,
+              "detected": 41,
+              "detection_rate": 0.44565217391304346,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 16,
+                  "detection_rate": 0.6956521739130435,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 5.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 3.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 6.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 12.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 1.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 16,
+              "preserved": 1,
+              "preservation_rate": 0.0625,
+              "observation_flag_rate": 0.12612612612612611
+            }
+          },
+          "delta": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": 0.0
+          },
+          "fold_threshold": 0.41313797845470357,
+          "fold_lambda": 0.0
+        },
+        "AWS-005": {
+          "unseen": {
+            "threshold": 0.41525616117660646,
+            "pointwise": {
+              "true_positives": 384,
+              "false_positives": 524,
+              "false_negatives": 845,
+              "precision": 0.42290748898678415,
+              "recall": 0.3124491456468674,
+              "f1": 0.3593823116518484
+            },
+            "average_precision": 0.2665311955779025,
+            "false_alarm_rate_per_station_day": 0.3716861238362642,
+            "event": {
+              "events": 92,
+              "detected": 39,
+              "detection_rate": 0.42391304347826086,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 15,
+                  "detection_rate": 0.6521739130434783,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 5,
+                  "detection_rate": 0.21739130434782608,
+                  "median_detection_delay_samples": 2.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 5.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 23.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 19,
+              "preserved": 1,
+              "preservation_rate": 0.05263157894736842,
+              "observation_flag_rate": 0.057926829268292686
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 387,
+              "false_positives": 540,
+              "false_negatives": 842,
+              "precision": 0.4174757281553398,
+              "recall": 0.3148901545972335,
+              "f1": 0.3589981447124304
+            },
+            "average_precision": 0.2665311955779025,
+            "false_alarm_rate_per_station_day": 0.38303531845721883,
+            "event": {
+              "events": 92,
+              "detected": 39,
+              "detection_rate": 0.42391304347826086,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 15,
+                  "detection_rate": 0.6521739130434783,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 5,
+                  "detection_rate": 0.21739130434782608,
+                  "median_detection_delay_samples": 2.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 5.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 23.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 19,
+              "preserved": 1,
+              "preservation_rate": 0.05263157894736842,
+              "observation_flag_rate": 0.059959349593495935
+            }
+          },
+          "delta": {
+            "precision": 0.0054317608314443655,
+            "recall": -0.0024410089503661414,
+            "f1": 0.00038416693941800695,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": -0.011349194620954628
+          },
+          "fold_threshold": 0.41525616117660646,
+          "fold_lambda": 0.0
+        },
+        "AWS-006": {
+          "unseen": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 414,
+              "false_positives": 703,
+              "false_negatives": 814,
+              "precision": 0.37063563115487913,
+              "recall": 0.33713355048859933,
+              "f1": 0.35309168443496797
+            },
+            "average_precision": 0.28021077548008844,
+            "false_alarm_rate_per_station_day": 0.4986405012412815,
+            "event": {
+              "events": 92,
+              "detected": 40,
+              "detection_rate": 0.43478260869565216,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 16,
+                  "detection_rate": 0.6956521739130435,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 6,
+                  "detection_rate": 0.2608695652173913,
+                  "median_detection_delay_samples": 9.5
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 6,
+                  "detection_rate": 0.2608695652173913,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 8.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 7.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 5.5
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 2,
+              "preservation_rate": 0.11764705882352941,
+              "observation_flag_rate": 0.10042735042735043
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 414,
+              "false_positives": 703,
+              "false_negatives": 814,
+              "precision": 0.37063563115487913,
+              "recall": 0.33713355048859933,
+              "f1": 0.35309168443496797
+            },
+            "average_precision": 0.28021077548008844,
+            "false_alarm_rate_per_station_day": 0.4986405012412815,
+            "event": {
+              "events": 92,
+              "detected": 40,
+              "detection_rate": 0.43478260869565216,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 16,
+                  "detection_rate": 0.6956521739130435,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 6,
+                  "detection_rate": 0.2608695652173913,
+                  "median_detection_delay_samples": 9.5
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 6,
+                  "detection_rate": 0.2608695652173913,
+                  "median_detection_delay_samples": 0.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 8.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 7.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 5.5
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 2,
+              "preservation_rate": 0.11764705882352941,
+              "observation_flag_rate": 0.10042735042735043
+            }
+          },
+          "delta": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": 0.0
+          },
+          "fold_threshold": 0.41313797845470357,
+          "fold_lambda": 0.0
+        },
+        "AWS-007": {
+          "unseen": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 150,
+              "false_positives": 551,
+              "false_negatives": 1396,
+              "precision": 0.21398002853067047,
+              "recall": 0.09702457956015524,
+              "f1": 0.13351134846461948
+            },
+            "average_precision": 0.08626712345172596,
+            "false_alarm_rate_per_station_day": 0.39453428008831076,
+            "event": {
+              "events": 92,
+              "detected": 39,
+              "detection_rate": 0.42391304347826086,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 16,
+                  "detection_rate": 0.6956521739130435,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 0.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 5.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.061224489795918366
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 150,
+              "false_positives": 551,
+              "false_negatives": 1396,
+              "precision": 0.21398002853067047,
+              "recall": 0.09702457956015524,
+              "f1": 0.13351134846461948
+            },
+            "average_precision": 0.08626712345172596,
+            "false_alarm_rate_per_station_day": 0.39453428008831076,
+            "event": {
+              "events": 92,
+              "detected": 39,
+              "detection_rate": 0.42391304347826086,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 16,
+                  "detection_rate": 0.6956521739130435,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 0.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 5.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.061224489795918366
+            }
+          },
+          "delta": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": 0.0
+          },
+          "fold_threshold": 0.41313797845470357,
+          "fold_lambda": 0.0
+        },
+        "AWS-008": {
+          "unseen": {
+            "threshold": 0.4132608439655643,
+            "pointwise": {
+              "true_positives": 77,
+              "false_positives": 920,
+              "false_negatives": 1151,
+              "precision": 0.07723169508525576,
+              "recall": 0.06270358306188925,
+              "f1": 0.06921348314606741
+            },
+            "average_precision": 0.052405030423752164,
+            "false_alarm_rate_per_station_day": 0.6525594041848919,
+            "event": {
+              "events": 92,
+              "detected": 28,
+              "detection_rate": 0.30434782608695654,
+              "median_detection_delay_samples": 4.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 3.5
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 21.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 4.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 5,
+                  "detection_rate": 0.21739130434782608,
+                  "median_detection_delay_samples": 4.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 26.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 7.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 4.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 2.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.19015151515151515
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 77,
+              "false_positives": 924,
+              "false_negatives": 1151,
+              "precision": 0.07692307692307693,
+              "recall": 0.06270358306188925,
+              "f1": 0.06908927770300584
+            },
+            "average_precision": 0.052405030423752164,
+            "false_alarm_rate_per_station_day": 0.6553966189856958,
+            "event": {
+              "events": 92,
+              "detected": 28,
+              "detection_rate": 0.30434782608695654,
+              "median_detection_delay_samples": 4.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 12,
+                  "detection_rate": 0.5217391304347826,
+                  "median_detection_delay_samples": 3.5
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 21.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 4.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 5,
+                  "detection_rate": 0.21739130434782608,
+                  "median_detection_delay_samples": 4.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 26.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 7.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 4.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 2.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 0,
+              "preservation_rate": 0.0,
+              "observation_flag_rate": 0.19015151515151515
+            }
+          },
+          "delta": {
+            "precision": 0.0003086181621788364,
+            "recall": 0.0,
+            "f1": 0.00012420544306157577,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": -0.0028372148008039
+          },
+          "fold_threshold": 0.4132608439655643,
+          "fold_lambda": 0.0
+        },
+        "AWS-009": {
+          "unseen": {
+            "threshold": 0.4131903208835775,
+            "pointwise": {
+              "true_positives": 214,
+              "false_positives": 764,
+              "false_negatives": 1289,
+              "precision": 0.21881390593047034,
+              "recall": 0.14238190286094476,
+              "f1": 0.1725110842402257
+            },
+            "average_precision": 0.10923875042520761,
+            "false_alarm_rate_per_station_day": 0.5463484401537498,
+            "event": {
+              "events": 92,
+              "detected": 46,
+              "detection_rate": 0.5,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 6,
+                  "detection_rate": 0.2608695652173913,
+                  "median_detection_delay_samples": 4.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 8,
+                  "detection_rate": 0.34782608695652173,
+                  "median_detection_delay_samples": 1.5
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 15,
+                  "detection_rate": 0.6521739130434783,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 2.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 5.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 4.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 26,
+              "preserved": 1,
+              "preservation_rate": 0.038461538461538464,
+              "observation_flag_rate": 0.10919540229885058
+            }
+          },
+          "shipping": {
+            "threshold": 0.41313797845470357,
+            "pointwise": {
+              "true_positives": 214,
+              "false_positives": 764,
+              "false_negatives": 1289,
+              "precision": 0.21881390593047034,
+              "recall": 0.14238190286094476,
+              "f1": 0.1725110842402257
+            },
+            "average_precision": 0.10923875042520761,
+            "false_alarm_rate_per_station_day": 0.5463484401537498,
+            "event": {
+              "events": 92,
+              "detected": 46,
+              "detection_rate": 0.5,
+              "median_detection_delay_samples": 0.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 0.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 6,
+                  "detection_rate": 0.2608695652173913,
+                  "median_detection_delay_samples": 4.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 8,
+                  "detection_rate": 0.34782608695652173,
+                  "median_detection_delay_samples": 1.5
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 15,
+                  "detection_rate": 0.6521739130434783,
+                  "median_detection_delay_samples": 0.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 2.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 5.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 4.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 4,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 26,
+              "preserved": 1,
+              "preservation_rate": 0.038461538461538464,
+              "observation_flag_rate": 0.10919540229885058
+            }
+          },
+          "delta": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "average_precision": 0.0,
+            "false_alarm_rate_per_station_day": 0.0
+          },
+          "fold_threshold": 0.4131903208835775,
+          "fold_lambda": 0.0
+        }
+      },
+      "pooled_shipping": {
+        "threshold": 0.41313797845470357,
+        "pointwise": {
+          "true_positives": 2678,
+          "false_positives": 6657,
+          "false_negatives": 9244,
+          "precision": 0.28687734333154796,
+          "recall": 0.22462674047978526,
+          "f1": 0.2519640588982453
+        },
+        "average_precision": 0.1761755564385667,
+        "false_alarm_rate_per_station_day": 0.5261514750340849,
+        "event": {
+          "events": 828,
+          "detected": 373,
+          "detection_rate": 0.4504830917874396,
+          "median_detection_delay_samples": 0.0,
+          "by_severity_band": {
+            "gross": {
+              "events": 207,
+              "detected": 146,
+              "detection_rate": 0.7053140096618358,
+              "median_detection_delay_samples": 0.0
+            },
+            "mild": {
+              "events": 207,
+              "detected": 47,
+              "detection_rate": 0.22705314009661837,
+              "median_detection_delay_samples": 3.0
+            },
+            "moderate": {
+              "events": 207,
+              "detected": 71,
+              "detection_rate": 0.34299516908212563,
+              "median_detection_delay_samples": 0.0
+            },
+            "severe": {
+              "events": 207,
+              "detected": 109,
+              "detection_rate": 0.5265700483091788,
+              "median_detection_delay_samples": 0.0
+            }
+          },
+          "by_fault_type": {
+            "CALIBRATION_OFFSET": {
+              "events": 108,
+              "detected": 108,
+              "detection_rate": 1.0,
+              "median_detection_delay_samples": 3.0
+            },
+            "COMMUNICATION": {
+              "events": 36,
+              "detected": 0,
+              "detection_rate": 0.0,
+              "median_detection_delay_samples": null
+            },
+            "DRIFT": {
+              "events": 108,
+              "detected": 36,
+              "detection_rate": 0.3333333333333333,
+              "median_detection_delay_samples": 6.5
+            },
+            "DROP": {
+              "events": 108,
+              "detected": 47,
+              "detection_rate": 0.4351851851851852,
+              "median_detection_delay_samples": 0.0
+            },
+            "FROZEN": {
+              "events": 108,
+              "detected": 35,
+              "detection_rate": 0.32407407407407407,
+              "median_detection_delay_samples": 7.0
+            },
+            "MISSING": {
+              "events": 108,
+              "detected": 0,
+              "detection_rate": 0.0,
+              "median_detection_delay_samples": null
+            },
+            "MULTIVARIATE": {
+              "events": 36,
+              "detected": 36,
+              "detection_rate": 1.0,
+              "median_detection_delay_samples": 0.0
+            },
+            "NOISE": {
+              "events": 108,
+              "detected": 60,
+              "detection_rate": 0.5555555555555556,
+              "median_detection_delay_samples": 0.0
+            },
+            "SPIKE": {
+              "events": 108,
+              "detected": 51,
+              "detection_rate": 0.4722222222222222,
+              "median_detection_delay_samples": 0.0
+            }
+          }
+        },
+        "extreme_preservation": {
+          "events": 174,
+          "preserved": 6,
+          "preservation_rate": 0.034482758620689655,
+          "observation_flag_rate": 0.1282441200324412
+        }
+      }
+    },
+    "learned": {
+      "shipping_threshold": 0.2519682312697032,
+      "shipping_lambda": 0.35,
+      "by_station": {
+        "AWS-001": {
+          "unseen": {
+            "threshold": 0.2507920932745767,
+            "pointwise": {
+              "true_positives": 585,
+              "false_positives": 85,
+              "false_negatives": 644,
+              "precision": 0.8731343283582089,
+              "recall": 0.4759967453213995,
+              "f1": 0.6161137440758293
+            },
+            "average_precision": 0.5598433707568,
+            "false_alarm_rate_per_station_day": 0.06029259642382148,
+            "event": {
+              "events": 92,
+              "detected": 43,
+              "detection_rate": 0.4673913043478261,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 73.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 1.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 8.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 5.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 7.5
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 22,
+              "preserved": 18,
+              "preservation_rate": 0.8181818181818182,
+              "observation_flag_rate": 0.017006802721088437
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 582,
+              "false_positives": 86,
+              "false_negatives": 647,
+              "precision": 0.8712574850299402,
+              "recall": 0.4735557363710334,
+              "f1": 0.6136004217185029
+            },
+            "average_precision": 0.558568312250206,
+            "false_alarm_rate_per_station_day": 0.061001921087631146,
+            "event": {
+              "events": 92,
+              "detected": 43,
+              "detection_rate": 0.4673913043478261,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 73.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 1.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 8.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 5.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 7.5
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 22,
+              "preserved": 19,
+              "preservation_rate": 0.8636363636363636,
+              "observation_flag_rate": 0.016156462585034014
+            }
+          },
+          "delta": {
+            "precision": 0.0018768433282687624,
+            "recall": 0.0024410089503661414,
+            "f1": 0.002513322357326375,
+            "average_precision": 0.00127505850659404,
+            "false_alarm_rate_per_station_day": -0.0007093246638096642
+          },
+          "fold_threshold": 0.2507920932745767,
+          "fold_lambda": 0.3
+        },
+        "AWS-002": {
+          "unseen": {
+            "threshold": 0.24706377005619548,
+            "pointwise": {
+              "true_positives": 590,
+              "false_positives": 68,
+              "false_negatives": 638,
+              "precision": 0.8966565349544073,
+              "recall": 0.4804560260586319,
+              "f1": 0.6256627783669141
+            },
+            "average_precision": 0.571873943102609,
+            "false_alarm_rate_per_station_day": 0.04823265161366592,
+            "event": {
+              "events": 92,
+              "detected": 47,
+              "detection_rate": 0.5108695652173914,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 22,
+                  "detection_rate": 0.9565217391304348,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 43.5
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 14,
+                  "detection_rate": 0.6086956521739131,
+                  "median_detection_delay_samples": 2.5
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 9.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 6.5
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 1,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 4.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 7,
+              "preservation_rate": 0.4117647058823529,
+              "observation_flag_rate": 0.019886363636363636
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 592,
+              "false_positives": 70,
+              "false_negatives": 636,
+              "precision": 0.8942598187311178,
+              "recall": 0.4820846905537459,
+              "f1": 0.6264550264550265
+            },
+            "average_precision": 0.5721704057249052,
+            "false_alarm_rate_per_station_day": 0.04965125901406786,
+            "event": {
+              "events": 92,
+              "detected": 47,
+              "detection_rate": 0.5108695652173914,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 22,
+                  "detection_rate": 0.9565217391304348,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 43.5
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 14,
+                  "detection_rate": 0.6086956521739131,
+                  "median_detection_delay_samples": 2.5
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 9.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 6,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 6.5
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 1,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 4.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 6,
+              "preservation_rate": 0.35294117647058826,
+              "observation_flag_rate": 0.020833333333333332
+            }
+          },
+          "delta": {
+            "precision": 0.002396716223289519,
+            "recall": -0.0016286644951140072,
+            "f1": -0.0007922480881124017,
+            "average_precision": -0.0002964626222962119,
+            "false_alarm_rate_per_station_day": -0.001418607400401943
+          },
+          "fold_threshold": 0.24706377005619548,
+          "fold_lambda": 0.4
+        },
+        "AWS-003": {
+          "unseen": {
+            "threshold": 0.24773420142177668,
+            "pointwise": {
+              "true_positives": 443,
+              "false_positives": 30,
+              "false_negatives": 1060,
+              "precision": 0.9365750528541226,
+              "recall": 0.29474384564204925,
+              "f1": 0.4483805668016194
+            },
+            "average_precision": 0.40237039412409453,
+            "false_alarm_rate_per_station_day": 0.02145347278090641,
+            "event": {
+              "events": 92,
+              "detected": 46,
+              "detection_rate": 0.5,
+              "median_detection_delay_samples": 1.5,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 19,
+                  "detection_rate": 0.8260869565217391,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 0.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 11,
+                  "detection_rate": 0.4782608695652174,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 8.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 8,
+                  "detection_rate": 0.6666666666666666,
+                  "median_detection_delay_samples": 5.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 2,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.5
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 9,
+              "preservation_rate": 0.5294117647058824,
+              "observation_flag_rate": 0.011752136752136752
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 434,
+              "false_positives": 24,
+              "false_negatives": 1069,
+              "precision": 0.9475982532751092,
+              "recall": 0.28875582168995345,
+              "f1": 0.4426313105558389
+            },
+            "average_precision": 0.40243678655831844,
+            "false_alarm_rate_per_station_day": 0.017162778224725127,
+            "event": {
+              "events": 92,
+              "detected": 42,
+              "detection_rate": 0.45652173913043476,
+              "median_detection_delay_samples": 1.5,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 0.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 7.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 6.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 1,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 13,
+              "preservation_rate": 0.7647058823529411,
+              "observation_flag_rate": 0.00641025641025641
+            }
+          },
+          "delta": {
+            "precision": -0.01102320042098659,
+            "recall": 0.0059880239520958,
+            "f1": 0.005749256245780543,
+            "average_precision": -6.639243422390528e-05,
+            "false_alarm_rate_per_station_day": 0.004290694556181283
+          },
+          "fold_threshold": 0.24773420142177668,
+          "fold_lambda": 0.25
+        },
+        "AWS-004": {
+          "unseen": {
+            "threshold": 0.24647663913105594,
+            "pointwise": {
+              "true_positives": 570,
+              "false_positives": 66,
+              "false_negatives": 658,
+              "precision": 0.8962264150943396,
+              "recall": 0.46416938110749184,
+              "f1": 0.611587982832618
+            },
+            "average_precision": 0.5477981527027933,
+            "false_alarm_rate_per_station_day": 0.04681404421326398,
+            "event": {
+              "events": 92,
+              "detected": 41,
+              "detection_rate": 0.44565217391304346,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 10.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 14,
+                  "detection_rate": 0.6086956521739131,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 3.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 9.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 11.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 16,
+              "preserved": 12,
+              "preservation_rate": 0.75,
+              "observation_flag_rate": 0.010135135135135136
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 569,
+              "false_positives": 59,
+              "false_negatives": 659,
+              "precision": 0.9060509554140127,
+              "recall": 0.46335504885993484,
+              "f1": 0.6131465517241379
+            },
+            "average_precision": 0.5478594594770779,
+            "false_alarm_rate_per_station_day": 0.0418489183118572,
+            "event": {
+              "events": 92,
+              "detected": 41,
+              "detection_rate": 0.44565217391304346,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 10.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 7,
+                  "detection_rate": 0.30434782608695654,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 14,
+                  "detection_rate": 0.6086956521739131,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 3.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 9.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 12.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 16,
+              "preserved": 12,
+              "preservation_rate": 0.75,
+              "observation_flag_rate": 0.009009009009009009
+            }
+          },
+          "delta": {
+            "precision": -0.009824540319673059,
+            "recall": 0.0008143322475570036,
+            "f1": -0.0015585688915199514,
+            "average_precision": -6.130677428461961e-05,
+            "false_alarm_rate_per_station_day": 0.004965125901406783
+          },
+          "fold_threshold": 0.24647663913105594,
+          "fold_lambda": 0.3
+        },
+        "AWS-005": {
+          "unseen": {
+            "threshold": 0.24649792403907517,
+            "pointwise": {
+              "true_positives": 612,
+              "false_positives": 57,
+              "false_negatives": 617,
+              "precision": 0.9147982062780269,
+              "recall": 0.4979658258746949,
+              "f1": 0.6448893572181243
+            },
+            "average_precision": 0.5865325075936644,
+            "false_alarm_rate_per_station_day": 0.040431505837150876,
+            "event": {
+              "events": 92,
+              "detected": 41,
+              "detection_rate": 0.44565217391304346,
+              "median_detection_delay_samples": 1.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 5.5
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 8,
+                  "detection_rate": 0.34782608695652173,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 11,
+                  "detection_rate": 0.4782608695652174,
+                  "median_detection_delay_samples": 1.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 8.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 9.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 19,
+              "preserved": 19,
+              "preservation_rate": 1.0,
+              "observation_flag_rate": 0.0
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 613,
+              "false_positives": 58,
+              "false_negatives": 616,
+              "precision": 0.9135618479880775,
+              "recall": 0.49877949552481693,
+              "f1": 0.6452631578947369
+            },
+            "average_precision": 0.5872183483052831,
+            "false_alarm_rate_per_station_day": 0.04114083050096054,
+            "event": {
+              "events": 92,
+              "detected": 41,
+              "detection_rate": 0.44565217391304346,
+              "median_detection_delay_samples": 1.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 18,
+                  "detection_rate": 0.782608695652174,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 5.5
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 8,
+                  "detection_rate": 0.34782608695652173,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 11,
+                  "detection_rate": 0.4782608695652174,
+                  "median_detection_delay_samples": 1.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 0.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 8.5
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 9.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 19,
+              "preserved": 19,
+              "preservation_rate": 1.0,
+              "observation_flag_rate": 0.0
+            }
+          },
+          "delta": {
+            "precision": 0.0012363582899493908,
+            "recall": -0.0008136696501220286,
+            "f1": -0.0003738006766125235,
+            "average_precision": -0.0006858407116187015,
+            "false_alarm_rate_per_station_day": -0.0007093246638096642
+          },
+          "fold_threshold": 0.24649792403907517,
+          "fold_lambda": 0.4
+        },
+        "AWS-006": {
+          "unseen": {
+            "threshold": 0.2617076952005236,
+            "pointwise": {
+              "true_positives": 560,
+              "false_positives": 54,
+              "false_negatives": 668,
+              "precision": 0.9120521172638436,
+              "recall": 0.4560260586319218,
+              "f1": 0.6080347448425625
+            },
+            "average_precision": 0.5419984175862809,
+            "false_alarm_rate_per_station_day": 0.03830239981085235,
+            "event": {
+              "events": 92,
+              "detected": 36,
+              "detection_rate": 0.391304347826087,
+              "median_detection_delay_samples": 1.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 2.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 6.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 10,
+                  "detection_rate": 0.43478260869565216,
+                  "median_detection_delay_samples": 1.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 2.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 1.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 10.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 2.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 15,
+              "preservation_rate": 0.8823529411764706,
+              "observation_flag_rate": 0.010683760683760684
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 560,
+              "false_positives": 60,
+              "false_negatives": 668,
+              "precision": 0.9032258064516129,
+              "recall": 0.4560260586319218,
+              "f1": 0.6060606060606061
+            },
+            "average_precision": 0.5424931641896943,
+            "false_alarm_rate_per_station_day": 0.04255822201205817,
+            "event": {
+              "events": 92,
+              "detected": 37,
+              "detection_rate": 0.40217391304347827,
+              "median_detection_delay_samples": 1.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 14,
+                  "detection_rate": 0.6086956521739131,
+                  "median_detection_delay_samples": 1.5
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 4,
+                  "detection_rate": 0.17391304347826086,
+                  "median_detection_delay_samples": 6.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 10,
+                  "detection_rate": 0.43478260869565216,
+                  "median_detection_delay_samples": 1.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 2.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 1.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 10.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 2.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 17,
+              "preserved": 13,
+              "preservation_rate": 0.7647058823529411,
+              "observation_flag_rate": 0.01282051282051282
+            }
+          },
+          "delta": {
+            "precision": 0.008826310812230731,
+            "recall": 0.0,
+            "f1": 0.0019741387819564027,
+            "average_precision": -0.0004947466034134207,
+            "false_alarm_rate_per_station_day": -0.004255822201205815
+          },
+          "fold_threshold": 0.2617076952005236,
+          "fold_lambda": 0.35
+        },
+        "AWS-007": {
+          "unseen": {
+            "threshold": 0.2535042382228458,
+            "pointwise": {
+              "true_positives": 319,
+              "false_positives": 38,
+              "false_negatives": 1227,
+              "precision": 0.8935574229691877,
+              "recall": 0.20633893919793014,
+              "f1": 0.3352601156069364
+            },
+            "average_precision": 0.30519377291499983,
+            "false_alarm_rate_per_station_day": 0.02720926069574557,
+            "event": {
+              "events": 92,
+              "detected": 42,
+              "detection_rate": 0.45652173913043476,
+              "median_detection_delay_samples": 1.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 0.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 1.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 3.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 11,
+              "preservation_rate": 0.55,
+              "observation_flag_rate": 0.011054421768707483
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 320,
+              "false_positives": 35,
+              "false_negatives": 1226,
+              "precision": 0.9014084507042254,
+              "recall": 0.2069857697283312,
+              "f1": 0.3366649132035771
+            },
+            "average_precision": 0.30524269709025004,
+            "false_alarm_rate_per_station_day": 0.02506116116713408,
+            "event": {
+              "events": 92,
+              "detected": 42,
+              "detection_rate": 0.45652173913043476,
+              "median_detection_delay_samples": 1.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 0.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 1.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 1.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 3.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 3,
+                  "detection_rate": 0.25,
+                  "median_detection_delay_samples": 3.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 11,
+              "preservation_rate": 0.55,
+              "observation_flag_rate": 0.011054421768707483
+            }
+          },
+          "delta": {
+            "precision": -0.007851027735037652,
+            "recall": -0.0006468305304010435,
+            "f1": -0.0014047975966406945,
+            "average_precision": -4.892417525020898e-05,
+            "false_alarm_rate_per_station_day": 0.002148099528611492
+          },
+          "fold_threshold": 0.2535042382228458,
+          "fold_lambda": 0.35
+        },
+        "AWS-008": {
+          "unseen": {
+            "threshold": 0.2631529225362451,
+            "pointwise": {
+              "true_positives": 234,
+              "false_positives": 217,
+              "false_negatives": 994,
+              "precision": 0.5188470066518847,
+              "recall": 0.19055374592833876,
+              "f1": 0.2787373436569387
+            },
+            "average_precision": 0.22430806157374805,
+            "false_alarm_rate_per_station_day": 0.15391890294361035,
+            "event": {
+              "events": 92,
+              "detected": 38,
+              "detection_rate": 0.41304347826086957,
+              "median_detection_delay_samples": 2.5,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 3.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 72.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 41.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 4.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 2,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 2.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 1,
+              "preservation_rate": 0.05,
+              "observation_flag_rate": 0.05075757575757576
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 225,
+              "false_positives": 102,
+              "false_negatives": 1003,
+              "precision": 0.6880733944954128,
+              "recall": 0.18322475570032573,
+              "f1": 0.28938906752411575
+            },
+            "average_precision": 0.2319389085722009,
+            "false_alarm_rate_per_station_day": 0.07234897742049888,
+            "event": {
+              "events": 92,
+              "detected": 36,
+              "detection_rate": 0.391304347826087,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 13,
+                  "detection_rate": 0.5652173913043478,
+                  "median_detection_delay_samples": 4.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 72.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 11,
+                  "detection_rate": 0.4782608695652174,
+                  "median_detection_delay_samples": 2.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 41.5
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 8.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 8.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 2,
+                  "detection_rate": 0.5,
+                  "median_detection_delay_samples": 0.0
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 2.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 20,
+              "preserved": 5,
+              "preservation_rate": 0.25,
+              "observation_flag_rate": 0.021212121212121213
+            }
+          },
+          "delta": {
+            "precision": -0.16922638784352817,
+            "recall": 0.007328990228013033,
+            "f1": -0.010651723867177054,
+            "average_precision": -0.007630846998452845,
+            "false_alarm_rate_per_station_day": 0.08156992552311147
+          },
+          "fold_threshold": 0.2631529225362451,
+          "fold_lambda": 0.1
+        },
+        "AWS-009": {
+          "unseen": {
+            "threshold": 0.25143330427131455,
+            "pointwise": {
+              "true_positives": 285,
+              "false_positives": 47,
+              "false_negatives": 1218,
+              "precision": 0.858433734939759,
+              "recall": 0.18962075848303392,
+              "f1": 0.3106267029972752
+            },
+            "average_precision": 0.3006314536218001,
+            "false_alarm_rate_per_station_day": 0.03361044069008671,
+            "event": {
+              "events": 92,
+              "detected": 43,
+              "detection_rate": 0.4673913043478261,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 46.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 3.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 14,
+                  "detection_rate": 0.6086956521739131,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 38.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 9.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 5.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 1.5
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 26,
+              "preserved": 19,
+              "preservation_rate": 0.7307692307692307,
+              "observation_flag_rate": 0.014367816091954023
+            }
+          },
+          "shipping": {
+            "threshold": 0.2519682312697032,
+            "pointwise": {
+              "true_positives": 285,
+              "false_positives": 44,
+              "false_negatives": 1218,
+              "precision": 0.8662613981762918,
+              "recall": 0.18962075848303392,
+              "f1": 0.3111353711790393
+            },
+            "average_precision": 0.3013229062728266,
+            "false_alarm_rate_per_station_day": 0.03146509341199607,
+            "event": {
+              "events": 92,
+              "detected": 43,
+              "detection_rate": 0.4673913043478261,
+              "median_detection_delay_samples": 2.0,
+              "by_severity_band": {
+                "gross": {
+                  "events": 23,
+                  "detected": 17,
+                  "detection_rate": 0.7391304347826086,
+                  "median_detection_delay_samples": 1.0
+                },
+                "mild": {
+                  "events": 23,
+                  "detected": 3,
+                  "detection_rate": 0.13043478260869565,
+                  "median_detection_delay_samples": 46.0
+                },
+                "moderate": {
+                  "events": 23,
+                  "detected": 9,
+                  "detection_rate": 0.391304347826087,
+                  "median_detection_delay_samples": 3.0
+                },
+                "severe": {
+                  "events": 23,
+                  "detected": 14,
+                  "detection_rate": 0.6086956521739131,
+                  "median_detection_delay_samples": 2.0
+                }
+              },
+              "by_fault_type": {
+                "CALIBRATION_OFFSET": {
+                  "events": 12,
+                  "detected": 12,
+                  "detection_rate": 1.0,
+                  "median_detection_delay_samples": 38.0
+                },
+                "COMMUNICATION": {
+                  "events": 4,
+                  "detected": 3,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 2.0
+                },
+                "DRIFT": {
+                  "events": 12,
+                  "detected": 1,
+                  "detection_rate": 0.08333333333333333,
+                  "median_detection_delay_samples": 9.0
+                },
+                "DROP": {
+                  "events": 12,
+                  "detected": 2,
+                  "detection_rate": 0.16666666666666666,
+                  "median_detection_delay_samples": 0.0
+                },
+                "FROZEN": {
+                  "events": 12,
+                  "detected": 7,
+                  "detection_rate": 0.5833333333333334,
+                  "median_detection_delay_samples": 5.0
+                },
+                "MISSING": {
+                  "events": 12,
+                  "detected": 9,
+                  "detection_rate": 0.75,
+                  "median_detection_delay_samples": 1.0
+                },
+                "MULTIVARIATE": {
+                  "events": 4,
+                  "detected": 0,
+                  "detection_rate": 0.0,
+                  "median_detection_delay_samples": null
+                },
+                "NOISE": {
+                  "events": 12,
+                  "detected": 4,
+                  "detection_rate": 0.3333333333333333,
+                  "median_detection_delay_samples": 1.0
+                },
+                "SPIKE": {
+                  "events": 12,
+                  "detected": 5,
+                  "detection_rate": 0.4166666666666667,
+                  "median_detection_delay_samples": 0.0
+                }
+              }
+            },
+            "extreme_preservation": {
+              "events": 26,
+              "preserved": 19,
+              "preservation_rate": 0.7307692307692307,
+              "observation_flag_rate": 0.01293103448275862
+            }
+          },
+          "delta": {
+            "precision": -0.007827663236532723,
+            "recall": 0.0,
+            "f1": -0.0005086681817640937,
+            "average_precision": -0.0006914526510264918,
+            "false_alarm_rate_per_station_day": 0.0021453472780906396
+          },
+          "fold_threshold": 0.25143330427131455,
+          "fold_lambda": 0.3
+        }
+      },
+      "pooled_shipping": {
+        "threshold": 0.2519682312697032,
+        "pointwise": {
+          "true_positives": 4180,
+          "false_positives": 538,
+          "false_negatives": 7742,
+          "precision": 0.8859686307757524,
+          "recall": 0.3506123133702399,
+          "f1": 0.5024038461538461
+        },
+        "average_precision": 0.44233438316524404,
+        "false_alarm_rate_per_station_day": 0.042522081052777175,
+        "event": {
+          "events": 828,
+          "detected": 372,
+          "detection_rate": 0.4492753623188406,
+          "median_detection_delay_samples": 2.0,
+          "by_severity_band": {
+            "gross": {
+              "events": 207,
+              "detected": 153,
+              "detection_rate": 0.7391304347826086,
+              "median_detection_delay_samples": 1.0
+            },
+            "mild": {
+              "events": 207,
+              "detected": 30,
+              "detection_rate": 0.14492753623188406,
+              "median_detection_delay_samples": 11.5
+            },
+            "moderate": {
+              "events": 207,
+              "detected": 78,
+              "detection_rate": 0.37681159420289856,
+              "median_detection_delay_samples": 2.0
+            },
+            "severe": {
+              "events": 207,
+              "detected": 111,
+              "detection_rate": 0.5362318840579711,
+              "median_detection_delay_samples": 2.0
+            }
+          },
+          "by_fault_type": {
+            "CALIBRATION_OFFSET": {
+              "events": 108,
+              "detected": 108,
+              "detection_rate": 1.0,
+              "median_detection_delay_samples": 7.0
+            },
+            "COMMUNICATION": {
+              "events": 36,
+              "detected": 27,
+              "detection_rate": 0.75,
+              "median_detection_delay_samples": 2.0
+            },
+            "DRIFT": {
+              "events": 108,
+              "detected": 18,
+              "detection_rate": 0.16666666666666666,
+              "median_detection_delay_samples": 8.0
+            },
+            "DROP": {
+              "events": 108,
+              "detected": 15,
+              "detection_rate": 0.1388888888888889,
+              "median_detection_delay_samples": 0.0
+            },
+            "FROZEN": {
+              "events": 108,
+              "detected": 53,
+              "detection_rate": 0.49074074074074076,
+              "median_detection_delay_samples": 6.0
+            },
+            "MISSING": {
+              "events": 108,
+              "detected": 81,
+              "detection_rate": 0.75,
+              "median_detection_delay_samples": 1.0
+            },
+            "MULTIVARIATE": {
+              "events": 36,
+              "detected": 7,
+              "detection_rate": 0.19444444444444445,
+              "median_detection_delay_samples": 0.0
+            },
+            "NOISE": {
+              "events": 108,
+              "detected": 34,
+              "detection_rate": 0.3148148148148148,
+              "median_detection_delay_samples": 3.0
+            },
+            "SPIKE": {
+              "events": 108,
+              "detected": 29,
+              "detection_rate": 0.26851851851851855,
+              "median_detection_delay_samples": 0.0
+            }
+          }
+        },
+        "extreme_preservation": {
+          "events": 174,
+          "preserved": 117,
+          "preservation_rate": 0.6724137931034483,
+          "observation_flag_rate": 0.012773722627737226
+        }
+      }
+    }
+  }
+}

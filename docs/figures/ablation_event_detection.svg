@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 184" role="img" aria-label="Event detection with each channel removed (learned fusion)">
+<style>text{fill:currentColor;font:12px system-ui,sans-serif}.title{font-weight:600;font-size:13px}.bar{fill:currentColor;fill-opacity:.75}.bar.second{fill-opacity:.3}.axis{stroke:currentColor;stroke-opacity:.4}</style>
+<text class="title" x="0" y="16">Event detection with each channel removed (learned fusion)</text>
+<line class="axis" x1="200" y1="36" x2="200" y2="172"/>
+<text x="0" y="51.0">full</text>
+<rect class="bar" x="200" y="40.0" width="159.7" height="14"/><text x="363.7" y="51.0">0.470</text>
+<text x="0" y="73.0">minus_statistical</text>
+<rect class="bar" x="200" y="62.0" width="158.5" height="14"/><text x="362.5" y="73.0">0.466</text>
+<text x="0" y="95.0">minus_isolation</text>
+<rect class="bar" x="200" y="84.0" width="163.8" height="14"/><text x="367.8" y="95.0">0.482</text>
+<text x="0" y="117.0">minus_temporal</text>
+<rect class="bar" x="200" y="106.0" width="158.1" height="14"/><text x="362.1" y="117.0">0.465</text>
+<text x="0" y="139.0">minus_coherence</text>
+<rect class="bar" x="200" y="128.0" width="168.4" height="14"/><text x="372.4" y="139.0">0.495</text>
+<text x="0" y="161.0">minus_persistence</text>
+<rect class="bar" x="200" y="150.0" width="117.0" height="14"/><text x="321.0" y="161.0">0.344</text>
+</svg>
