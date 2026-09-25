@@ -142,7 +142,7 @@ Run: `uv run pytest backend/tests/unit/test_bench_baselines.py -q` → PASS.
   - `report_figures.bar_chart(title: str, bars: list[tuple[str, float]], *, maximum: float = 1.0) -> str` and `report_figures.paired_bar_chart(title: str, groups: list[tuple[str, float, float]], labels: tuple[str, str]) -> str` — SVG strings.
   - `main(argv: list[str] | None = None) -> int` with `--results`, `--out` (default `docs/BENCHMARKS.md`), `--figures` (default `docs/figures`).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 """§14.6: BENCHMARKS.md is generated, from one commit, and never invents a number."""
@@ -228,9 +228,9 @@ def test_a_bar_outside_the_axis_is_refused() -> None:
         report_figures.bar_chart("t", [("a", 1.5)])
 ```
 
-- [ ] **Step 2: Run them and watch them fail** — `uv run pytest backend/tests/unit/test_bench_report.py -q` → ImportError on `bench_report`.
+- [x] **Step 2: Run them and watch them fail** — `uv run pytest backend/tests/unit/test_bench_report.py -q` → ImportError on `bench_report`.
 
-- [ ] **Step 3: Implement `scripts/report_figures.py`**
+- [x] **Step 3: Implement `scripts/report_figures.py`**
 
 Two pure functions returning SVG strings: a horizontal bar chart (one `<rect class="bar">` per value,
 label and value text beside each, `viewBox` sized from the row count, colours via a `<style>` block
@@ -238,7 +238,7 @@ using `currentColor` so the figure reads in light and dark), and a paired chart 
 group (detection, chance). Both raise `ValueError("... outside [0, maximum]")` for a value below 0 or
 above `maximum`, and render `None` as an empty bar with the label `—`.
 
-- [ ] **Step 4: Implement `scripts/bench_report.py`**
+- [x] **Step 4: Implement `scripts/bench_report.py`**
 
 `latest_results`, `load`, `require_one_commit`, `number`, `header` and one function per section, each
 taking the loaded result dict and returning markdown:
@@ -261,13 +261,13 @@ taking the loaded result dict and returning markdown:
 returns its exit code. Keep the file under 400 lines; if it crosses, move the section renderers to
 `scripts/report_sections.py`.
 
-- [ ] **Step 5: Wire the target** — `bench-report:` becomes `$(UV) run python scripts/bench_report.py --results benchmarks/results --out docs/BENCHMARKS.md --figures docs/figures`.
+- [x] **Step 5: Wire the target** — `bench-report:` becomes `$(UV) run python scripts/bench_report.py --results benchmarks/results --out docs/BENCHMARKS.md --figures docs/figures`.
 
-- [ ] **Step 6: Run the tests** → PASS. Then `make bench-report` against the *current* results: it
+- [x] **Step 6: Run the tests** → PASS. Then `make bench-report` against the *current* results: it
 must exit non-zero with `MixedCommitError`, because today's results span many commits. That failure
 is the feature; record it in the commit message.
 
-- [ ] **Step 7: Commit** — `feat: bench-report generates BENCHMARKS.md from one commit's results, or refuses`.
+- [x] **Step 7: Commit** — `feat: bench-report generates BENCHMARKS.md from one commit's results, or refuses`.
 
 ---
 

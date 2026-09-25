@@ -243,7 +243,8 @@ bench-root-cause:  ## P6 gate — section 12.1 stage 1 against stage 2 on the se
 	$(UV) run python scripts/bench_root_cause.py --scenarios benchmarks/scenarios --raw data/raw --out benchmarks/results --data-manifest data/MANIFEST.json
 
 bench-report:  ## P9 — generate docs/BENCHMARKS.md from results JSON
-	@echo "make bench-report: not implemented until P9 (ROADMAP section 14.6)." >&2; exit 1
+	$(UV) run python scripts/bench_report.py --results benchmarks/results \
+		--out docs/BENCHMARKS.md --figures docs/figures
 
 ## ---------------------------------------------------------------------------
 
