@@ -337,5 +337,5 @@ ADR-0085 (isolated temperature and pressure offsets) in words, then the India bo
 (ADR-0078). Wording rules: "aligned with WMO-No.8 principles", never "WMO-compliant"; trust score is
 "a product-level reliability index".
 - [x] **Step 2:** `uv run python scripts/check_number_provenance.py README.md` → exit 0.
-- [ ] **Step 3:** Commit; tick STATE; run `make ci` (Docker up) → exit 0; then the phase gate from
+- [x] **Step 3:** Commit; tick STATE; run `make ci` (Docker up) → exit 0; then the phase gate from
 Task 4 Step 5 → exit 0; tag `phase-9-green` with the gate command in the message.

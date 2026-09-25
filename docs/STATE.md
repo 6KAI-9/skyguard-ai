@@ -4,7 +4,15 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **OPEN — 9 of 9 items; the phase gate remains.** P9.0 came
+**P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **COMPLETE — 9 of 9 items, tagged
+`phase-9-green`.** Phase gate (2026-09-26), from a fresh `git clone` of `7e14b02`:
+`docker compose up --build --wait` exit 0, `/health` 200, readiness `"ready": true` (9 stations,
+bundle `skyguard-482d1f57cf22`), frontend 200; then on `docker-compose.offline.yml`'s internal
+network: ready, page 200, internet unreachable, stream ingesting. `make ci` exit 0 at the same
+commit (1417 Python and 110 frontend tests, nothing skipped). No TODO, FIXME or unimplemented stub
+in `backend/`, `scripts/` or `frontend/src/`.
+
+*How P9 began:* P9.0 came
 first by the human's decision (2026-09-25): reconcile live detection with the benchmark *before*
 the one sealed run, so that run measures the engine that ships. It is done (ADR-0083): serving now
 scores identically to whole-record scoring, a flagged verdict is never NORMAL, a stuck sensor is
@@ -2338,8 +2346,11 @@ exercised. Flag it to the human when it arrives.
 **Current (2026-09-25): P9 is open, 8 of 9.** The single benchmark run is done (`make bench-all`
 at `929cf7c`, exit 0) and `docs/BENCHMARKS.md` is generated from it. Packaging is done
 (ADR-0086): a clean clone comes up with `docker compose up --build`, and runs with no route to
-the internet. The README is written. **Next is `make ci` and the phase gate** (the clean-clone
-run from the final commit), then the `phase-9-green` tag.
+the internet. The README is written. `make ci` and the phase gate passed at `7e14b02`, and the
+phase is tagged `phase-9-green`. **§17.2's build sequence is complete.** What remains is the human's:
+the §19 demo rehearsal (lead with a frozen sensor, never a temperature or pressure offset, per
+ADR-0085), merging `p9-0-live-detection`, and adding a remote (pushing will show GitHub's
+large-file warning for the bundle, which ADR-0086 accepts).
 
 *Earlier, same day:* P9.0 is done (ADR-0083) and the isolated-offset
 measure is pre-registered, built and run (ADR-0084, ADR-0085). The human chose (2026-09-25) not to change
