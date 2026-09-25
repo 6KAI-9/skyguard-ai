@@ -292,3 +292,36 @@ def test_percentages_are_rendered_without_floating_point_noise() -> None:
 )
 def test_the_band_follows_section_11_1s_edges(probability: float, band: str) -> None:
     assert band in narrate(_evidence(calibrated_probability=probability)).text
+
+
+# ---------------------------------------------------------------------------
+# Channel F (ADR-0088): an offset against ERA5 is stated in the unit it was measured in
+# ---------------------------------------------------------------------------
+
+_F_LEADS = {
+    CH.REANALYSIS: 0.60,
+    CH.COHERENCE: 0.08,
+    CH.TEMPORAL: 0.08,
+    CH.STATISTICAL: 0.08,
+    CH.ISOLATION: 0.08,
+    CH.PERSISTENCE: 0.08,
+}
+
+
+def test_a_reanalysis_led_verdict_states_the_offset_in_hpa() -> None:
+    evidence = _evidence(contributions=_F_LEADS, channel_evidence={"reanalysis_offset_hpa": 3.2})
+
+    assert "+3.2 hPa from the ERA5 reanalysis" in narrate(evidence).text
+
+
+def test_the_reanalysis_clause_is_absent_when_another_channel_leads() -> None:
+    evidence = _evidence(channel_evidence={"reanalysis_offset_hpa": 3.2})
+
+    assert "ERA5" not in narrate(evidence).text
+
+
+def test_a_reanalysis_led_verdict_without_its_offset_records_the_hole() -> None:
+    narrative = narrate(_evidence(contributions=_F_LEADS, channel_evidence={}))
+
+    assert "ERA5" not in narrative.text
+    assert "reanalysis_offset_hpa" in narrative.omitted

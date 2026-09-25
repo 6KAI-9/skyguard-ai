@@ -199,6 +199,26 @@ def _coherence_clause(evidence: NarrativeEvidence, omitted: list[str]) -> str | 
     return f"{moved}, and {holds.lower()}." if moved else f"{holds}."
 
 
+def _reanalysis_clause(evidence: NarrativeEvidence, omitted: list[str]) -> str | None:
+    """ADR-0088: when Channel F leads, the offset against ERA5 is the argument.
+
+    Stated in hectopascals, the unit it was measured in, because a calibration offset
+    is a number an engineer can check against a barometer; said only when F leads,
+    because on a row another channel explains, ERA5 agreeing is not news.
+    """
+    shares = {c: float(s) for c, s in evidence.contributions.items() if s is not None}
+    if not shares or max(shares, key=shares.__getitem__) is not EvidenceChannel.REANALYSIS:
+        return None
+    offset = evidence.channel_evidence.get("reanalysis_offset_hpa")
+    if offset is None:
+        omitted.append("reanalysis_offset_hpa")
+        return None
+    return (
+        f"Pressure has sat {float(offset):+.1f} hPa from the ERA5 reanalysis over the past day, "
+        "which an unchanged sensor does not do."
+    )
+
+
 def _corroboration_clause(evidence: NarrativeEvidence, omitted: list[str]) -> str | None:
     value = evidence.guard_terms.get("corroboration")
     if value is None:
@@ -292,6 +312,7 @@ def narrate(evidence: NarrativeEvidence) -> Narrative:
     candidates = (
         _observation_clause(evidence, variable, omitted),
         _coherence_clause(evidence, omitted),
+        _reanalysis_clause(evidence, omitted),
         _corroboration_clause(evidence, omitted),
         _persistence_clause(evidence, omitted),
         _attribution_clause(evidence, omitted),
