@@ -23,6 +23,8 @@ repos:
       # accident, and a stray large file is usually one of them (ROADMAP §6.3).
       - id: check-added-large-files
         args: [--maxkb=2048]
+        # ADR-0086: the measured bundle, and nothing else. The limit is not raised.
+        exclude: ^models/current/bundle\.pickle$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.16.5

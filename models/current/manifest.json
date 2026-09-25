@@ -1,0 +1,9 @@
+{
+  "environment": {
+    "lightgbm": "4.7.0",
+    "numpy": "2.5.2",
+    "polars": "1.44.1",
+    "scikit-learn": "1.9.0"
+  },
+  "version": "skyguard-482d1f57cf22"
+}

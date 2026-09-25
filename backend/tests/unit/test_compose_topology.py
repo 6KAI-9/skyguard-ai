@@ -13,6 +13,7 @@ of the question that can be answered honestly today.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -109,3 +110,96 @@ def test_the_backend_admits_the_console_on_whatever_port_it_is_published() -> No
     backend = _compose()["services"]["backend"]
     origins = str(backend["environment"].get("SKYGUARD_CORS_ORIGINS", ""))
     assert "FRONTEND_PORT" in origins
+
+
+# ---------------------------------------------------------------------------
+# ADR-0086: a clean clone serves the measured bundle, the demo year, FaultLab's
+# listing and a seeded network, with nothing fetched at run time.
+# ---------------------------------------------------------------------------
+
+#: The backend image's repository root. `faultlab/scenarios.py` resolves its
+#: file from `parents[3]` of itself, which inside the image is this directory.
+IMAGE_ROOT = "/app"
+
+
+def _backend_copies() -> dict[str, str]:
+    """`source -> destination` for every COPY from the build context."""
+    copies: dict[str, str] = {}
+    dockerfile = (REPO_ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    for line in dockerfile.splitlines():
+        words = line.split()
+        if not words or words[0] != "COPY" or any(w.startswith("--from") for w in words):
+            continue
+        *sources, destination = [w for w in words[1:] if not w.startswith("--")]
+        copies.update(dict.fromkeys(sources, destination))
+    return copies
+
+
+def _backend_environment() -> dict[str, str]:
+    return {k: str(v) for k, v in _compose()["services"]["backend"]["environment"].items()}
+
+
+def test_the_image_carries_the_measured_bundle_and_serves_it() -> None:
+    assert (REPO_ROOT / "models" / "current" / "manifest.json").is_file()
+    assert _backend_copies().get("models/current/") == f"{IMAGE_ROOT}/models/current/"
+    assert _backend_environment()["SKYGUARD_MODEL_DIR"] == f"{IMAGE_ROOT}/models/current"
+
+
+def test_the_stream_replays_the_committed_demo_year() -> None:
+    demo = "data/demo/AWS-001-2024.parquet"
+    assert (REPO_ROOT / demo).is_file()
+    assert _backend_copies().get("data/demo/") == f"{IMAGE_ROOT}/data/demo/"
+    environment = _backend_environment()
+    assert environment["SKYGUARD_SIMULATOR_ENABLED"] == "true"
+    assert environment["SKYGUARD_SIMULATOR_SOURCE"] == f"{IMAGE_ROOT}/{demo}"
+
+
+def test_faultlab_finds_its_scenarios_where_it_looks_for_them() -> None:
+    from app.faultlab.scenarios import SCENARIOS_PATH
+
+    relative = SCENARIOS_PATH.relative_to(REPO_ROOT).as_posix()
+    assert _backend_copies().get(relative) == f"{IMAGE_ROOT}/{relative}"
+
+
+def test_the_network_is_seeded_before_the_service_starts() -> None:
+    """Ingest refuses an unknown station, so an unseeded clean clone has no stream."""
+    command = str(_compose()["services"]["backend"]["command"])
+    assert "seed_stations.py" in command
+    assert command.index("seed_stations.py") < command.index("uvicorn")
+    copies = _backend_copies()
+    assert copies.get("scripts/seed_stations.py") == f"{IMAGE_ROOT}/scripts/"
+    assert copies.get("scripts/data_acquisition.py") == f"{IMAGE_ROOT}/scripts/"
+
+
+def test_the_offline_override_cuts_every_service_off_from_the_internet() -> None:
+    """ADR-0086 §6: run-time offline is proven on an internal-only network."""
+    offline = yaml.safe_load((REPO_ROOT / "docker-compose.offline.yml").read_text(encoding="utf-8"))
+    assert offline["networks"]["default"]["internal"] is True
+    # A service on its own network would escape the override.
+    for name, service in _compose()["services"].items():
+        assert "networks" not in service, f"{name} names its own network"
+
+
+def test_the_bundle_is_tracked_through_a_narrow_exception() -> None:
+    """ADR-0086 §2: two files admitted, the large-file hook excludes one path only."""
+    for name in ("bundle.pickle", "manifest.json"):
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", f"models/current/{name}"], cwd=REPO_ROOT, check=False
+        )
+        assert ignored.returncode == 1, f"models/current/{name} is still gitignored"
+    assert (
+        subprocess.run(
+            ["git", "check-ignore", "-q", "models/other/bundle.pickle"], cwd=REPO_ROOT, check=False
+        ).returncode
+        == 0
+    )
+
+    hooks = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    large = next(
+        hook
+        for repo in hooks["repos"]
+        for hook in repo["hooks"]
+        if hook["id"] == "check-added-large-files"
+    )
+    assert large["args"] == ["--maxkb=2048"]
+    assert large["exclude"] == r"^models/current/bundle\.pickle$"

@@ -1,0 +1,18 @@
+# The demo hall, rehearsed: SkyGuard with no route to the internet (ADR-0086 §6).
+#
+#     docker compose -f docker-compose.yml -f docker-compose.offline.yml up -d --wait
+#
+# Build first with the plain file; the build is allowed the network, the run is
+# not. Every service is on compose's default network, and this makes that network
+# internal: the containers still reach each other by name, and nothing reaches
+# anything else. Anything that quietly fetched at run time — a font, a map tile,
+# a weather API — fails here instead of in front of the judges.
+#
+# An internal network has no gateway, so the published ports do not answer from
+# the host while this override is on; check the services from inside instead:
+#
+#     docker compose exec backend python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/api/v1/health').read())"
+
+networks:
+  default:
+    internal: true

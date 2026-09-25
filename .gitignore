@@ -15,7 +15,15 @@ benchmarks/scenarios/*/*.parquet
 # and code that are both committed, so the bundle itself carries no information
 # the repo does not already hold. Committing it would be committing a pickle --
 # large, opaque, and loadable only by the library versions that wrote it.
-models/
+# ADR-0086 makes one exception: the bundle P9's single run measured is committed,
+# so a clean clone serves exactly the model docs/BENCHMARKS.md describes. Only
+# those two files; git cannot re-include a file below an excluded directory, so
+# the directory is re-included and everything else in it excluded again.
+models/*
+!models/current/
+models/current/*
+!models/current/bundle.pickle
+!models/current/manifest.json
 
 # Python
 __pycache__/

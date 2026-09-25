@@ -62,6 +62,12 @@ services:
       # The browser's origin is the frontend's published port, so CORS follows it
       # (ADR-0076); a console moved off :3000 would otherwise be refused.
       SKYGUARD_CORS_ORIGINS: '["http://localhost:${FRONTEND_PORT:-3000}", "http://127.0.0.1:${FRONTEND_PORT:-3000}"]'
+      # ADR-0086: the measured bundle and the committed demo year, baked into the
+      # image by absolute path so neither depends on the working directory. The
+      # stream is on: a clean clone with no network has no other source of data.
+      SKYGUARD_MODEL_DIR: /app/models/current
+      SKYGUARD_SIMULATOR_ENABLED: "true"
+      SKYGUARD_SIMULATOR_SOURCE: /app/data/demo/AWS-001-2024.parquet
     depends_on:
       db:
         condition: service_healthy
@@ -70,9 +76,12 @@ services:
     # Migrations run here rather than in the image's CMD so that the step is
     # visible in the file people actually read, and so a bare `docker run` of the
     # image does not silently mutate whatever database it was pointed at.
-    # `alembic upgrade head` is idempotent, so restarts are safe.
+    # `alembic upgrade head` is idempotent, so restarts are safe. So is the seed
+    # (it never updates an existing row), and it must run before the stream does:
+    # ingest refuses an unknown station (ADR-0086).
     command: >
       sh -c "alembic upgrade head &&
+             python /app/scripts/seed_stations.py &&
              exec uvicorn main:app --host 0.0.0.0 --port 8000"
     restart: unless-stopped
 

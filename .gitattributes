@@ -25,5 +25,6 @@ Makefile      text eol=lf
 *.jpg         binary
 *.pdf         binary
 *.pkl         binary
+*.pickle      binary
 *.joblib      binary
 *.txt.gz      binary

@@ -56,6 +56,18 @@ COPY --from=builder /opt/venv /opt/venv
 RUN useradd --create-home --uid 10001 skyguard
 
 WORKDIR /app
+
+# ADR-0086: everything serving reads, baked in so a clean clone needs nothing at
+# run time. The measured bundle; the committed demo year the simulator replays;
+# the one FaultLab file the service reads (scenarios.py resolves it from the
+# repository root, which in this image is /app); and the seed script with the
+# station table it imports. Before the application code, and largest first, so
+# editing code does not invalidate the bundle's layer.
+COPY --chown=skyguard:skyguard models/current/ /app/models/current/
+COPY --chown=skyguard:skyguard data/demo/ /app/data/demo/
+COPY --chown=skyguard:skyguard benchmarks/scenarios/scenarios.yaml /app/benchmarks/scenarios/scenarios.yaml
+COPY --chown=skyguard:skyguard scripts/seed_stations.py scripts/data_acquisition.py /app/scripts/
+
 COPY --chown=skyguard:skyguard backend/ ./backend/
 
 USER skyguard

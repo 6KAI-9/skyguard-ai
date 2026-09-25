@@ -6588,3 +6588,65 @@ improve offset detection before the sealed run — a model change, which would r
 work and require re-running the unsealed benchmarks — is a human decision, recorded as open in
 `docs/STATE.md`. The §19 demo leads with a frozen sensor, as decided on 2026-09-25, and should not
 show a temperature or pressure offset as a catch.
+
+## ADR-0086 — packaging: the measured bundle is committed, and the demo is offline at run time
+
+**Date:** 2026-09-25
+
+**Status:** Accepted (human decision, 2026-09-25). Supersedes, in part, ADR-0049's rule that the
+bundle is never committed. Settles STATE open item 17.
+
+**Context.** §17.2's P9 gate is `docker compose up --build` on a clean clone, followed by passing
+health checks, and CLAUDE.md requires the demo to run with no internet. A clean clone has neither
+`data/raw/` nor `models/` (both gitignored), and serving needs the fitted bundle. The bundle is
+one pickle of roughly 65 MB plus a small manifest. Three ways to ship it were weighed:
+
+1. **Git LFS.** Rejected. A clone made without git-lfs installed receives a pointer file where the
+   pickle should be, and the service fails confusingly rather than refusing clearly. GitHub's free
+   LFS bandwidth is exhausted after a small number of clones, which is exactly the judging
+   pattern.
+2. **Commit the bundle plainly.** Chosen.
+3. **Vendor `data/raw/` and build the bundle with `make faultlab train` before `compose up`.**
+   Rejected. It puts minutes of CPU training on a judge's laptop, and — the deciding point — the
+   model served would be a refit, not the model the benchmarks measured.
+
+**Decision.**
+
+1. **The bundle is committed once, from the P9 single run** (`make bench-all`, which retrains
+   before it benchmarks). The served model is then byte-for-byte the one `docs/BENCHMARKS.md`
+   describes; its manifest `version` is the join key, and the commit that adds it names the
+   `git_sha` of that run. Every later retrain adds its full size to history permanently, so a
+   retrain is committed only with an ADR entry saying why.
+2. **The exception is narrow.** `.gitignore` keeps ignoring `models/` except
+   `models/current/bundle.pickle` and `models/current/manifest.json`. The
+   `check-added-large-files` hook keeps its limit and excludes that one path; it is not raised for
+   the repository, and `--no-verify` remains forbidden. The pickle is above GitHub's per-file
+   warning size and well under its hard limit. The warning is accepted rather than adding a
+   compression layer to the loader and the trainer: git already zlib-compresses every object, so
+   the clone pays the compressed size either way (about a third of the file), and only the
+   warning would change. If a retrain ever approaches the hard limit, compression is the answer.
+3. **ADR-0049's objection to committing a pickle is answered, not ignored.** "Loadable only by
+   the library versions that wrote it" is already enforced: `registry.load_bundle` refuses a
+   bundle whose recorded environment differs from the running one (`StaleBundleError`), and the
+   image installs from `uv.lock`, so drift fails loudly at startup rather than serving a different
+   model. "Opaque" remains true; the manifest and the benchmark `git_sha` are the audit trail.
+4. **The image carries everything serving reads.** The backend image copies the bundle,
+   `data/demo/` and `benchmarks/scenarios/scenarios.yaml` (FaultLab's listing reads only that
+   committed file, never the gitignored suite Parquet), and compose points `SKYGUARD_MODEL_DIR`
+   and the simulator source at them by absolute path. Baked into the image rather than
+   bind-mounted, so the container does not depend on host paths.
+5. **"No network" means at run time.** `docker compose up --build` must pull base images and
+   install locked packages, so the build needs the network; making the build offline too would
+   mean vendoring wheels, `node_modules` and saved images for no demo benefit. Once built, nothing
+   may reach the internet.
+6. **Run-time offline is proven, not asserted.** The clean-clone gate brings the stack up with
+   its containers on an internal-only network, then requires `/health`, readiness and a frontend
+   page to answer; and the built frontend is scanned for external origins (fonts, tiles, CDN
+   scripts), which would pass on a connected laptop and fail in the demo hall.
+
+**Consequences.** A clone grows by the bundle's compressed size. The committed bundle is
+`skyguard-482d1f57cf22`, written by `make bench-all` at `929cf7c` — the run `BENCHMARKS.md`
+reports — and the same version as the bundle before it, the retrain being deterministic. The judge path is: clone, `docker compose up
+--build`, open the console. `make train` still works and still writes `models/current`; running it
+produces a working-tree change to a tracked file, which is the intended signal that the served
+model no longer matches the measured one.
