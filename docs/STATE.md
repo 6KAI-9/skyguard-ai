@@ -74,6 +74,19 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
       depiction by place, and fails on Natural Earth's default edition. The map clips its
       catchment cells to the outline; the README's outline limitation is removed.
 
+**Post-P9: ERA5 pressure corroboration** (plan `docs/plans/2026-09-26-era5-pressure-channel.md`,
+pre-registered in ADR-0088):
+
+- [x] Pre-registration (ADR-0088), before any code or data.
+- [ ] ERA5 references fetched, vendored and verified.
+- [ ] The reference column, excluded from every model's features.
+- [ ] Channel F, with the fixed-weight variant held at five channels.
+- [ ] Contract, client, label and narrative.
+- [ ] Serving carries the reference.
+- [ ] Pre-registered decision and run history in the report.
+- [ ] Second run, decision, findings (ADR-0089).
+- [ ] Human: the clean-data false-alarm audit on the new sample (if F ships).
+
 The phase before it:
 
 **P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **COMPLETE — 9 of 9 items,

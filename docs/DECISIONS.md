@@ -6690,3 +6690,73 @@ the source. It remains the only border drawn: no state boundaries.
 
 **Consequences.** The README's limitation about the missing outline is removed. The outline is
 committed and fetched from nowhere at run time, so ADR-0086's offline property is unchanged.
+
+## ADR-0088 — pre-registered: an ERA5 pressure corroboration channel, and when it ships
+
+**Date:** 2026-09-26
+
+**Status:** Accepted, and **pre-registered**: committed before the data, the code or any run it
+describes exist, as ADR-0084 was. Nothing below may change after the first run except by a new
+ADR that says why. **Human decision (2026-09-26):** build §10.6's reanalysis corroboration for
+pressure, the variable ADR-0085 found detected at chance.
+
+**Context.** ADR-0085: an isolated pressure calibration offset is detected at exactly the chance
+rate in every band. An offset is invisible from the station's own record (§9.1: it "only reveals
+itself against a baseline or a neighbour"); neighbours are too far apart at nine stations and §2
+cut spatial interpolation. ERA5 reanalysis is an independent estimate at every station. Checked on
+2026-09-26 for AWS-001, January 2024: station minus ERA5 mean-sea-level pressure had a median near
+zero and a robust hourly spread near one hectopascal; the vendored pressure is MSL
+(`DATASET_CARD.md`), so the two compare directly.
+
+**1. The reference.** Open-Meteo's archive API (§6.1 source 3; no key), `models=era5`,
+`hourly=pressure_msl`, `timezone=GMT`, at each station's coordinates from
+`data_acquisition.STATIONS`, for 2021-01-01 to 2024-12-31. Vendored to `data/era5/<station>.parquet`
+(gitignored, like `data/raw/`) with `data/ERA5_MANIFEST.json` (committed): URL, SHA-256, row
+count, retrieval time, and an `agreement` block per station — median and robust spread of station
+minus ERA5 on the clean record, and the fraction of rows within 0.05 hPa, disclosed so a station
+whose pressure is itself model-filled is visible. The fetch is development-time only; the demo
+never fetches (ADR-0086), and the served bundle carries the reference.
+
+**2. The channel (F, `reanalysis`).** Pressure only. `d = pressure − era5_pressure_msl`. Fit on
+the clean record: a bias per UTC hour of day, `b[h] = median(d | hour h)`, falling back to the
+overall median for an hour with fewer than 30 samples; `r = d − b[hour]`; `m` = trailing median of
+`r` over 24 rows requiring at least 12 non-null; scale = the 99.9th percentile of `|m|` on the
+clean record. Score: `saturate(|m|, scale)` (0.5 at the edge of what the healthy station showed).
+`None` wherever `m` is null — no reference, or too little of it. Evidence: `m` as
+`reanalysis_offset_hpa`. Trailing windows only, so the no-leakage property holds.
+
+**3. Where it goes.** A reference column is never a model feature: `feature_columns` and the
+root-cause model's column selection exclude it, so channels A–E and stage 2 are unchanged. The
+**learned** fusion (and everything built on it: guard, calibration, holdout, ISD, the bundle)
+gets six channels. The **fixed-weight** variant stays §11.1's five-channel baseline, unchanged:
+choosing a sixth blueprint weight would be a judgement with nothing to measure it against. The
+ablation adds `minus_reanalysis` for the learned variant only. `EvidenceScores` gains an additive
+`reanalysis` field (silent is sent as 0.0, the existing convention).
+
+**4. Ship criteria — decided on unsealed data only.** Measured by ADR-0084's isolated-offset
+protocol, unchanged, run by `make bench-all` against the retrained bundle:
+
+- **(a) Detection.** For **pressure** in each of the **moderate, severe and gross** bands, the
+  detection rate exceeds the chance rate in the same windows with a one-sided Fisher exact
+  p < 0.05 (27 events per cell). The mild band is not required; it is expected to stay near
+  chance and is reported either way.
+- **(b) No new false alarms.** The pooled chance rate over all twelve variable × band cells is at
+  most the first run's (`20260925T175200Z-isolated_offsets.json`) plus 0.02 absolute.
+
+Both hold → F ships: the bundle is committed per ADR-0086 and `BENCHMARKS.md` shows the second
+run. Either fails → F stays in the code as a documented, tested, **unenabled** path (§10.6's own
+wording), removed from the channel registry, and the served bundle and benchmarks revert to five
+channels. No parameter above is tuned in response to either outcome.
+
+**5. Divergence from §10.6, recorded.** §10.6 says to ship "only if it measurably reduces FAR on
+the clean holdout". That criterion was written for reanalysis as a *corroborator of genuine
+events*; this channel's purpose is *recall on offsets*, so criterion (a) is the primary test and
+criterion (b) is a non-inferiority bound on false alarms instead of a required reduction.
+
+**6. The second opening of `test`.** `test` was opened once, at `929cf7c` (P9). This change is
+made *because of* what that run showed, so re-scoring `test` is a second run and is reported as
+one: `BENCHMARKS.md` names the earlier complete run beside the current one, and every first-run
+results file stays committed. Nothing in this ADR was chosen by looking at `test`.
+
+**7. What remains human.** §14.4's clean-data false-alarm audit is redone on the new
+`audit_sample` if F ships, because a changed model flags different rows.
