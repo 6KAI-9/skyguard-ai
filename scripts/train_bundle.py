@@ -174,6 +174,11 @@ def fit_corrector(
     return multivariate, bench_correction.derive(suites, probes)
 
 
+def references_for(stations: list[str]) -> dict[str, pl.DataFrame]:
+    """Each station's vendored ERA5 pressure (ADR-0088): what Channel F was fitted against."""
+    return {station: bench_channels.reference_for(station) for station in stations}
+
+
 def histories_for(raw_dir: Path, stations: list[str]) -> dict[str, pl.DataFrame]:
     """Each station's clean measured record, on the grid the benchmark scored.
 
@@ -323,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
         multivariate=multivariate,
         correction=correction,
         histories=histories_for(raw_dir, stations),
+        references=references_for(stations),
         fusion=None if supervised is None else supervised.fusion,
         calibrator=None if supervised is None else supervised.calibrator,
         threshold=None if supervised is None else supervised.threshold,

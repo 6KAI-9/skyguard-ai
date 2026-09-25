@@ -446,3 +446,14 @@ def test_the_shipped_calibrator_is_the_cross_fitted_one(tmp_path: Path) -> None:
         "the two calibrators agree here, so this test cannot tell them apart"
     )
     assert bundle.calibrator.transform(probe).to_list() == crossfit_curve
+
+
+def test_the_bundle_carries_each_stations_era5_reference(tmp_path: Path) -> None:
+    """ADR-0088: serving joins the reference the benchmark scored against, unaltered."""
+    exit_code = train_bundle.main(
+        ["--raw", str(RAW_DIR), "--stations", STATION, "--out", str(tmp_path)]
+    )
+    assert exit_code == 0
+
+    bundle = load_bundle(tmp_path)
+    assert bundle.references[STATION].equals(bench_channels.reference_for(STATION))

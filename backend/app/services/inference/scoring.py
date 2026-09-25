@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from app.engine.attribution import attribute
-from app.engine.features import build_features
+from app.engine.features import build_features, with_reanalysis
 from app.engine.fusion import learned_contributions, opposing_channels
 from app.engine.guard import combine_terms, damp
 from app.engine.narrative import NarrativeEvidence, narrate
@@ -120,11 +120,17 @@ def detect(
         )
     history = history_for(bundle, station_id)
 
-    features = build_features(observations, history=history)
+    # ADR-0088: the station's ERA5 reference, or a null column that silences Channel F.
+    features = with_reanalysis(
+        build_features(observations, history=history), bundle.references.get(station_id)
+    )
     rows = features.height
     channels = bundle.stations[station_id]
 
-    evidence = {channel.channel: channel.score(features).score for channel in channels}
+    outputs = {channel.channel: channel.score(features) for channel in channels}
+    evidence = {channel: output.score for channel, output in outputs.items()}
+    reanalysis = outputs.get(EvidenceChannel.REANALYSIS)
+    offsets = None if reanalysis is None else reanalysis.evidence.get("reanalysis_offset_hpa")
     ungated = bundle.fusion.score(evidence)
 
     gate, terms = _gate_for(bundle, station_id, features, rows=rows)
@@ -173,6 +179,7 @@ def detect(
                 and ungated[index] >= bundle.threshold
             ),
             cause=causes[index],
+            reanalysis_offset=None if offsets is None else cell_value(offsets[index]),
             blamed=blamed[index],
             blame_confidence=blame_confidence[index],
         )
@@ -280,6 +287,7 @@ def _assemble(
     cause: RootCauseType | None,
     blamed: str | None,
     blame_confidence: float | None,
+    reanalysis_offset: float | None = None,
 ) -> Detection:
     """Build one row's answer. Pure assembly — nothing is computed here twice."""
     observed = {name: cell_value(features[name][index]) for name in MEASURED}
@@ -295,6 +303,10 @@ def _assemble(
             station_id=station_id,
             observed=observed,
             contributions=row_shares,
+            # Channel F's offset (ADR-0088), so a verdict it leads is argued in hPa.
+            channel_evidence=(
+                {} if reanalysis_offset is None else {"reanalysis_offset_hpa": reanalysis_offset}
+            ),
             guard_terms=row_terms,
             gate=cell_value(gate[index]),
             calibrated_probability=probability,

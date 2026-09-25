@@ -152,6 +152,11 @@ class ModelBundle:
     #: only rows strictly before each window may enter that window's reference.
     histories: dict[str, pl.DataFrame] = field(default_factory=dict)
 
+    #: ADR-0088: ERA5 pressure per station (`time`, `era5_pressure_msl`), joined by time
+    #: at scoring. Absent -> Channel F is silent for that station, never an error:
+    #: operations run past the vendored period, and ERA5 publishes days late.
+    references: dict[str, pl.DataFrame] = field(default_factory=dict)
+
     #: Defaults to the live environment rather than to `{}`. An empty mapping
     #: would compare equal to every environment, so forgetting to pass this
     #: would silently disable the staleness guard for precisely the caller who
