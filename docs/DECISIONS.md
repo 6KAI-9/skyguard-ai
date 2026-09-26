@@ -6760,3 +6760,46 @@ results file stays committed. Nothing in this ADR was chosen by looking at `test
 
 **7. What remains human.** §14.4's clean-data false-alarm audit is redone on the new
 `audit_sample` if F ships, because a changed model flags different rows.
+
+## ADR-0089 — findings: Channel F sees isolated pressure offsets, and does not ship
+
+**Date:** 2026-09-26
+
+**Status:** Accepted. The pre-registered run of ADR-0088, `make bench-all` at `80c81a1` (exit 0),
+decided by `app.eval.preregistered.era5_decision`. Every figure lives in
+`benchmarks/results/era5-trial/` — the ten results files of that run and
+`*-era5_decision.json`; this entry states only what they say, in words, per §14.6. Nothing was
+tuned in response.
+
+1. **Criterion (a), detection — passed.** For pressure, the detection rate cleared the chance rate
+   in all three required bands, weakly in the moderate band and decisively in the severe and gross
+   bands, where ADR-0085 had found detection indistinguishable from chance in every band. The
+   mild band stayed at chance, as ADR-0088 expected.
+2. **Criterion (b), no new false alarms — failed.** The pooled chance rate — how often the same
+   windows are flagged with no offset injected — rose above the first run's plus ADR-0088's fixed
+   margin. The channel buys its detection partly with background flags.
+3. **Where those flags come from.** Half of the windows newly flagged on the unfaulted record sit
+   at AWS-005 (Bangalore) and AWS-008 (Srinagar), the two elevated stations whose station-to-ERA5
+   difference carries a sea-level-reduction bias that a per-hour-of-day bias does not absorb —
+   daily at Bangalore beyond its hourly median, seasonal at Srinagar (`DATASET_CARD.md`, recorded
+   before the run). The remainder are spread thinly over the low-lying stations.
+4. **Nothing else moved.** Every fixed-variant row of the ablation, guard and calibration results,
+   and every row of channels A–E in the channel results, is identical to the first run's
+   (`929cf7c`): the reference column reached no model it was not meant to (ADR-0088 §3).
+
+**Decision, as ADR-0088 §4 fixed in advance:** Channel F does not ship. It stays in the code as a
+documented, tested, **unenabled** path — `bench_channels.UNENABLED`; the learned fusions follow
+the channel registry (`ENABLED_CHANNELS`), not the enum; the contract field stays and reads 0.0 —
+and the served bundle and `docs/BENCHMARKS.md` remain the first run's. The trial's results live
+under `benchmarks/results/era5-trial/`, outside the report's one-commit set, so the published
+report is unchanged and the second opening of `test` is on record beside it.
+
+**Found on the way, and fixed.** The committed bundle was pickled before `ModelBundle.references`
+existed; unpickling does not run dataclass defaults, so serving would have crashed on the very
+bundle the demo ships. `ModelBundle.__setstate__` now fills fields added after pickling (named
+explicitly; never `environment`), pinned by a test that loads the committed bundle and scores.
+
+**What would change the answer** (a new, pre-registered ADR, not a retune): a bias model that
+absorbs the elevated stations' reduction error — per month as well as per hour, or regressed on
+station temperature — which targets exactly the stations that produced the extra flags. The
+README's first limitation stands.

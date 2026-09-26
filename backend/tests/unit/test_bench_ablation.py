@@ -117,11 +117,11 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
         "minus_coherence",
         "minus_persistence",
     }
-    # ADR-0088 §3: the fixed variant is the five-channel blueprint; Channel F is learned-only.
+    # Channel F is unenabled (ADR-0089): both variants fuse the registry's five.
     assert set(payload["results"]["fixed"]) == blueprint
-    assert set(payload["results"]["learned"]) == blueprint | {"minus_reanalysis"}
-    assert "reanalysis" not in payload["results"]["fixed"]["full"]["channels"]
-    assert "reanalysis" in payload["results"]["learned"]["full"]["channels"]
+    assert set(payload["results"]["learned"]) == blueprint
+    for variant in ("fixed", "learned"):
+        assert "reanalysis" not in payload["results"][variant]["full"]["channels"]
 
     for variant in ("fixed", "learned"):
         rows = payload["results"][variant]
@@ -143,7 +143,6 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
         "temporal",
         "coherence",
         "persistence",
-        "reanalysis",
     }
     assert set(learned["full"]["coefficients"]) == {
         "statistical",
@@ -151,7 +150,6 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
         "temporal",
         "coherence",
         "persistence",
-        "reanalysis",
     }
 
     assert set(payload["verdicts"]) == {
@@ -160,10 +158,7 @@ def test_it_writes_every_variant_and_configuration_with_the_significance_block(
         "temporal",
         "coherence",
         "persistence",
-        "reanalysis",
     }
-    # Channel F is fused by the learned variant alone, so it is judged there alone.
-    assert set(payload["verdicts"]["reanalysis"]["significant_drop_by_variant"]) == {"learned"}
     assert set(payload["verdicts"]["isolation"]["significant_drop_by_variant"]) == {
         "fixed",
         "learned",

@@ -78,14 +78,15 @@ detected (ADR-0083 §6). Work is on branch `p9-0-live-detection`.
 pre-registered in ADR-0088):
 
 - [x] Pre-registration (ADR-0088), before any code or data.
-- [ ] ERA5 references fetched, vendored and verified.
-- [ ] The reference column, excluded from every model's features.
-- [ ] Channel F, with the fixed-weight variant held at five channels.
-- [ ] Contract, client, label and narrative.
-- [ ] Serving carries the reference.
-- [ ] Pre-registered decision and run history in the report.
-- [ ] Second run, decision, findings (ADR-0089).
-- [ ] Human: the clean-data false-alarm audit on the new sample (if F ships).
+- [x] ERA5 references fetched, vendored and verified (`make data-era5`, `data-verify`).
+- [x] The reference column, excluded from every model's features.
+- [x] Channel F, with the fixed-weight variant held at five channels.
+- [x] Contract (additive, defaulted `EvidenceScores.reanalysis`), client, label and narrative.
+- [x] Serving carries the reference; an older bundle without it still loads and scores.
+- [x] Pre-registered decision and run history in the report.
+- [x] Second run at `80c81a1`, decision, findings (ADR-0089): **criterion (a) passed, (b) failed —
+      Channel F does not ship**; kept as an unenabled path, evidence in `benchmarks/results/era5-trial/`.
+- [x] Human audit — not needed: F did not ship, so the served model and its audit sample are unchanged.
 
 The phase before it:
 

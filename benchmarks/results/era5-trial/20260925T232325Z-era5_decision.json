@@ -1,0 +1,25 @@
+{
+  "detection": {
+    "moderate": {
+      "p": 0.03319290422752279,
+      "passes": true
+    },
+    "severe": {
+      "p": 0.0004416468817882012,
+      "passes": true
+    },
+    "gross": {
+      "p": 1.4399706139120058e-07,
+      "passes": true
+    }
+  },
+  "chance": {
+    "current": 0.11728395061728394,
+    "first": 0.08641975308641975,
+    "passes": false
+  },
+  "ships": false,
+  "current_file": "benchmarks/results/era5-trial/20260925T232259Z-isolated_offsets.json",
+  "first_file": "benchmarks/results/20260925T175200Z-isolated_offsets.json",
+  "git_sha": "80c81a1df4f484129f2a6c39a5befee3bbd31411"
+}

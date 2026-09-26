@@ -66,7 +66,9 @@ from app.schemas.common import EvidenceChannel  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
-ALL_CHANNELS: tuple[EvidenceChannel, ...] = tuple(EvidenceChannel)
+#: The learned fusion's channels follow the registry, not the enum: Channel F is in
+#: the contract's vocabulary but unenabled (ADR-0089).
+ALL_CHANNELS: tuple[EvidenceChannel, ...] = bench_channels.ENABLED_CHANNELS
 VARIANTS: tuple[str, ...] = ("fixed", "learned")
 
 #: Contiguous cross-fitting folds over `val`. Five keeps each held-out block long

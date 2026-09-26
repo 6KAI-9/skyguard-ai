@@ -133,3 +133,23 @@ def test_a_verdict_channel_f_leads_states_the_offset_in_hpa(
     flagged = [d for d in detections[OFFSET_FROM + 48 :] if d.flagged]
     assert flagged, "an offset this size must be flagged by a fusion of Channel F alone"
     assert "hPa from the ERA5 reanalysis" in flagged[0].narrative
+
+
+def test_a_bundle_pickled_before_references_existed_still_serves() -> None:
+    """The committed bundle (ADR-0086) predates `references`; it must load and score.
+
+    Unpickling does not run dataclass defaults, so without this a field added to
+    `ModelBundle` would crash serving on the very bundle the demo ships.
+    """
+    from pathlib import Path
+
+    from app.services.registry import load_bundle
+
+    root = Path(__file__).resolve().parents[3]
+    shipped = load_bundle(root / "models" / "current")
+    window = pl.read_parquet(root / "data" / "demo" / "AWS-001-2024.parquet").head(200)
+
+    detections = detect(window, station_id=STATION, bundle=shipped)
+
+    assert shipped.references == {}
+    assert len(detections) == window.height

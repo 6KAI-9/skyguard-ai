@@ -82,6 +82,12 @@ def runtime_environment() -> dict[str, str]:
     return environment
 
 
+#: Fields `ModelBundle` gained after bundles were already pickled and committed, and
+#: the value an older bundle means by leaving them out. `references` (ADR-0088): no
+#: ERA5 reference, so Channel F is silent -- which is what that bundle was measured as.
+_ADDED_AFTER_PICKLING: dict[str, Any] = {"references": dict}
+
+
 @dataclass(frozen=True)
 class ModelBundle:
     """Fitted engine state for a whole network, as one loadable unit.
@@ -162,6 +168,19 @@ class ModelBundle:
     #: would silently disable the staleness guard for precisely the caller who
     #: forgot — the opposite of what a default should do.
     environment: dict[str, str] = field(default_factory=runtime_environment)
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Give fields added after a bundle was pickled their defaults.
+
+        Unpickling restores `__dict__` without running dataclass defaults, so a bundle
+        written before `references` existed (the committed one, ADR-0086) would load
+        without the attribute and crash serving. Only the fields named in
+        `_ADDED_AFTER_PICKLING` are filled: `environment` in particular must never be,
+        because a live default would silently disable the staleness guard.
+        """
+        for name, default in _ADDED_AFTER_PICKLING.items():
+            state.setdefault(name, default())
+        self.__dict__.update(state)
 
 
 def save_bundle(directory: Path, bundle: ModelBundle) -> None:

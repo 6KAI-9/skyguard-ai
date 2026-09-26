@@ -25,3 +25,22 @@ def test_no_script_hands_the_fixed_variant_every_channel() -> None:
         if re.search(r"fixed_weight_fusion\([^)]*ALL_CHANNELS", line)
     ]
     assert offenders == []
+
+
+def test_channel_f_is_kept_but_unenabled_per_adr_0089() -> None:
+    """ADR-0088 §4 failed on criterion (b): F stays as a tested, unenabled path."""
+    import bench_channels
+
+    enabled = {spec.name for spec in bench_channels.CHANNELS}
+    assert EvidenceChannel.REANALYSIS.value not in enabled
+    assert [spec.name for spec in bench_channels.UNENABLED] == [EvidenceChannel.REANALYSIS.value]
+    assert {EvidenceChannel(n) for n in enabled} == set(bench_channels.ENABLED_CHANNELS)
+
+
+def test_every_learned_fusion_follows_the_registry_not_the_enum() -> None:
+    offenders = [
+        path.name
+        for path in sorted(SCRIPTS.glob("bench_*.py"))
+        if re.search(r"ALL_CHANNELS[^=\n]*=\s*tuple\(EvidenceChannel\)", path.read_text("utf-8"))
+    ]
+    assert offenders == []

@@ -74,6 +74,7 @@ from app.eval.harness import (  # noqa: E402
     stations_in,
 )
 from app.eval.metrics import faulted_row_mask  # noqa: E402
+from app.schemas.common import EvidenceChannel  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -129,11 +130,23 @@ CHANNELS: tuple[ChannelSpec, ...] = (
         label="Channel C - temporal residual: cross-fitted LightGBM per variable, sigma_r (10.5)",
         factory=partial(TemporalChannel, random_state=BENCHMARK_SEED),
     ),
+)
+
+#: Built, tested and measured, but not enabled: §10.6's "documented, tested, unenabled
+#: path". Channel F cleared ADR-0088 §4's detection criterion and failed its false-alarm
+#: bound (ADR-0089). Moving it back into `CHANNELS` is a new pre-registered decision.
+UNENABLED: tuple[ChannelSpec, ...] = (
     ChannelSpec(
         name="reanalysis",
         label="Channel F - pressure against ERA5 reanalysis, de-biased trailing day (10.6)",
         factory=ReanalysisChannel,
     ),
+)
+
+#: The channels every learned fusion is built over: the registry, not the enum. The
+#: enum names every channel the contract knows; only these are fitted and fused.
+ENABLED_CHANNELS: tuple[EvidenceChannel, ...] = tuple(
+    EvidenceChannel(spec.name) for spec in CHANNELS
 )
 
 

@@ -92,8 +92,12 @@ Stated plainly, because knowing what the system does not do is part of trusting 
   detected. An offset preserves the daily shape and each variable's own dynamics, and pressure is
   not part of the coherence check that catches humidity. This is measured (ADR-0084, ADR-0085) and
   reported in `BENCHMARKS.md` beside the sealed benchmark's own offset figures, which credit
-  offsets that were stacked with other faults. Comparing a station with its neighbours, and
-  corroboration against reanalysis, are the planned remedies.
+  offsets that were stacked with other faults. Corroboration against ERA5 reanalysis has been
+  built and measured (ADR-0088, ADR-0089): it does catch severe and gross pressure offsets, but
+  it also raised flags on healthy readings beyond the bound fixed before the run — mostly at the
+  two elevated stations, where reducing pressure to sea level biases the comparison — so it is
+  kept in the code but not enabled. A bias model that absorbs that error, and comparing a
+  station with its neighbours, are the next remedies.
 - **Faults are mostly synthetic.** Detection is validated against faults injected with parameters
   taken from real records, plus a real-label subset from NOAA ISD — not against real failures at
   scale.
