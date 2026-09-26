@@ -19,6 +19,8 @@ There is no single headline number (§14.2). Read each table across: a detector 
 | root_cause | `20260925T174912Z-root_cause.json` |
 | isolated_offsets | `20260925T175200Z-isolated_offsets.json` |
 
+Trial runs kept in `benchmarks/results/` but not published here, because the system they measured did not ship (see `docs/DECISIONS.md`): `era5-trial/` at `80c81a1df4f484129f2a6c39a5befee3bbd31411`.
+
 ## §14.3 — The baseline ladder
 
 Thresholds chosen on `val`, scored on `test`. Every rung is scored on the complete hourly grid, the same rows the channel table below is scored on (STATE open item 10).

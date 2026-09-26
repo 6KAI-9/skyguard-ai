@@ -12,6 +12,7 @@
  */
 import Link from "next/link";
 import { useAlert } from "@/lib/api/queries";
+import { shownChannels } from "@/lib/format/channels";
 import { CHANNEL_LABEL, GUARD_LABEL, percent, ROOT_CAUSE_LABEL, VARIABLE_LABEL } from "@/lib/format/labels";
 import { formatIst } from "@/lib/format/time";
 import { toStationState } from "@/lib/state/severity";
@@ -122,7 +123,7 @@ export function AlertInvestigation({ id }: { id: string }) {
         <div className="lg:col-span-6">
           <Panel title="Evidence each channel saw" className="h-full">
             <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 px-5 pb-5 text-sm">
-              {(Object.keys(CHANNEL_LABEL) as (keyof typeof CHANNEL_LABEL)[]).map((channel) => (
+              {shownChannels(explanation.contributions).map((channel) => (
                 <div key={channel} className="contents">
                   <dt className="text-muted">{CHANNEL_LABEL[channel]}</dt>
                   <dd className="text-right text-text" style={NUM}>

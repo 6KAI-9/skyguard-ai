@@ -186,11 +186,21 @@ def features_for(parquet: Path) -> pl.DataFrame:
     """
     observations = on_regular_hourly_grid(pl.read_parquet(parquet))
     station = observations["station_id"].drop_nulls()[0]
-    return with_reanalysis(build_features(observations), reference_for(station))
+    reference = reference_for(station) if reference_needed() else None
+    return with_reanalysis(build_features(observations), reference)
 
 
 #: ADR-0088: ERA5 references, vendored by `make data-era5`.
 REFERENCE_DIR = Path("data/era5")
+
+#: Channels that read a reference column. While none is enabled (ADR-0089), nothing
+#: needs `data/era5/`: the column is joined as nulls and no bundle carries it.
+REFERENCE_READERS: frozenset[str] = frozenset({"reanalysis"})
+
+
+def reference_needed() -> bool:
+    """Whether an enabled channel reads the ERA5 reference."""
+    return any(spec.name in REFERENCE_READERS for spec in CHANNELS)
 
 
 def reference_for(station_id: str) -> pl.DataFrame:

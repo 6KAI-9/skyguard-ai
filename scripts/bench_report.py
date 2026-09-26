@@ -155,8 +155,41 @@ def earlier_runs(results_dir: Path, current_sha: str) -> list[str]:
     return sorted(complete, key=first_seen.__getitem__)
 
 
+def trial_runs(results_dir: Path) -> list[tuple[str, str]]:
+    """Each results subdirectory and the commit its files record: runs kept, not published.
+
+    A trial (ADR-0089's `era5-trial/`) is a real opening of `test` whose numbers do not
+    describe the shipped system; it is named here so the report says so (ADR-0088 §6).
+    """
+    trials: list[tuple[str, str]] = []
+    for directory in sorted(p for p in results_dir.iterdir() if p.is_dir()):
+        shas = sorted(
+            {
+                str(json.loads(f.read_text(encoding="utf-8")).get("git_sha"))
+                for f in directory.glob("*.json")
+                if _FILENAME.match(f.name)
+            }
+        )
+        trials += [(directory.name, sha) for sha in shas]
+    return trials
+
+
+def trials_line(trials: Sequence[tuple[str, str]]) -> str:
+    if not trials:
+        return ""
+    named = ", ".join(f"`{name}/` at `{sha}`" for name, sha in trials)
+    return (
+        "Trial runs kept in `benchmarks/results/` but not published here, because the system "
+        f"they measured did not ship (see `docs/DECISIONS.md`): {named}."
+    )
+
+
 def render(
-    results: dict[str, dict[str, Any]], paths: dict[str, Path], *, earlier: Sequence[str] = ()
+    results: dict[str, dict[str, Any]],
+    paths: dict[str, Path],
+    *,
+    earlier: Sequence[str] = (),
+    trials: Sequence[tuple[str, str]] = (),
 ) -> str:
     """The whole document, generated marker on line 1.
 
@@ -168,6 +201,8 @@ def render(
     if earlier:
         named = ", ".join(f"`{s}`" for s in earlier)
         parts.append(f"Earlier complete runs, kept in `benchmarks/results/` and in git: {named}.")
+    if trials:
+        parts.append(trials_line(trials))
     parts += [_SECTIONS[kind](results[kind]) for kind in REQUIRED_KINDS]
     parts.append(provenance_section(results))
     return "\n\n".join(parts) + "\n"
@@ -208,7 +243,8 @@ def main(argv: list[str] | None = None) -> int:
         paths = latest_results(Path(args.results))
         results = load(paths)
         earlier = earlier_runs(Path(args.results), require_one_commit(results))
-        text = render(results, paths, earlier=earlier)
+        trials = trial_runs(Path(args.results))
+        text = render(results, paths, earlier=earlier, trials=trials)
     except (MissingResultError, MixedCommitError) as error:
         print(f"bench-report: {error}", file=sys.stderr)
         return 1

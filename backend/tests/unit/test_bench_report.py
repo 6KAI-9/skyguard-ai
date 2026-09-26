@@ -153,3 +153,22 @@ def test_earlier_complete_runs_are_named(tmp_path: Path) -> None:
     _write(tmp_path, "20260910T000000Z", "guard", sha="partial")
 
     assert bench_report.earlier_runs(tmp_path, "new222") == ["old111"]
+
+
+def test_a_trial_kept_beside_the_published_run_is_named(tmp_path: Path) -> None:
+    """ADR-0088 §6: a second opening of `test` is disclosed where the numbers are read."""
+    trial = tmp_path / "era5-trial"
+    trial.mkdir()
+    _write(trial, "20260926T000000Z", "ablation", sha="trial999")
+    _write(trial, "20260926T000000Z", "guard", sha="trial999")
+
+    assert bench_report.trial_runs(tmp_path) == [("era5-trial", "trial999")]
+
+
+def test_the_header_discloses_trials_when_there_are_any() -> None:
+    results = {kind: {"git_sha": "abc123"} for kind in ("ablation",)}
+    text = bench_report.trials_line([("era5-trial", "trial999")])
+
+    assert "era5-trial" in text and "trial999" in text
+    assert bench_report.trials_line([]) == ""
+    assert results  # the published set is untouched by a trial

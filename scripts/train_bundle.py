@@ -175,7 +175,13 @@ def fit_corrector(
 
 
 def references_for(stations: list[str]) -> dict[str, pl.DataFrame]:
-    """Each station's vendored ERA5 pressure (ADR-0088): what Channel F was fitted against."""
+    """Each station's vendored ERA5 pressure (ADR-0088): what Channel F was fitted against.
+
+    Empty while no enabled channel reads it (ADR-0089): a bundle carries no data it
+    does not use, and a checkout without `data/era5/` still trains.
+    """
+    if not bench_channels.reference_needed():
+        return {}
     return {station: bench_channels.reference_for(station) for station in stations}
 
 

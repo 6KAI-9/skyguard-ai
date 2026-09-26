@@ -19,7 +19,7 @@ UV := uv
 .DEFAULT_GOAL := help
 .PHONY: help setup lint fmt fmt-check types test test-fast cov cov-engine cov-physics \
         provenance contract contract-verify frontend-contract-verify ci ci-python frontend-lint frontend-build frontend-smoke \
-        docker-build data data-isd data-era5 data-verify data-profile faultlab faultlab-verify bench-baselines \
+        docker-build data data-isd data-era5 data-era5-verify bench-era5-decision data-verify data-profile faultlab faultlab-verify bench-baselines \
         bench-ablation bench-guard bench-offsets bench-isd bench-calibration bench-holdout bench-correction bench-root-cause \
         bench-report bench-all train migrate seed hooks clean
 
@@ -200,9 +200,13 @@ data-isd:  ## P1 — acquire the NOAA ISD validation set (§6.1 source 2, §14.4
 data-era5:  ## ADR-0088 - fetch and vendor ERA5 pressure at each station (development time only)
 	$(UV) run python scripts/fetch_era5.py
 
-data-verify:  ## P1 gate — checksums against every data manifest
+data-verify:  ## P1 gate — checksums against both manifests
 	$(UV) run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
 	$(UV) run python scripts/verify_data.py --manifest data/ISD_MANIFEST.json --data-dir data/isd
+
+## Not part of data-verify: no enabled channel reads ERA5 (ADR-0089), so a checkout
+## without data/era5/ must still verify, benchmark and train.
+data-era5-verify:  ## ADR-0088 - checksums of the ERA5 references against their manifest
 	$(UV) run python scripts/fetch_era5.py --verify
 
 data-profile:  ## Regenerate both data profiles (§6.3; GENERATED, never hand-edit)
@@ -251,6 +255,9 @@ bench-root-cause:  ## P6 gate — section 12.1 stage 1 against stage 2 on the se
 bench-report:  ## P9 — generate docs/BENCHMARKS.md from results JSON
 	$(UV) run python scripts/bench_report.py --results benchmarks/results \
 		--out docs/BENCHMARKS.md --figures docs/figures
+
+bench-era5-decision:  ## ADR-0088 section 4 - Channel F's ship decision, as ADR-0089 recorded it
+	$(UV) run python scripts/bench_era5_decision.py 		--current benchmarks/results/era5-trial/20260925T232259Z-isolated_offsets.json 		--first benchmarks/results/20260925T175200Z-isolated_offsets.json 		--out-dir benchmarks/results/era5-trial
 
 bench-all:  ## P9 — the single run: every benchmark at one clean commit, then the report
 	@test -z "$$(git status --porcelain)" || { echo "bench-all: the tree is dirty; commit first so git_sha names these numbers" >&2; exit 1; }
