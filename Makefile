@@ -235,6 +235,19 @@ data-profile:  ## Regenerate both data profiles (§6.3; GENERATED, never hand-ed
 faultlab:  ## P2 — build the dev/val/test scenario suites and seal test/ (section 9.3)
 	$(UV) run python scripts/build_faultlab.py --data-dir data/raw --out-dir benchmarks/scenarios
 
+## For a checkout with no suites — CI above all. The suites are gitignored but
+## their manifests and test/SEAL.json are committed. Building in place would
+## rewrite those (timestamps, and the seal's supersession record), so the build
+## goes to a scratch directory, only the Parquet suites are copied in, and
+## faultlab-verify then checks every file against the COMMITTED manifests and seal.
+FAULTLAB_SCRATCH := $(or $(RUNNER_TEMP),/tmp)/faultlab-build
+faultlab-restore:  ## Rebuild the gitignored suites and verify them against the committed seal
+	rm -rf $(FAULTLAB_SCRATCH) && mkdir -p $(FAULTLAB_SCRATCH)
+	cp benchmarks/scenarios/scenarios.yaml $(FAULTLAB_SCRATCH)/
+	$(UV) run python scripts/build_faultlab.py --data-dir data/raw --out-dir $(FAULTLAB_SCRATCH)
+	for suite in dev val test; do cp $(FAULTLAB_SCRATCH)/$$suite/*.parquet benchmarks/scenarios/$$suite/; done
+	$(MAKE) faultlab-verify
+
 faultlab-verify:  ## P2 gate — determinism, labels, base rate, coverage, holdout, seal (section 9.4)
 	$(UV) run python scripts/verify_faultlab.py --out-dir benchmarks/scenarios --data-dir data/raw
 
