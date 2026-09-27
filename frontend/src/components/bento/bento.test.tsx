@@ -7,7 +7,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useLiveStore } from "@/lib/live/store";
-import { AlertStream } from "./AlertStream";
+import { AlertStream, AlertTally } from "./AlertStream";
 import { CountTiles } from "./CountTiles";
 import { LiveStatus } from "./LiveStatus";
 import { StationGrid } from "./StationGrid";
@@ -63,6 +63,20 @@ describe("StationGrid", () => {
     expect(within(row).getByText(/14:05 IST/)).toBeInTheDocument();
   });
 
+  it("gives each assessed figure a 0-100 meter, so 73 against 98 reads at a distance", () => {
+    render(<StationGrid stations={[station({ health: 73, trust: 90 })]} />);
+    const row = screen.getByRole("row", { name: /AWS-001/ });
+    const meters = within(row).getAllByRole("meter");
+    expect(meters.map((m) => m.getAttribute("aria-valuenow"))).toEqual(["73", "90"]);
+    expect(meters[0]).toHaveAttribute("aria-valuemin", "0");
+    expect(meters[0]).toHaveAttribute("aria-valuemax", "100");
+  });
+
+  it("draws no meter for a station nothing has assessed - an empty bar would read as zero", () => {
+    render(<StationGrid stations={[station({ status: null, health: null, trust: null })]} />);
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+  });
+
   it("links each station to its page", () => {
     render(<StationGrid stations={[station({})]} />);
     expect(screen.getByRole("link", { name: "AWS-001" })).toHaveAttribute("href", "/stations/AWS-001");
@@ -94,6 +108,33 @@ describe("AlertStream", () => {
     expect(screen.getByText(/14:05 IST/)).toBeInTheDocument();
     expect(screen.getByText(/spike/i)).toBeInTheDocument();
     expect(screen.getByText(/temperature/i)).toBeInTheDocument();
+  });
+
+  it("says nothing is active when every alert has closed, and still lists the closed ones", () => {
+    render(
+      <AlertStream
+        alerts={[
+          alert({ id: "ALERT-0002", closed_at: "2024-01-08T09:00:00Z" }),
+          alert({ id: "ALERT-0001", closed_at: "2024-01-08T08:50:00Z" }),
+        ]}
+      />,
+    );
+    expect(screen.getByText(/no active alerts/i)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /AWS-001/ })).toHaveLength(2);
+  });
+
+  it("does not claim nothing is active while an alert is open", () => {
+    render(<AlertStream alerts={[alert({}), alert({ id: "ALERT-0002", closed_at: "2024-01-08T09:00:00Z" })]} />);
+    expect(screen.queryByText(/no active alerts/i)).not.toBeInTheDocument();
+  });
+
+  it("tallies active against closed for the panel header", () => {
+    render(
+      <AlertTally
+        alerts={[alert({}), alert({ id: "B", closed_at: "2024-01-08T09:00:00Z" }), alert({ id: "C", closed_at: "2024-01-08T09:10:00Z" })]}
+      />,
+    );
+    expect(screen.getByText("1 active, 2 closed")).toBeInTheDocument();
   });
 
   it("marks a closed alert as closed", () => {

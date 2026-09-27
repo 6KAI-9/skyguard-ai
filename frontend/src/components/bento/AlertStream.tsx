@@ -17,8 +17,19 @@ import { formatIst } from "@/lib/format/time";
 import { toStationState } from "@/lib/state/severity";
 import { StateDot } from "@/components/state/Figure";
 
+/** The panel header's count: what needs attention now, against what already ended. */
+export function AlertTally({ alerts }: { alerts: readonly AlertSummary[] }) {
+  const active = alerts.filter((alert) => !alert.closed_at).length;
+  return (
+    <span className="text-xs text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
+      {active} active, {alerts.length - active} closed
+    </span>
+  );
+}
+
 export function AlertStream({ alerts }: { alerts: readonly AlertSummary[] }) {
   const reducedMotion = useReducedMotion();
+  const allClosed = alerts.length > 0 && alerts.every((alert) => alert.closed_at);
 
   if (alerts.length === 0) {
     return (
@@ -32,7 +43,16 @@ export function AlertStream({ alerts }: { alerts: readonly AlertSummary[] }) {
   }
 
   return (
-    <ul className="h-full overflow-y-auto border-t border-rule">
+    <div className="flex h-full flex-col">
+      {allClosed ? (
+        // Every episode has ended: say so first, so a muted list is not read as
+        // something still happening. The closed rows stay below as evidence.
+        <p className="border-t border-rule px-5 py-4 text-sm text-text">
+          No active alerts.{" "}
+          <span className="text-muted">Every station is inside its operating point; the episodes below have ended.</span>
+        </p>
+      ) : null}
+    <ul className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
       <AnimatePresence initial={false}>
         {alerts.map((alert) => {
           const closed = Boolean(alert.closed_at);
@@ -69,5 +89,6 @@ export function AlertStream({ alerts }: { alerts: readonly AlertSummary[] }) {
         })}
       </AnimatePresence>
     </ul>
+    </div>
   );
 }

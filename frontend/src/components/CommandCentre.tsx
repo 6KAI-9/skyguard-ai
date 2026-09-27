@@ -11,7 +11,7 @@
  */
 import { motion, useReducedMotion, type Variants } from "motion/react";
 import { useAlerts, useStations } from "@/lib/api/queries";
-import { AlertStream } from "@/components/bento/AlertStream";
+import { AlertStream, AlertTally } from "@/components/bento/AlertStream";
 import { CountTiles } from "@/components/bento/CountTiles";
 import { Panel } from "@/components/bento/Panel";
 import { Failure as Unreachable, Loading } from "@/components/bento/ReadState";
@@ -40,12 +40,15 @@ export function CommandCentre({ entered = true }: { entered?: boolean }) {
 
   return (
     <motion.main
-      className="grid gap-3 p-3 lg:grid-cols-12 lg:grid-rows-[auto_minmax(24rem,1fr)_auto]"
+      className="grid gap-3 p-3 lg:grid-cols-12 lg:grid-rows-[auto_1fr_auto]"
       variants={CONTAINER}
       initial={reducedMotion ? false : "hidden"}
       animate={entered ? "shown" : "hidden"}
     >
-      <motion.div variants={ITEM} className="min-h-[32rem] lg:col-span-5 lg:row-span-2">
+      {/* A fixed height at desktop sizes, not "fill": the top band used to grow
+          past the fold and push the station grid — the one panel that compares
+          all nine — below it. 31rem keeps India legible and the grid in view. */}
+      <motion.div variants={ITEM} className="min-h-[32rem] lg:col-span-5 lg:row-span-2 lg:h-[31rem] lg:min-h-0">
         <Panel title="Network" className="h-full">
           {stationBody((list) => <NetworkMap stations={list} />)}
         </Panel>
@@ -55,8 +58,12 @@ export function CommandCentre({ entered = true }: { entered?: boolean }) {
         <Panel title="Stations by state">{stationBody((list) => <CountTiles stations={list} />)}</Panel>
       </motion.div>
 
-      <motion.div variants={ITEM} className="min-h-[20rem] lg:col-span-7">
-        <Panel title="Alerts" className="h-full">
+      <motion.div variants={ITEM} className="min-h-[20rem] lg:col-span-7 lg:min-h-0">
+        <Panel
+          title="Alerts"
+          className="h-full"
+          aside={alerts.data ? <AlertTally alerts={alerts.data.alerts} /> : undefined}
+        >
           {alerts.isError ? (
             <Unreachable error={alerts.error} />
           ) : alerts.data ? (

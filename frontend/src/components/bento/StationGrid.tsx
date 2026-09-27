@@ -13,6 +13,37 @@ import { Figure, StateDot } from "@/components/state/Figure";
 
 const HEAD = ["Station", "Name", "State", "Health", "Trust", "Last report"];
 
+/**
+ * A figure with a hairline 0-100 bar beside it, so a 73 among 98s is visible
+ * from three metres. Neutral ink, deliberately: colour is reserved for state
+ * (section 15.4), and a bar that turned amber below some cut-off would invent a
+ * threshold the engine never set. No value, no bar — an empty track reads as 0.
+ */
+function Measured({ value, label }: { value: number | null; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-3">
+      <span className="w-7 text-right">
+        <Figure value={value} />
+      </span>
+      {value === null ? null : (
+        <span
+          role="meter"
+          aria-label={label}
+          aria-valuenow={value}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="relative block h-1 w-20 overflow-hidden rounded-full bg-rule"
+        >
+          <span
+            className="absolute inset-y-0 left-0 rounded-full bg-muted"
+            style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
+          />
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function StationGrid({ stations }: { stations: readonly StationSummary[] }) {
   return (
     <table className="w-full border-collapse text-sm">
@@ -42,10 +73,10 @@ export function StationGrid({ stations }: { stations: readonly StationSummary[] 
               <StateDot state={toStationState(station.status)} />
             </td>
             <td className="px-5 py-2.5">
-              <Figure value={station.health ?? null} />
+              <Measured value={station.health ?? null} label={`${station.id} health`} />
             </td>
             <td className="px-5 py-2.5">
-              <Figure value={station.trust ?? null} />
+              <Measured value={station.trust ?? null} label={`${station.id} trust`} />
             </td>
             <td className="px-5 py-2.5 text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
               {formatIst(station.last_reported_at) ?? "never reported"}

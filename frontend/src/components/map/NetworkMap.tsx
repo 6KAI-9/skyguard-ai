@@ -66,6 +66,20 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
   const reducedMotion = useReducedMotion() ?? false;
   const svgRef = useRef<SVGSVGElement>(null);
   const [zoom, setZoom] = useState(1);
+  // Screen pixels per viewBox unit: the viewBox is fitted into the panel
+  // (preserveAspectRatio "meet"), so the smaller axis ratio is the one applied.
+  // Markers divide by it so their type and hit targets are sized in pixels.
+  const [renderScale, setRenderScale] = useState(1);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setRenderScale(Math.min(width / WIDTH, height / HEIGHT));
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const [grabbing, setGrabbing] = useState(false);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -243,6 +257,7 @@ export function NetworkMap({ stations }: { stations: readonly StationSummary[] }
               x={point[0]}
               y={point[1]}
               zoom={zoom}
+              renderScale={renderScale}
               reducedMotion={reducedMotion}
               labelSide={labelSide}
             />

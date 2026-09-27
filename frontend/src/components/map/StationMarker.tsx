@@ -28,15 +28,31 @@ type Props = {
   y: number;
   /** Divides stroke and type sizes so they stay constant while the map zooms. */
   zoom: number;
+  /**
+   * Screen pixels per viewBox unit at zoom 1: the scale the browser applied to
+   * fit the map's viewBox into its panel. Without it every size below is in
+   * viewBox units and shrinks with the panel; with it, `px(13)` is 13 pixels.
+   */
+  renderScale?: number;
   reducedMotion: boolean;
   /** Which side of the dot the handle sits, so neighbouring labels do not collide. */
   labelSide?: "left" | "right";
 };
 
-export function StationMarker({ id, name, state, x, y, zoom, reducedMotion, labelSide = "right" }: Props) {
+export function StationMarker({
+  id,
+  name,
+  state,
+  x,
+  y,
+  zoom,
+  renderScale = 1,
+  reducedMotion,
+  labelSide = "right",
+}: Props) {
   const ink = state ? INK[state] : "var(--sg-state-unknown)";
   const label = `${id} ${name}, ${state ?? "never assessed"}`;
-  const px = (value: number) => value / zoom;
+  const px = (value: number) => value / (zoom * renderScale);
 
   return (
     // A Next Link, not a bare <a>: a full-page navigation would drop the live
@@ -83,7 +99,8 @@ export function StationMarker({ id, name, state, x, y, zoom, reducedMotion, labe
         x={labelSide === "right" ? x + px(10) : x - px(10)}
         y={y + px(4)}
         textAnchor={labelSide === "right" ? "start" : "end"}
-        fontSize={px(12)}
+        fontSize={px(13)}
+        fontWeight={500}
         fill="var(--sg-text)"
         style={{ fontVariantNumeric: "tabular-nums" }}
       >
