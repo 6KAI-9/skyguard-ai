@@ -57,8 +57,11 @@ class Settings(BaseSettings):
     )
 
     simulator_source: Path = Field(
-        default=Path("data/demo/AWS-001-2024.parquet"),
-        description="One station's recorded Parquet; the committed demo year by default (§6.3).",
+        default=Path("data/demo"),
+        description=(
+            "One station's recorded Parquet, or a directory of them, one per station "
+            "(ADR-0090). The committed demo network by default (§6.3)."
+        ),
     )
 
     simulator_interval_seconds: float = Field(

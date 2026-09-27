@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.services.live import LiveHub
 from app.services.registry import ModelBundle, load_bundle
-from app.services.stream import StreamSimulator
+from app.services.stream import StreamNetwork
 
 
 @dataclass(frozen=True)
@@ -52,10 +52,10 @@ class Runtime:
     #: every request publishes into is fixed for the process.
     live: LiveHub = field(default_factory=LiveHub)
 
-    #: The stream simulator, when one was configured and could be scored
-    #: (ADR-0064). None means no stream is running, which is what FaultLab's
-    #: inject asks before it has anything to inject into.
-    stream: StreamSimulator | None = None
+    #: The streamed network, when one was configured and could be scored
+    #: (ADR-0064, ADR-0090). None means no stream is running, which is what
+    #: FaultLab's inject asks before it has anything to inject into.
+    stream: StreamNetwork | None = None
 
 
 def load_bundle_or_reason(model_dir: Path) -> tuple[ModelBundle | None, str | None]:

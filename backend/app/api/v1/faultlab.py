@@ -63,18 +63,19 @@ async def inject(
             detail=f"unknown station {request.station_id!r}",
         )
 
-    stream = runtime.stream
-    if stream is None or not stream.running:
+    network = runtime.stream
+    if network is None or not network.running:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="no stream is running to inject into; enable the stream simulator",
         )
-    if stream.station_id != request.station_id:
+    stream = network.streaming(request.station_id)
+    if stream is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                f"the running stream is {stream.station_id}, not {request.station_id}; "
-                "a fault can only be injected into the station being streamed"
+                f"{request.station_id} is not being streamed; "
+                "a fault can only be injected into a station being streamed"
             ),
         )
 

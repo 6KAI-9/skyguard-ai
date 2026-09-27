@@ -244,18 +244,124 @@ class StreamSimulator:
             self._running = False
 
 
+def load_sources(path: Path) -> list[pl.DataFrame]:
+    """Every station `path` holds, one frame each, in station order (ADR-0090).
+
+    A file is a network of one, as ADR-0064 streamed it; a directory is a
+    network, one station per Parquet. Two files claiming one station are
+    refused: both replays would send the same instants, and ingest would refuse
+    whichever came second as a duplicate, reading after reading.
+    """
+    paths = sorted(path.glob("*.parquet")) if path.is_dir() else [path]
+    if not paths:
+        raise ValueError(f"{path} holds no station to stream")
+    seen: dict[str, Path] = {}
+    frames: list[pl.DataFrame] = []
+    for candidate in paths:
+        frame = load_source(candidate)
+        station = str(frame["station_id"][0])
+        if station in seen:
+            raise ValueError(
+                f"{station} is in both {seen[station].name} and {candidate.name}; "
+                "a station is replayed from exactly one file"
+            )
+        seen[station] = candidate
+        frames.append(frame)
+    return sorted(frames, key=lambda frame: str(frame["station_id"][0]))
+
+
+@dataclass(eq=False)
+class StreamNetwork:
+    """Every streamed station, stepped in lockstep on one loop (ADR-0090).
+
+    One tick sends one reading per station, one station after another — never
+    concurrently. SQLite has a single writer, and a shared tick keeps the map
+    showing one moment across the network rather than nine drifting clocks.
+    A station whose backfill or step raises is stopped and logged on its own;
+    the rest of the network keeps streaming.
+    """
+
+    simulators: tuple[StreamSimulator, ...]
+    interval_seconds: float = DEFAULT_INTERVAL_SECONDS
+    _stopped: set[str] = field(default_factory=set, init=False)
+    _running: bool = field(default=False, init=False)
+
+    @property
+    def station_ids(self) -> tuple[str, ...]:
+        return tuple(simulator.station_id for simulator in self.simulators)
+
+    @property
+    def running(self) -> bool:
+        return self._running
+
+    def streaming(self, station_id: str) -> StreamSimulator | None:
+        """The live simulator for `station_id`, or None if it is not being streamed."""
+        if not self._running or station_id in self._stopped:
+            return None
+        return next((s for s in self.simulators if s.station_id == station_id), None)
+
+    def _active(self) -> list[StreamSimulator]:
+        return [
+            simulator
+            for simulator in self.simulators
+            if simulator.station_id not in self._stopped and not simulator.exhausted
+        ]
+
+    async def prepare(self) -> None:
+        """Backfill every station's context; a station that cannot be backfilled stops."""
+        for simulator in self.simulators:
+            try:
+                await simulator.prepare()
+            except Exception:
+                logger.exception("stream for %s stopped: backfill failed", simulator.station_id)
+                self._stopped.add(simulator.station_id)
+
+    async def step(self) -> list[IngestOutcome]:
+        """One reading from every active station, in station order."""
+        outcomes: list[IngestOutcome] = []
+        for simulator in self._active():
+            try:
+                outcome = await simulator.step()
+            except Exception:
+                logger.exception("stream for %s stopped on an error", simulator.station_id)
+                self._stopped.add(simulator.station_id)
+                continue
+            if outcome is not None:
+                outcomes.append(outcome)
+        return outcomes
+
+    async def run(self) -> None:
+        """Backfill, then tick every `interval_seconds` until every station is done.
+
+        Like `StreamSimulator.run`, a failure is logged and never re-raised:
+        this is a background task nobody awaits.
+        """
+        self._running = True
+        try:
+            await self.prepare()
+            while self._active():
+                await self.step()
+                await asyncio.sleep(self.interval_seconds)
+            logger.info("stream simulator: every station reached the end of its record")
+        except Exception:
+            logger.exception("stream simulator stopped on an error")
+        finally:
+            self._running = False
+
+
 def build_stream(
     config: StreamConfig | None,
     *,
     bundle: ModelBundle | None,
     sessions: async_sessionmaker[AsyncSession],
     hub: LiveHub,
-) -> StreamSimulator | None:
-    """A simulator ready to run, or None — with the reason logged when configured.
+) -> StreamNetwork | None:
+    """A network ready to run, or None — with the reason logged when configured.
 
     A stream that ingest would refuse reading after reading is not a demo, so a
-    configured simulator that cannot be scored is not started at all, and the
-    log says why rather than the dashboard sitting quietly empty.
+    station the bundle cannot score is left out, and the log says why. If that
+    leaves nothing, no stream starts rather than the dashboard sitting quietly
+    empty.
     """
     if config is None:
         return None
@@ -263,21 +369,27 @@ def build_stream(
         logger.warning("stream simulator not started: no model bundle is loaded")
         return None
     try:
-        source = load_source(config.source)
+        sources = load_sources(config.source)
     except (OSError, ValueError, pl.exceptions.PolarsError) as error:
         logger.error("stream simulator not started: cannot load %s: %s", config.source, error)
         return None
-    simulator = StreamSimulator(
-        source=source,
-        sessions=sessions,
-        hub=hub,
-        bundle=bundle,
-        interval_seconds=config.interval_seconds,
-    )
-    if simulator.station_id not in bundle.stations:
-        logger.warning(
-            "stream simulator not started: the bundle holds no fitted state for %s",
-            simulator.station_id,
+    simulators: list[StreamSimulator] = []
+    for source in sources:
+        simulator = StreamSimulator(
+            source=source,
+            sessions=sessions,
+            hub=hub,
+            bundle=bundle,
+            interval_seconds=config.interval_seconds,
         )
+        if simulator.station_id not in bundle.stations:
+            logger.warning(
+                "stream for %s not started: the bundle holds no fitted state for it",
+                simulator.station_id,
+            )
+            continue
+        simulators.append(simulator)
+    if not simulators:
+        logger.warning("stream simulator not started: no station it could stream can be scored")
         return None
-    return simulator
+    return StreamNetwork(simulators=tuple(simulators), interval_seconds=config.interval_seconds)

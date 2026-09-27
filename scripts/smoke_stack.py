@@ -34,7 +34,7 @@ def main() -> int:
         "SKYGUARD_DATABASE_URL": f"sqlite+aiosqlite:///{database.as_posix()}",
         "SKYGUARD_SIMULATOR_ENABLED": "true",
         "SKYGUARD_SIMULATOR_INTERVAL_SECONDS": SMOKE_INTERVAL_SECONDS,
-        "SKYGUARD_SIMULATOR_SOURCE": str(REPO / "data" / "demo" / "AWS-001-2024.parquet"),
+        "SKYGUARD_SIMULATOR_SOURCE": str(REPO / "data" / "demo"),
         "SKYGUARD_MODEL_DIR": str(REPO / "models" / "current"),
     }
 

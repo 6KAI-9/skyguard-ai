@@ -62,12 +62,13 @@ services:
       # The browser's origin is the frontend's published port, so CORS follows it
       # (ADR-0076); a console moved off :3000 would otherwise be refused.
       SKYGUARD_CORS_ORIGINS: '["http://localhost:${FRONTEND_PORT:-3000}", "http://127.0.0.1:${FRONTEND_PORT:-3000}"]'
-      # ADR-0086: the measured bundle and the committed demo year, baked into the
+      # ADR-0086: the measured bundle and the committed demo network, baked into the
       # image by absolute path so neither depends on the working directory. The
       # stream is on: a clean clone with no network has no other source of data.
+      # ADR-0090: a directory, so every station's year streams, not one station's.
       SKYGUARD_MODEL_DIR: /app/models/current
       SKYGUARD_SIMULATOR_ENABLED: "true"
-      SKYGUARD_SIMULATOR_SOURCE: /app/data/demo/AWS-001-2024.parquet
+      SKYGUARD_SIMULATOR_SOURCE: /app/data/demo
     depends_on:
       db:
         condition: service_healthy

@@ -2,8 +2,7 @@
  * The Command Centre against a live, streaming backend.
  *
  * What a judge would see in the first ten seconds: nine stations, the socket
- * live, the streamed station assessed by the real pipeline, and the eight that
- * nothing has streamed saying so rather than claiming health.
+ * live, and every one of them assessed by the real pipeline (ADR-0090).
  */
 import { expect, test } from "@playwright/test";
 
@@ -16,16 +15,18 @@ test("the Command Centre shows the live network", async ({ page }) => {
 
   await expect(page.getByText("Live", { exact: true })).toBeVisible({ timeout: 15_000 });
 
-  // AWS-001 is the station the simulator streams (spec section 8); the pipeline
-  // scores it within the smoke window, so its row leaves "never assessed".
-  const streamed = page.getByRole("row", { name: /AWS-001/ });
-  await expect(streamed).not.toContainText(/never assessed/i, { timeout: 30_000 });
-
-  // A station nothing has streamed must say so, never render a default.
-  await expect(page.getByRole("row", { name: /AWS-008/ })).toContainText(/never assessed/i);
+  // The simulator streams the whole network (ADR-0090), so every station is
+  // scored by the real pipeline within the smoke window and none is left
+  // reading "never assessed" — not one station out of nine.
+  for (let n = 1; n <= 9; n++) {
+    const row = page.getByRole("row", { name: new RegExp(`AWS-00${n}`) });
+    await expect(row).not.toContainText(/never assessed/i, { timeout: 60_000 });
+  }
 
   await expect(page.getByRole("link", { name: /AWS-001 New Delhi/ })).toBeVisible();
-  await expect(page.getByText(/national outline is withheld/i)).toBeVisible();
+  // ADR-0087: India's outline is drawn, and its source credited on the map.
+  await expect(page.locator("path[data-outline]")).toHaveCount(1);
+  await expect(page.getByText(/Boundary: Natural Earth, India point-of-view/)).toBeVisible();
 
   // A map marker navigates in-app: a full reload would drop the live store,
   // the socket and the query cache (code review, P8). The window mark survives

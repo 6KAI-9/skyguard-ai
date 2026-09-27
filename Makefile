@@ -200,6 +200,11 @@ data-isd:  ## P1 — acquire the NOAA ISD validation set (§6.1 source 2, §14.4
 data-era5:  ## ADR-0088 - fetch and vendor ERA5 pressure at each station (development time only)
 	$(UV) run python scripts/fetch_era5.py
 
+## ADR-0090 — the stream simulator replays every station, so data/demo/ holds one
+## committed year per station, cut unchanged from data/raw/. Needs `make data` first.
+data-demo:  ## ADR-0090 - cut every station's demo year from data/raw/ into data/demo/
+	$(UV) run python scripts/demo_network.py
+
 data-verify:  ## P1 gate — checksums against both manifests
 	$(UV) run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
 	$(UV) run python scripts/verify_data.py --manifest data/ISD_MANIFEST.json --data-dir data/isd

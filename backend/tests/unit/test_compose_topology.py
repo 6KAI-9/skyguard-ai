@@ -145,9 +145,10 @@ def test_the_image_carries_the_measured_bundle_and_serves_it() -> None:
     assert _backend_environment()["SKYGUARD_MODEL_DIR"] == f"{IMAGE_ROOT}/models/current"
 
 
-def test_the_stream_replays_the_committed_demo_year() -> None:
-    demo = "data/demo/AWS-001-2024.parquet"
-    assert (REPO_ROOT / demo).is_file()
+def test_the_stream_replays_the_whole_committed_demo_network() -> None:
+    """ADR-0090: the directory, one year per station — not one station's file."""
+    demo = "data/demo"
+    assert (REPO_ROOT / demo).is_dir()
     assert _backend_copies().get("data/demo/") == f"{IMAGE_ROOT}/data/demo/"
     environment = _backend_environment()
     assert environment["SKYGUARD_SIMULATOR_ENABLED"] == "true"

@@ -66,7 +66,12 @@ function stub(injectStatus: number, injectBody: unknown) {
           ],
         });
       if (url.includes("/stations"))
-        return reply(200, { stations: [{ id: "AWS-001", name: "New Delhi / Palam", latitude: 28.6, longitude: 77.1, elevation_m: 220 }] });
+        return reply(200, {
+          stations: [
+            { id: "AWS-001", name: "New Delhi / Palam", latitude: 28.6, longitude: 77.1, elevation_m: 220 },
+            { id: "AWS-004", name: "Kolkata / Dum Dum", latitude: 22.6, longitude: 88.4, elevation_m: 6 },
+          ],
+        });
       return reply(200, { alerts: [], total: 0 });
     }),
   );
@@ -95,6 +100,15 @@ describe("FaultLab", () => {
     const sealed = await screen.findByRole("button", { name: /held-out drift/i });
     expect(sealed).toBeDisabled();
     expect(sealed).toHaveTextContent(/sealed/i);
+  });
+
+  it("offers every station alike, because the whole network streams (ADR-0090)", async () => {
+    stub(202, {});
+    renderLab();
+    const select = await screen.findByLabelText(/station/i);
+    await screen.findByRole("option", { name: "AWS-004" });
+    const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(options).toEqual(["AWS-001", "AWS-004"]);
   });
 
   it("defaults to the narrative station", async () => {

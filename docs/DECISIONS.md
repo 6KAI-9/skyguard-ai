@@ -6803,3 +6803,50 @@ explicitly; never `environment`), pinned by a test that loads the committed bund
 absorbs the elevated stations' reduction error — per month as well as per hour, or regressed on
 station temperature — which targets exactly the stations that produced the extra flags. The
 README's first limitation stands.
+
+## ADR-0090 — the stream simulator replays the whole network, not one station
+
+**Date:** 2026-09-28
+
+**Status:** Accepted. Human directive (2026-09-28): the demo is done; the live console must stop
+assessing one station out of nine.
+
+**Context.** ADR-0064 streamed one recorded station — `data/demo/AWS-001-2024.parquet` — so for the
+whole of a run the Command Centre showed New Delhi assessed and the other eight stations "never
+assessed", and FaultLab refused (409) to fault any station but the streamed one. That was honest
+(ADR-0060: null renders as "never assessed", never a default) but it made a network trust layer
+look like a single-station one, and the Playwright smoke pinned it as expected behaviour.
+
+**Decision.**
+
+1. **`data/demo/` holds one committed year per station**, cut by `scripts/demo_network.py`
+   (`make data-demo`) as exactly the 2024 rows of that station's `data/raw/` record — the same cut
+   the original file was. Regenerating reproduced `AWS-001-2024.parquet` byte-for-byte, so the new
+   files replay nothing the benchmarks did not see. `data/raw/` and `data/MANIFEST.json` are
+   untouched, so no dataset hash or benchmark provenance moves.
+2. **`SKYGUARD_SIMULATOR_SOURCE` may name a directory.** `load_sources` reads every Parquet in it,
+   one station per file, and refuses two files claiming one station. A single file is still a
+   network of one, so every existing single-station caller works unchanged. Compose, the smoke
+   stack and the default setting now name `data/demo`.
+3. **`StreamNetwork` steps the stations in lockstep, one after another, on one loop** — never
+   concurrently. SQLite has a single writer, and one shared tick keeps the map showing one moment
+   rather than nine drifting clocks. Each station is still its own `StreamSimulator`: backfill,
+   resume, end-of-file and injection semantics (ADR-0064, ADR-0065) are unchanged per station.
+4. **One station's failure is its own.** A station whose backfill or step raises is stopped and
+   logged; the rest keep streaming. A station the bundle cannot score is left out with a warning
+   rather than refusing the whole network; only a network with nothing scoreable does not start.
+5. **FaultLab reaches every streamed station.** `POST /faultlab/inject` looks the station up in the
+   network; a station not being streamed is still a 409, naming the station. The contract's
+   request and response schemas do not change. The console's station picker no longer marks one
+   station "(streaming)".
+
+**Consequences.** The Playwright smoke now asserts every station row leaves "never assessed". The
+same commit replaces its stale "national outline is withheld" assertion, left red by ADR-0087,
+with a check that the outline is drawn and credited. Pace is unchanged per tick, so a tick now
+does a station-count multiple of the inference work — and inference, not the interval, now sets
+the pace. Observed once in the compose stack on the development laptop's CPU (an operational
+observation, not a benchmark): a full tick took about five times the configured interval, so
+each station advanced a recorded hour roughly every ten seconds rather than every two, and an
+injected fault surfaces correspondingly later. Correctness is unaffected. If the demo needs the
+old pace back, the next step is to run inference off the event loop or batch a tick's stations
+— a separate task, not done here.

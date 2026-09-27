@@ -76,7 +76,6 @@ export function FaultLab() {
                     {stationIds.map((id) => (
                       <option key={id} value={id}>
                         {id}
-                        {id === NARRATIVE_STATION ? " (streaming)" : ""}
                       </option>
                     ))}
                   </select>
