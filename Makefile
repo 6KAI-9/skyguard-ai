@@ -126,6 +126,9 @@ cov-physics:  ## physics.py must be fully covered or the build fails
 ## Frontend and container gates
 ## ---------------------------------------------------------------------------
 
+frontend-install:  ## npm ci from the lockfile - what a fresh checkout needs before lint or build
+	cd frontend && npm ci
+
 frontend-lint:  ## npm run lint and unit tests, skipped cleanly until the frontend exists
 	@if [ -f frontend/package.json ]; then \
 		cd frontend && npm run lint && npm test; \
@@ -199,6 +202,17 @@ data-isd:  ## P1 — acquire the NOAA ISD validation set (§6.1 source 2, §14.4
 ## Channel F reads (ADR-0088). Development time only: the served bundle carries it.
 data-era5:  ## ADR-0088 - fetch and vendor ERA5 pressure at each station (development time only)
 	$(UV) run python scripts/fetch_era5.py
+
+## For a checkout with no data/raw/ — CI above all. Fetches into data/raw/ but
+## writes the manifest elsewhere, then verifies against the COMMITTED manifest:
+## `make data` would rewrite data/MANIFEST.json, and verifying the data against a
+## manifest regenerated from that same data proves nothing. A synthetic fallback
+## or a changed upstream fails the checksum, loudly, rather than being tested on.
+data-restore:  ## Fetch data/raw/ and verify it against the committed data/MANIFEST.json
+	$(UV) run python scripts/data_acquisition.py \
+		--out-dir data/raw --manifest $(or $(RUNNER_TEMP),/tmp)/fetched-MANIFEST.json \
+		--start $(DATA_START) --end $(DATA_END) --seed 20260831
+	$(UV) run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
 
 ## ADR-0090 — the stream simulator replays every station, so data/demo/ holds one
 ## committed year per station, cut unchanged from data/raw/. Needs `make data` first.

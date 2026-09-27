@@ -24,7 +24,9 @@ jobs:
   python:
     name: Python gate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The training-runner and offset tests fit on the real four-year record, so
+    # they run here now that data/raw/ is restored; 15 minutes was sized without them.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -40,6 +42,23 @@ jobs:
 
       - name: Install dependencies (locked)
         run: uv sync --group dev --frozen
+
+      # data/raw/ is gitignored, but the training-runner and offset tests read it.
+      # Restored from cache keyed on the committed manifest, or fetched fresh; either
+      # way it is checksum-verified against that manifest before any test sees it.
+      - name: Cache vendored station data
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: data-raw-${{ hashFiles('data/MANIFEST.json') }}
+
+      - name: Restore and verify data/raw/
+        run: |
+          if [ -f data/raw/AWS-001.parquet ]; then
+            uv run python scripts/verify_data.py --manifest data/MANIFEST.json --data-dir data/raw
+          else
+            make data-restore
+          fi
 
       # lint -> fmt-check -> types -> test -> provenance, cheapest first.
       - name: Gate
@@ -67,6 +86,7 @@ jobs:
       # the moment package.json lands, with no workflow edit required.
       - name: Gate
         run: |
+          make frontend-install
           make frontend-lint
           make frontend-build
 
