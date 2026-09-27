@@ -118,6 +118,13 @@ cov-engine:  ## coverage against the stricter engine floor
 ## imports it — `app.engine.physics`, resolvable because pytest's
 ## `pythonpath = ["backend"]` puts `app` on sys.path — unlike `cov-engine`
 ## above, where the directory form is correct. The discrepancy is deliberate.
+## The engine floor, read from the .coverage data `make cov` just wrote rather than
+## by running the whole suite again: `cov` measures all of backend/app (pyproject's
+## coverage source), engine included. Run after `make cov`.
+cov-engine-report:  ## engine floor from the existing .coverage data - no second test run
+	$(UV) run coverage report --include='backend/app/engine/*' \
+		--fail-under=$$($(UV) run python scripts/coverage_floor.py engine)
+
 cov-physics:  ## physics.py must be fully covered or the build fails
 	$(UV) run pytest -q --cov=app.engine.physics --cov-report=term-missing \
 		--cov-fail-under=$$($(UV) run python scripts/coverage_floor.py physics)
@@ -163,6 +170,11 @@ docker-build:  ## docker compose build; loudly skipped when Docker is absent
 ## ---------------------------------------------------------------------------
 
 ci-python: lint fmt-check types test provenance contract-verify  ## every Python-side gate
+
+## CI's form of ci-python: the suite runs ONCE, under coverage, and both floors are
+## checked from that one run. `test` + `cov` + `cov-engine` ran it three times, and
+## on a CI runner that outlasted the job's time limit.
+ci-python-cov: lint fmt-check types cov cov-engine-report provenance contract-verify  ## ci-python plus both coverage floors, one test run
 
 ci: ci-python frontend-contract-verify frontend-lint frontend-build docker-build  ## the full gate
 	@echo ""
