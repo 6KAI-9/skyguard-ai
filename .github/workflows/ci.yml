@@ -60,22 +60,11 @@ jobs:
             make data-restore
           fi
 
-      # The FaultLab suites are gitignored too; their manifests and seal are not.
-      # Rebuilt deterministically from data/raw/ and verified against the committed
-      # manifests and test/SEAL.json, so a drifted suite fails here, never in a test.
-      - name: Cache FaultLab suites
-        uses: actions/cache@v4
-        with:
-          path: benchmarks/scenarios/*/*.parquet
-          key: faultlab-${{ hashFiles('benchmarks/scenarios/*/MANIFEST.json', 'benchmarks/scenarios/test/SEAL.json') }}
-
-      - name: Restore and verify the FaultLab suites
-        run: |
-          if [ -f benchmarks/scenarios/val/AWS-001.parquet ]; then
-            make faultlab-verify
-          else
-            make faultlab-restore
-          fi
+      # The FaultLab suites are committed (ADR-0091): a Linux rebuild is not
+      # bit-identical to the canonical Windows-built suites. Verify what is
+      # committed against its manifests and test/SEAL.json before any test reads it.
+      - name: Verify the FaultLab suites
+        run: make faultlab-verify
 
       # lint -> fmt-check -> types -> test -> provenance, cheapest first.
       - name: Gate

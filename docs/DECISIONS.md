@@ -6850,3 +6850,42 @@ each station advanced a recorded hour roughly every ten seconds rather than ever
 injected fault surfaces correspondingly later. Correctness is unaffected. If the demo needs the
 old pace back, the next step is to run inference off the event loop or batch a tick's stations
 — a separate task, not done here.
+
+## ADR-0091 — the FaultLab suites are committed: their bytes are canonical, not re-derivable
+
+**Date:** 2026-09-28
+
+**Status:** Accepted. Found while fixing CI (human directive 2026-09-28, "correct the github commit
+failure"). Supersedes the reason recorded in `.gitignore` at `0a232aa` for ignoring the suites.
+
+**Context.** The only CI run on `main` failed. The frontend job never installed its dependencies;
+the Python job ran tests that read the gitignored `data/raw/` and FaultLab suites (they had been
+skipped until ADR-0086 committed the bundle their guard looked for). `data/raw/` restores honestly:
+a fresh Meteostat fetch, on Windows and on the Linux runner, matches `data/MANIFEST.json` exactly.
+The suites do not. Rebuilt on Linux from the same `data/raw/` and seeds, the sealed `test/` suite
+reproduced its committed digest and every `dev/` file matched, but `val/AWS-005.parquet` differed —
+in **one** reading, by one unit in the last place. The NOISE injector draws with Python's
+`random.gauss`, whose `log`, `cos` and `sin` come from the platform's C maths library; MSVC's and
+glibc's differ in the last bit (reproduced directly: the same seeded `gauss` stream hashes
+differently on the two platforms). §9.2's "scenario + seed gives byte-identical output" therefore
+holds **per platform**, not across them — and the committed suites were built on Windows.
+
+**Decision.**
+
+1. **The suite Parquets are committed** (7.6 MB, the largest file well under the pre-commit
+   limit). The committed bytes are canonical; nothing is regenerated, resealed or re-measured, so
+   every number in `benchmarks/results/` still describes exactly these files.
+2. **CI verifies, it does not rebuild.** `make faultlab-verify` runs before the tests: checksums
+   against the committed manifests and the `test/` seal. CI restores `data/raw/` with the new
+   `make data-restore` (fetch with the manifest written elsewhere, verify against the committed
+   one), cached on the manifest's hash. The frontend job runs the new `make frontend-install`.
+3. **The injector is not changed.** Replacing `random.gauss` with something bit-exact across
+   platforms would change every suite's bytes, force a reseal of `test/` and stale every published
+   benchmark — a large price for a last-bit difference in one reading.
+
+**Consequences.** A Linux or macOS teammate who runs `make faultlab` will get a `val/` suite that
+fails `faultlab-verify`; they should use the committed suites and not rebuild. `faultlab-verify`'s
+determinism check rebuilds only each suite's first station, which happens to be unaffected, so it
+passes on Linux against the committed files — by luck of which station it samples, not because the
+builder is cross-platform exact. Making the injectors platform-exact is future work, only worth
+doing at a moment when a reseal is being done anyway.

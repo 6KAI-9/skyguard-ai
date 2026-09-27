@@ -101,6 +101,11 @@ channel is assessed"):
 - [x] `make frontend-smoke` exit 0 asserting all nine stations assessed; its stale "outline is
       withheld" assertion (red since ADR-0087) now checks the outline is drawn and credited.
 
+**Post-P9: CI green for the first time** (ADR-0091). The only run on `main` had failed: no
+`npm ci`, and tests reading gitignored `data/raw/` and suites. CI now restores and verifies
+`data/raw/` (`make data-restore`), verifies the now-committed FaultLab suites, and installs the
+frontend. Found on the way: FaultLab output is bit-exact per platform, not across platforms.
+
 The phase before it:
 
 **P7 · Backend service** (ROADMAP.md §15, §13.3; §17.2's P7 row) is **COMPLETE — 9 of 9 items,
