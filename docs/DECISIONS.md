@@ -6889,3 +6889,69 @@ determinism check rebuilds only each suite's first station, which happens to be 
 passes on Linux against the committed files — by luck of which station it samples, not because the
 builder is cross-platform exact. Making the injectors platform-exact is future work, only worth
 doing at a moment when a reseal is being done anyway.
+
+## ADR-0092 — the console is redesigned: palette A, glass, a hero layout, and light that means something
+
+**Date:** 2026-09-28
+
+**Status:** Accepted. Human decisions (2026-09-28), taken after reviewing four reference images and
+one motion reference against the P8 spec. Supersedes, **for the frontend only**, the parts of
+`docs/P8_FRONTEND_SPEC.md` §2, §4 and §5 named below; everything else in that spec stands.
+
+**Context.** The P8 console follows ROADMAP §15.4 strictly: matte graphite, a green/amber/orange/red
+state ramp, no gradient, no glow, and bento layout C. The human found it too sparse and the state
+treatment ugly (small dots and bars), wants something darker than graphite-black without a
+traffic-light ramp, and asked for a livelier, "evenly full" console in the spirit of the references:
+a left rail, one dominant central visual, a right-hand inspector, a bottom strip, glass tiles, and
+colour concentrated in the data graphics.
+
+**Decision.**
+
+1. **Palette A, "Deep Ocean".** Base `#070B18` ink navy, surfaces `#101830` / glass `#16213F` at
+   about 60 % opacity, text `#E8EEFF`, one UI accent ice `#7CC4FF`. **The state ramp becomes one
+   cold-to-hot family**: normal `#5FD1E6` cyan, watch `#8C9CFF` periwinkle, suspicious `#B784FF`
+   violet, critical `#FF4FA0` hot magenta. Critical is not red. It is marked as the most urgent
+   state by being the hottest hue, the brightest element on screen, the only one that pulses, and
+   always labelled in words. Colour literals stay confined to `tokens.css`
+   (`test_frontend_offline.py`), under the same token names.
+2. **Glow and gradients are allowed, under three rules** that keep them from reading as
+   generated decoration: *one light source* (light originates in data — a flagged station, the
+   live hero — and spills onto surfaces; chrome never glows on its own); *gradients stay inside one
+   hue family* (no rainbow bars); *brightness follows importance* (critical is the brightest thing
+   on screen, normal is quiet). This reverses §2's "gradient chrome, bloom, glowing rims" ban and
+   ROADMAP §15.4's neon caution, deliberately and with these limits.
+3. **Glass panels.** Backdrop blur, a 1 px bright inner edge and faint grain, over a base with
+   luminous depth so the glass has something to refract. At most about four large glass layers on
+   a screen. Hover brightens the edge and draws a soft sheen that follows the cursor.
+4. **Layout: rail, hero, inspector, strip** replaces layout C. A left icon rail; a headline that
+   states the network's situation in words; the India map as the hero; a right-hand inspector
+   that always shows a station (the selected one, AWS-001 by default); a pipeline strip that shows
+   how the newest verdict for that station was reached, stage by stage.
+5. **State is shown as light, not blocks.** The five count tiles become a network ring with one
+   segment per station. Stations on the map are orbs whose halo grows with severity. Rows and cards
+   carry state as an edge light, a tint and a glass pill with the state in words. The dot grid under
+   the map is removed.
+6. **Numbers appear after their ring.** A ring or bar sweeps to its value; the figure appears at its
+   real value when the sweep ends — never counted up through values nobody measured. With reduced
+   motion the figure appears at once. §4's "data snaps" rule stands for every telemetry line.
+7. **A monospace face for machine states only** — QC flags, pipeline stage tabs, statuses — bundled
+   as `@fontsource-variable/jetbrains-mono`. Inter everywhere else.
+8. **Six destinations**: Command Centre, Stations, Alerts, Sensor Health, FaultLab, and a new
+   **Evidence** page (the benchmark results and figures, from `benchmarks/results/` only, §14.6).
+   Station Detail and Alert Investigation remain drill-downs. The rail lists a destination only
+   once its page exists.
+9. **3D is allowed when the 3D is the data** (e.g. stations as light columns whose height is the
+   live anomaly score), as an optional toggle built last, so the demo never depends on it.
+   Decorative renders are out.
+
+**Features adopted with the redesign**, each in its own plan after the Command Centre pilot is
+approved: an extreme-weather-vs-sensor-fault split view; a presenter mode for §19's demo; the
+corrected value shown with its band beside the raw value; the per-channel evidence radar with the
+engine's narrative; a Ctrl+K command palette; a drift projection on Sensor Health ("time to
+threshold under linear continuation, with a CI" — never a failure date, §20.1).
+
+**Consequences.** The Playwright smoke and component tests that assert layout C, the count tiles
+or marker navigation are replaced by tests that pin the same user-facing guarantees in the new
+components — an unassessed station never counted or drawn as healthy, every station reachable, the
+state named in words — never dropped. The Command Centre is built first and reviewed by the human
+before the shell reaches the other pages.

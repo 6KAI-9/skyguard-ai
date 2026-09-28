@@ -278,3 +278,64 @@ Recorded here because the human asked for the precise deadline.
   empty directory, and that commit is the first time it can be exercised.
 - **Therefore: strongly recommended before P8.1 lands `frontend/package.json`.** The agent flags
   that commit explicitly when it arrives.
+
+
+---
+
+## Revision 2026-09-28 — ADR-0092: palette A, glass, hero layout
+
+**This section supersedes §2's palette and elevation rules, §4's "never in glow" clause and §5's
+layout C.** Everything else above stands: bundled fonts, no network, the null rule, colour-blind
+second channels, data that never interpolates.
+
+### Palette A — "Deep Ocean"
+
+| Token | Value | Role |
+|---|---|---|
+| `--sg-canvas` | `#070B18` | base, with a deep luminous gradient so glass has depth to refract |
+| `--sg-surface` | `#101830` | solid panels |
+| `--sg-glass` | `#16213F` at ~60 % | glass panels (backdrop blur, 1 px bright inner edge, faint grain) | <!-- threshold: a design value chosen in ADR-0092, not a measurement -->
+| `--sg-text` / `--sg-muted` | `#E8EEFF` / `#8D9AC0` | type |
+| `--sg-accent` | `#7CC4FF` ice | focus, links, active, primary actions |
+| `--sg-state-normal` | `#5FD1E6` | cyan |
+| `--sg-state-watch` | `#8C9CFF` | periwinkle |
+| `--sg-state-suspicious` | `#B784FF` | violet |
+| `--sg-state-critical` | `#FF4FA0` | hot magenta — brightest, the only pulse, always labelled |
+| `--sg-state-unknown` | hollow, `#3A4466` | never assessed |
+
+### Light and gradients
+
+Allowed, under three rules: **one light source** (light starts in data and spills onto surfaces;
+chrome never glows on its own — the only exception is a hover sheen that answers the cursor);
+**gradients inside one hue family**; **brightness follows importance**.
+
+### Layout
+
+```
+┌──┬──────────────────────────────────────────┬───────────────────┐
+│  │ headline: the situation in words   [Live] │ inspector          │
+│R │                                          │ (selected station, │
+│A │        INDIA MAP HERO                    │  AWS-001 default): │
+│I │  station orbs, halo by severity,         │ T/P/RH + range     │
+│L │  network ring floating on the hero       │ health / trust ring│
+│  ├──────────────────────────────────────────┤ evidence radar     │
+│  │ pipeline strip: QC ▸ Channels ▸ Fusion ▸ │ corrected value    │
+│  │ Guard ▸ Cause ▸ Correction (newest verdict)│ [Open station ↗]  │
+│  ├──────────────────────────────────────────┤                    │
+│  │ Stations | Alerts (one glass panel, tabs) │                    │
+└──┴──────────────────────────────────────────┴───────────────────┘
+```
+
+No dot grid under the map. Count tiles are replaced by the network ring. Status dots are replaced by
+edge light, tint and a glass pill with the state in words.
+
+### Motion
+
+A ring or bar sweeps to its value; its figure appears at the real value when the sweep ends, never
+counted up; with reduced motion it appears at once. Liveliness comes from real events: a station orb
+pulses when a reading lands, the pipeline strip ticks through for each new verdict. Clicking a card
+expands it into a focus view (shared-layout transition).
+
+### Type
+
+Inter, plus JetBrains Mono (bundled) for machine states and codes only.
