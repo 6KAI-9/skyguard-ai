@@ -10,6 +10,12 @@ failure that imitates it. It does this by checking whether temperature, pressure
 agree — rather than by putting a threshold on any one variable. A heatwave moves all three together
 in a way physics allows; a failing hygrometer does not.
 
+![The Command Centre: India's station network, a station flagged after a frozen-humidity fault was injected, and the inspector showing the stuck reading, the verdict pipeline and the evidence by channel](docs/screens/command-centre.png)
+
+*The Command Centre on live, replayed station data, a few seconds after FaultLab froze a humidity
+sensor at Calcutta: the station escalates on the map, the verdict strip shows how the pipeline
+reached its decision, and the inspector shows humidity pinned flat across its own 24-hour range.*
+
 ## Run it
 
 You need Docker (Desktop on Windows or macOS) and git. Nothing else.
@@ -47,7 +53,7 @@ to check the services from inside. This is exactly how the packaging gate was ru
 
 | Page | What it shows |
 |---|---|
-| **Command Centre** | The station network: trust and health state per station, live counts, the active alert stream, and a map of India drawn locally — the outline is Natural Earth's India point-of-view edition, showing the boundary as the Government of India depicts it (ADR-0087) |
+| **Command Centre** | The station network on a dotted map of India drawn locally (the outline is Natural Earth's India point-of-view edition, ADR-0087), each station coloured by state and named in words. Pick a station to see its newest verdict stage by stage (QC, channels, fusion, extreme-event guard, cause, correction), temperature against dew point across the network, each variable inside its own 24-hour range, health and trust, the evidence each channel saw, and its last 30 days of alerts |
 | **Station Detail** | Temperature, pressure and humidity against their expected bands, the anomaly score over time, the trust badge and the station's anomaly history |
 | **Alert Investigation** | One fault episode: score, confidence, severity, root cause, **which variable is at fault**, per-channel contributions, the plain-language explanation, raw against corrected values, and accept / reject / flag-as-genuine |
 | **Sensor Health** | Per-variable degradation trend, drift slope with a confidence interval, degradation risk and maintenance recommendations |
@@ -57,6 +63,8 @@ to check the services from inside. This is exactly how the packaging gate was ru
 and inject a **frozen sensor** on the demo station; watch it flagged, attributed to the right
 variable, and explained on Alert Investigation. Then try a spike. Read *Limitations* below before
 injecting a calibration offset.
+
+![Alert Investigation for a frozen humidity sensor: the plain-language explanation, each channel's share of the verdict, raw against corrected values, and the extreme-event guard's call](docs/screens/alert-investigation.png)
 
 ## Where the numbers are
 
