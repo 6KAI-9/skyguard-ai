@@ -105,7 +105,7 @@ describe("FaultLab", () => {
   it("offers every station alike, because the whole network streams (ADR-0090)", async () => {
     stub(202, {});
     renderLab();
-    const select = await screen.findByLabelText(/station/i);
+    const select = await screen.findByLabelText("Station");
     await screen.findByRole("option", { name: "AWS-004" });
     const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
     expect(options).toEqual(["AWS-001", "AWS-004"]);
@@ -114,6 +114,6 @@ describe("FaultLab", () => {
   it("defaults to the narrative station", async () => {
     stub(202, {});
     renderLab();
-    expect(await screen.findByLabelText(/station/i)).toHaveValue("AWS-001");
+    expect(await screen.findByLabelText("Station")).toHaveValue("AWS-001");
   });
 });

@@ -11,7 +11,7 @@
  * station is the operator's choice, else the most severe station.
  */
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { InferenceVerdict, StationSummary } from "@/lib/api/client";
 import { useAlerts, useStationAlerts, useStationHistory, useStations } from "@/lib/api/queries";
 import { networkSummary } from "@/lib/format/situation";
@@ -26,7 +26,7 @@ import { Inspector } from "@/components/command/Inspector";
 import { RecentAlerts } from "@/components/command/RecentAlerts";
 import { ScoreCard } from "@/components/command/ScoreCard";
 import { VerdictStrip } from "@/components/command/VerdictStrip";
-import { Sidebar } from "./Sidebar";
+import { PageShell } from "./PageShell";
 
 /** The header's "updated N seconds ago" re-reads the clock this often. */
 const TICK_MS = 1000;
@@ -46,77 +46,65 @@ export function CommandCentre({ entered = true }: { entered?: boolean }) {
   const list = stations.data?.stations;
   const chosen = useSelection((s) => s.stationId);
   const selected = resolveSelection(chosen, list ?? []);
+  const [view, setView] = useState<View>("map");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas">
-      <Sidebar current="/" stations={list ?? []} selected={list ? selected : null} />
+    <PageShell
+      current="/"
+      title="Command Centre"
+      subtitle={<Summary list={list ?? null} />}
+      actions={list ? <ViewToggle view={view} onView={setView} /> : null}
+      selected={list ? selected : null}
+    >
       <motion.main
-        className="flex min-w-0 flex-1 flex-col overflow-hidden"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
         initial={reducedMotion ? false : { opacity: 0 }}
         animate={{ opacity: entered ? 1 : 0 }}
         transition={{ duration: 0.4 }}
       >
         {list ? (
-          <Console list={list} selected={selected} />
+          <Console list={list} selected={selected} view={view} />
         ) : (
-          <Shell list={null}>
-            <div className="p-8">
-              {stations.isError ? <Unreachable error={stations.error} /> : <Loading what="stations" />}
-            </div>
-          </Shell>
+          <div className="p-8">
+            {stations.isError ? <Unreachable error={stations.error} /> : <Loading what="stations" />}
+          </div>
         )}
       </motion.main>
-    </div>
+    </PageShell>
   );
 }
 
 type View = "map" | "data";
 
-type ShellProps = {
-  list: readonly StationSummary[] | null;
-  view?: View;
-  onView?: (v: View) => void;
-  children: ReactNode;
-};
-
-function Shell({ list, view, onView, children }: ShellProps) {
+function Summary({ list }: { list: readonly StationSummary[] | null }) {
   const connected = useLiveStore((s) => s.connected);
   const lastFrameAt = useLiveStore((s) => s.lastFrameAt);
   const now = useNow();
+  if (list) return <>{networkSummary(list, connected, lastFrameAt, now)}</>;
+  return <>{connected ? "Live" : "Reconnecting to the stream"}</>;
+}
+
+function ViewToggle({ view, onView }: { view: View; onView: (v: View) => void }) {
   return (
-    <>
-      <header className="flex items-center justify-between border-b border-rule px-10 py-6">
-        <div>
-          <h1 className="text-xl font-semibold text-text">Command Centre</h1>
-          <p className="mt-1 text-sm text-muted" role="status">
-            {list ? networkSummary(list, connected, lastFrameAt, now) : connected ? "Live" : "Reconnecting to the stream"}
-          </p>
-        </div>
-        {view && onView ? (
-          <div role="group" aria-label="View" className="flex rounded-[var(--sg-radius-control)] bg-surface p-1">
-            {(["map", "data"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => onView(v)}
-                className={`rounded-[var(--sg-radius-control)] px-7 py-2 text-[15px] ${
-                  view === v ? "bg-text text-on-light" : "text-text hover:bg-control"
-                }`}
-              >
-                {v === "map" ? "Map" : "Data"}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </header>
-      {children}
-    </>
+    <div role="group" aria-label="View" className="flex rounded-[var(--sg-radius-control)] bg-surface p-1">
+      {(["map", "data"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={view === v}
+          onClick={() => onView(v)}
+          className={`rounded-[var(--sg-radius-control)] px-7 py-2 text-[15px] ${
+            view === v ? "bg-text text-on-light" : "text-text hover:bg-control"
+          }`}
+        >
+          {v === "map" ? "Map" : "Data"}
+        </button>
+      ))}
+    </div>
   );
 }
 
-function Console({ list, selected }: { list: readonly StationSummary[]; selected: string }) {
-  const [view, setView] = useState<View>("map");
+function Console({ list, selected, view }: { list: readonly StationSummary[]; selected: string; view: View }) {
   const select = useSelection((s) => s.select);
   const verdicts = useLiveStore((s) => s.verdicts);
   const alerts = useAlerts();
@@ -132,8 +120,7 @@ function Console({ list, selected }: { list: readonly StationSummary[]; selected
   const verdict = latest[selected] ?? null;
 
   return (
-    <Shell list={list} view={view} onView={setView}>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_320px] gap-6 overflow-hidden px-6 pt-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_320px] gap-6 overflow-hidden px-6 pt-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-h-0 flex-col overflow-y-auto">
           <div className="grid min-h-[22rem] flex-1 grid-cols-[minmax(0,1fr)_300px] gap-4 pb-4">
             <section aria-label="Network" className="flex min-h-0 flex-col">
@@ -179,7 +166,6 @@ function Console({ list, selected }: { list: readonly StationSummary[]; selected
             <p className="text-sm text-muted">No stations registered</p>
           )}
         </div>
-      </div>
-    </Shell>
+    </div>
   );
 }

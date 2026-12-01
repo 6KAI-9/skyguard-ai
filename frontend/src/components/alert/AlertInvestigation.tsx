@@ -16,7 +16,7 @@ import { shownChannels } from "@/lib/format/channels";
 import { CHANNEL_LABEL, GUARD_LABEL, percent, ROOT_CAUSE_LABEL, VARIABLE_LABEL } from "@/lib/format/labels";
 import { formatIst } from "@/lib/format/time";
 import { toStationState } from "@/lib/state/severity";
-import { AppHeader } from "@/components/AppHeader";
+import { PageShell } from "@/components/PageShell";
 import { Panel } from "@/components/bento/Panel";
 import { Failure, Loading } from "@/components/bento/ReadState";
 import { StateDot } from "@/components/state/Figure";
@@ -31,14 +31,13 @@ export function AlertInvestigation({ id }: { id: string }) {
 
   if (detail.isError || !detail.data) {
     return (
-      <>
-        <AppHeader current={null} />
-        <main className="p-3">
+      <PageShell current={null}>
+        <main className="min-h-0 flex-1 overflow-y-auto p-6">
           <Panel title={`Alert ${id}`}>
             {detail.isError ? <Failure error={detail.error} /> : <Loading what="alert" />}
           </Panel>
         </main>
-      </>
+      </PageShell>
     );
   }
 
@@ -57,9 +56,8 @@ export function AlertInvestigation({ id }: { id: string }) {
   const reasons = anomaly.extreme_guard.reasons ?? [];
 
   return (
-    <>
-      <AppHeader current={null} />
-      <main className="grid gap-3 p-3 lg:grid-cols-12">
+    <PageShell current={null}>
+      <main className="min-h-0 flex-1 overflow-y-auto grid gap-6 p-6 lg:grid-cols-12">
         <section
           className="flex flex-wrap items-end justify-between gap-6 border border-rule bg-surface px-6 py-5 lg:col-span-12"
           style={{ borderRadius: "var(--sg-radius-card)" }}
@@ -168,7 +166,7 @@ export function AlertInvestigation({ id }: { id: string }) {
           </Panel>
         </div>
       </main>
-    </>
+    </PageShell>
   );
 }
 

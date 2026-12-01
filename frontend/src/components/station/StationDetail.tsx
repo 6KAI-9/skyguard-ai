@@ -15,7 +15,7 @@ import type { Sample } from "@/lib/charts/path";
 import { VARIABLE_LABEL, VARIABLE_UNIT, VARIABLES } from "@/lib/format/labels";
 import { formatIst } from "@/lib/format/time";
 import { toStationState } from "@/lib/state/severity";
-import { AppHeader } from "@/components/AppHeader";
+import { PageShell } from "@/components/PageShell";
 import { AlertStream } from "@/components/bento/AlertStream";
 import { Panel } from "@/components/bento/Panel";
 import { Failure, Loading } from "@/components/bento/ReadState";
@@ -50,14 +50,13 @@ export function StationDetail({ id }: { id: string }) {
 
   if (station.isError || !station.data) {
     return (
-      <>
-        <AppHeader current={null} />
-        <main className="p-3">
+      <PageShell current={null} selected={id}>
+        <main className="min-h-0 flex-1 overflow-y-auto p-6">
           <Panel title={`Station ${id}`}>
             {station.isError ? <Failure error={station.error} /> : <Loading what="station" />}
           </Panel>
         </main>
-      </>
+      </PageShell>
     );
   }
 
@@ -65,9 +64,8 @@ export function StationDetail({ id }: { id: string }) {
   const variable = VARIABLES[active];
 
   return (
-    <>
-      <AppHeader current={null} />
-      <main className="grid gap-3 p-3 lg:grid-cols-12">
+    <PageShell current={null} selected={id}>
+      <main className="min-h-0 flex-1 overflow-y-auto grid gap-6 p-6 lg:grid-cols-12">
         <section
           className="flex flex-wrap items-end justify-between gap-6 border border-rule bg-surface px-6 py-5 lg:col-span-12"
           style={{ borderRadius: "var(--sg-radius-card)" }}
@@ -167,6 +165,6 @@ export function StationDetail({ id }: { id: string }) {
           <NetworkPanel stationId={summary.id} variable={variable} />
         </div>
       </main>
-    </>
+    </PageShell>
   );
 }

@@ -16,7 +16,7 @@ import { useInject } from "@/lib/api/mutations";
 import { useScenarios, useStations } from "@/lib/api/queries";
 import { NARRATIVE_STATION } from "@/lib/demo";
 import { BAND_LABEL, FAULT_LABEL, VARIABLE_LABEL, VARIABLES } from "@/lib/format/labels";
-import { AppHeader } from "@/components/AppHeader";
+import { PageShell } from "@/components/PageShell";
 import { Panel } from "@/components/bento/Panel";
 import { Failure, Loading } from "@/components/bento/ReadState";
 import { InjectButton } from "./InjectButton";
@@ -63,9 +63,8 @@ export function FaultLab() {
   };
 
   return (
-    <>
-      <AppHeader current="/faultlab" />
-      <main className="grid gap-3 p-3 lg:grid-cols-12">
+    <PageShell current="/faultlab" title="FaultLab">
+      <main className="min-h-0 flex-1 overflow-y-auto grid gap-6 p-6 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <Panel title="Inject a fault into the live stream" className="h-full">
             <div className="grid gap-6 px-5 pb-6">
@@ -192,6 +191,6 @@ export function FaultLab() {
           </Panel>
         </div>
       </main>
-    </>
+    </PageShell>
   );
 }

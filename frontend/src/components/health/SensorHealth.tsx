@@ -9,7 +9,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { getJson, type Schemas } from "@/lib/api/client";
 import { DETAIL_REFRESH_MS, useStations } from "@/lib/api/queries";
-import { AppHeader } from "@/components/AppHeader";
+import { PageShell } from "@/components/PageShell";
 import { Panel } from "@/components/bento/Panel";
 import { Failure, Loading } from "@/components/bento/ReadState";
 import { MaintenanceTable } from "./MaintenanceTable";
@@ -29,9 +29,8 @@ export function SensorHealth() {
   const failed = healths.find((q) => q.isError)?.error ?? null;
 
   return (
-    <>
-      <AppHeader current="/health" />
-      <main className="grid gap-3 p-3">
+    <PageShell current="/health" title="Sensor health">
+      <main className="min-h-0 flex-1 overflow-y-auto grid gap-6 p-6">
         <Panel title="Sensor health">
           {stations.isError ? (
             <Failure error={stations.error} />
@@ -53,6 +52,6 @@ export function SensorHealth() {
           )}
         </Panel>
       </main>
-    </>
+    </PageShell>
   );
 }

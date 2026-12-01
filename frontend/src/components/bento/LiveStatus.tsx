@@ -12,7 +12,6 @@ import { useLiveStore } from "@/lib/live/store";
 
 export function LiveStatus() {
   const connected = useLiveStore((s) => s.connected);
-  const gaps = useLiveStore((s) => s.gaps);
 
   return (
     <span className="inline-flex items-center gap-3 text-xs" role="status">
@@ -30,15 +29,21 @@ export function LiveStatus() {
           {connected ? "Live" : "Reconnecting…"}
         </span>
       </span>
-      {gaps > 0 ? (
-        <span
-          className="text-muted"
-          title="The server dropped frames because this page fell behind. Nothing was interpolated."
-          style={{ fontVariantNumeric: "tabular-nums" }}
-        >
-          Stream gap ×{gaps}
-        </span>
-      ) : null}
+      <StreamGap />
     </span>
   );
+}
+
+/** The dropped-frame count alone, for a header that states liveness in its own words. */
+export function StreamGap() {
+  const gaps = useLiveStore((s) => s.gaps);
+  return gaps > 0 ? (
+    <span
+      className="text-xs text-muted"
+      title="The server dropped frames because this page fell behind. Nothing was interpolated."
+      style={{ fontVariantNumeric: "tabular-nums" }}
+    >
+      Stream gap ×{gaps}
+    </span>
+  ) : null;
 }

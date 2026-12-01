@@ -6,7 +6,7 @@
  *
  * A destination is listed only once its page exists (ADR-0092 rule 8), so the
  * design's Alerts and Evidence items wait for their pages. A station in the
- * tree selects it and opens the Command Centre on it.
+ * tree selects it in place on the Command Centre, and opens its own page anywhere else.
  */
 import Link from "next/link";
 import type { StationSummary } from "@/lib/api/client";
@@ -50,7 +50,7 @@ export function Sidebar({ current, stations, selected }: Props) {
           {stations.map((s) => (
             <li key={s.id}>
               <Link
-                href="/"
+                href={current === "/" ? "/" : `/stations/${encodeURIComponent(s.id)}`}
                 onClick={() => select(s.id)}
                 aria-current={s.id === selected ? "true" : undefined}
                 className={`block truncate whitespace-nowrap py-1.5 text-sm ${s.id === selected ? "text-selection" : "text-soft hover:text-text"}`}
