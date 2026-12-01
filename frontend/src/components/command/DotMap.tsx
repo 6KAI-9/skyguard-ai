@@ -26,6 +26,16 @@ const { project } = createProjection(WIDTH, HEIGHT);
 const LAND = landDots(project);
 const OUTLINE = outlinePath(INDIA_OUTLINE.geometry, project);
 
+/** The view is fitted to the land itself, not the generous extent, so India fills its frame. */
+const PAD = 34;
+const VIEW = (() => {
+  const xs = LAND.map((d) => d.x);
+  const ys = LAND.map((d) => d.y);
+  const x = Math.min(...xs) - PAD;
+  const y = Math.min(...ys) - PAD;
+  return { x, y, w: Math.max(...xs) + PAD - x, h: Math.max(...ys) + PAD - y };
+})();
+
 /** Orb radius and dot count by state, in viewBox units. Chosen sizes, not measurements. */
 const ORB: Record<StationState, { r: number; n: number }> = {
   normal: { r: 15, n: 48 },
@@ -51,7 +61,7 @@ export function DotMap({ stations, latest, selected, onSelect }: Props) {
 
   return (
     <div className="relative h-full w-full">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-full w-full" preserveAspectRatio="xMidYMid meet">
+      <svg viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} className="h-full w-full" preserveAspectRatio="xMidYMid meet">
         <path data-outline d={OUTLINE} fill="none" stroke="var(--sg-rule)" strokeWidth={0.6} />
         <g aria-hidden="true" fill="var(--sg-map-dot)" fillOpacity={0.72}>
           {LAND.map((d, i) => (
@@ -69,7 +79,7 @@ export function DotMap({ stations, latest, selected, onSelect }: Props) {
               select();
             }
           };
-          const leftLabel = x > WIDTH * 0.62;
+          const leftLabel = labelGoesLeft(s, stations);
           return (
             <g
               key={s.id}
@@ -162,10 +172,25 @@ function Orb({ x, y, state }: { x: number; y: number; state: StationState | null
   );
 }
 
+/**
+ * A label goes left of its orb near the east edge, or when another station sits
+ * just to its right on the same line — otherwise neighbours' labels collide
+ * (Bangalore and Madras are a label's width apart).
+ */
+function labelGoesLeft(s: StationSummary, all: readonly StationSummary[]): boolean {
+  const [x, y] = project(s.longitude, s.latitude);
+  if (x > VIEW.x + VIEW.w * 0.62) return true;
+  return all.some((o) => {
+    if (o.id === s.id) return false;
+    const [ox, oy] = project(o.longitude, o.latitude);
+    return ox > x && ox - x < HIT_LABEL + 10 && Math.abs(oy - y) < 24;
+  });
+}
+
 /** Beside the station, flipped to its left past the map's middle so it stays in frame. */
 function cardPosition(x: number, y: number) {
-  const left = (x / WIDTH) * 100;
-  const top = Math.min(Math.max((y / HEIGHT) * 100, 4), 70);
+  const left = ((x - VIEW.x) / VIEW.w) * 100;
+  const top = Math.min(Math.max(((y - VIEW.y) / VIEW.h) * 100, 4), 70);
   return left > 55
     ? { right: `${100 - left + 4}%`, top: `${top}%` }
     : { left: `${left + 4}%`, top: `${top}%` };

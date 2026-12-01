@@ -11,12 +11,13 @@
 import Link from "next/link";
 import type { StationSummary } from "@/lib/api/client";
 import { useSelection } from "@/lib/state/selection";
+import { NavIcon, type IconName } from "@/components/ui/NavIcon";
 
-const PAGES = [
-  { href: "/", label: "Command Centre" },
-  { href: "/health", label: "Sensor health" },
-  { href: "/faultlab", label: "FaultLab" },
-] as const;
+const PAGES: readonly { href: "/" | "/health" | "/faultlab"; label: string; icon: IconName }[] = [
+  { href: "/", label: "Command Centre", icon: "home" },
+  { href: "/health", label: "Sensor health", icon: "pulse" },
+  { href: "/faultlab", label: "FaultLab", icon: "flask" },
+];
 
 export type SidebarPage = (typeof PAGES)[number]["href"] | null;
 
@@ -38,9 +39,13 @@ export function Sidebar({ current, stations, selected }: Props) {
       </Link>
       <nav aria-label="Pages" className="flex flex-1 flex-col gap-1 overflow-y-auto">
         <Link href="/" aria-current={current === "/" ? "page" : undefined} className={link("/", current === "/")}>
+          <NavIcon name="home" />
           Command Centre
         </Link>
-        <p className="px-3 pt-2 text-[15px] text-soft">Stations</p>
+        <p className="flex items-center gap-3 px-3 pt-2 text-[15px] text-soft">
+          <NavIcon name="folder" />
+          Stations
+        </p>
         <ul aria-label="Stations" className="ml-5 border-l border-rule pl-3">
           {stations.map((s) => (
             <li key={s.id}>
@@ -48,20 +53,22 @@ export function Sidebar({ current, stations, selected }: Props) {
                 href="/"
                 onClick={() => select(s.id)}
                 aria-current={s.id === selected ? "true" : undefined}
-                className={`block py-1.5 text-sm ${s.id === selected ? "text-selection" : "text-soft hover:text-text"}`}
+                className={`block truncate whitespace-nowrap py-1.5 text-sm ${s.id === selected ? "text-selection" : "text-soft hover:text-text"}`}
               >
                 {s.id} <span className={s.id === selected ? "" : "text-muted"}>{city(s.name)}</span>
               </Link>
             </li>
           ))}
         </ul>
-        {PAGES.slice(1).map(({ href, label }) => (
+        {PAGES.slice(1).map(({ href, label, icon }) => (
           <Link key={href} href={href} aria-current={current === href ? "page" : undefined} className={link(href, current === href)}>
+            <NavIcon name={icon} />
             {label}
           </Link>
         ))}
         <Link href="/faultlab" className={`${link("/faultlab", false)} mt-2`}>
-          <span aria-hidden="true">+</span> Inject a fault
+          <NavIcon name="plus" />
+          Inject a fault
         </Link>
       </nav>
       <div className="flex items-center gap-3 px-1 pt-4 text-[15px] text-text">

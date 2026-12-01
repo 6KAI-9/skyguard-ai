@@ -6985,3 +6985,40 @@ inspector, the app's own type).
 3. **The design is frozen.** Further visual changes to the Command Centre need a new ADR; the pilot
    review gate in ADR-0092 is closed by this decision, so the shell may proceed to the other pages
    in the same visual language.
+
+---
+
+## ADR-0094 — building the locked Command Centre: what the mock did not decide
+
+**Date:** 2026-12-01
+
+**Status:** Accepted (implementation). The plan is `docs/plans/2026-12-01-command-centre-final.md`.
+
+**Context.** ADR-0093 locked `docs/design/command-centre-final.html`. A static mock leaves some
+things open that a live console must answer, and shows some controls whose features do not exist.
+
+**Decision.**
+
+1. **Watch and suspicious hues.** The mock shows only normal and critical stations. Watch is amber
+   `#E8B04B` and suspicious orange `#F07A3C`: the ramp runs from green towards crimson and stays
+   clear of the violet selection and the ice accent (`test_frontend_palette.py` asserts the two are
+   distinct from every hue the design already gives a meaning to).
+2. **Controls without a feature are left out, not drawn dead.** ADR-0092 rule 8 stands: the
+   sidebar lists Command Centre, the station tree, Sensor health, FaultLab and "Inject a fault";
+   the mock's Alerts and Evidence items wait for their pages. The header's search, presenter,
+   export and overflow buttons and the inspector's "Compare" wait for their features.
+3. **Default selection** is the most severe station (ties to the lower id), else
+   `NARRATIVE_STATION`. An operator's choice from the map, the tree or the station table holds
+   until they change it.
+4. **The coherence card plots the verdicts the stream has delivered** (temperature against the
+   derived dew point, up to the live store's capacity), with the saturation line Td = T drawn as
+   the edge of the physically possible. Nothing is fetched or recomputed for it.
+5. **"Last 30 days" ends at the station's last report**, not the wall clock, because the demo
+   replays a recorded year; a lit block takes the hue of the most severe alert raised in it, and
+   the count says "at least" when the alert list was cut short by paging.
+6. **India stays credited (ADR-0087)** under the dot field: a faint outline path and the Natural
+   Earth line. The view is fitted to the land, not to `INDIA_EXTENT`, so the country fills its
+   frame.
+7. **`CountTiles` is retired.** Its guarantee — an unassessed station is never counted as normal —
+   is asserted by `situation.test.ts` and the Command Centre page test. The other pages keep
+   `AppHeader` until the shell reaches them.

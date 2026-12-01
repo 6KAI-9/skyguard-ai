@@ -4,7 +4,7 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
-**Console redesign (branch `ui-command-centre`, 2026-12-01):** the Command Centre design is **locked** — `docs/design/command-centre-final.html` (ADR-0093). Next: implement it in `frontend/`, then carry the same language to the other pages. P10 (freeze, deck, rehearsals) follows.
+**Console redesign (branch `ui-command-centre`, 2026-12-01):** the Command Centre design is **locked** — `docs/design/command-centre-final.html` (ADR-0093) — and **built** (plan `docs/plans/2026-12-01-command-centre-final.md`, decisions ADR-0094): sidebar, dotted India hero with selectable station orbs, coherence scatter, anomaly score, latest-verdict strip, recent alerts, selected-station inspector, evidence card, Map/Data toggle. Frontend unit tests, lint, typecheck and `next build` green; `npx playwright test` (both smoke specs, live backend) exit 0. `make docker-build` not re-run (Docker engine stopped). Next: carry the shell to Sensor Health, FaultLab, Station Detail and Alert Investigation; then Alerts and Evidence pages (which return those sidebar items). P10 (freeze, deck, rehearsals) follows.
 
 **P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **COMPLETE — 9 of 9 items, tagged
 `phase-9-green`.** Phase gate (2026-09-26), from a fresh `git clone` of `7e14b02`:

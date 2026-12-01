@@ -7,11 +7,11 @@ import type { InferenceVerdict } from "@/lib/api/client";
 import { shownChannels } from "@/lib/format/channels";
 import { CHANNEL_SHORT } from "@/lib/format/labels";
 
-const W = 260;
-const H = 150;
+const W = 300;
+const H = 132;
 const CX = W / 2;
 const CY = H / 2 + 4;
-const R = 46;
+const R = 40;
 
 export function EvidenceRadar({ verdict }: { verdict: InferenceVerdict | null }) {
   if (!verdict) return <p className="py-6 text-sm text-muted">Waiting for the next reading</p>;
@@ -23,7 +23,7 @@ export function EvidenceRadar({ verdict }: { verdict: InferenceVerdict | null })
   const shape = axes.map((c, i) => at(i, Math.min(Math.max(verdict.anomaly.evidence[c] ?? 0, 0), 1)).join(",")).join(" ");
   const frame = axes.map((_, i) => at(i, 1).join(",")).join(" ");
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Evidence by channel">
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label="Evidence by channel">
       <polygon points={frame} fill="none" stroke="var(--sg-rule-strong)" />
       {axes.map((_, i) => {
         const [x, y] = at(i, 1);
@@ -31,7 +31,7 @@ export function EvidenceRadar({ verdict }: { verdict: InferenceVerdict | null })
       })}
       <polygon points={shape} fill="color-mix(in srgb, var(--sg-accent) 35%, transparent)" stroke="var(--sg-accent)" />
       {axes.map((c, i) => {
-        const [x, y] = at(i, 1.32);
+        const [x, y] = at(i, 1.25);
         const anchor = Math.abs(x - CX) < 4 ? "middle" : x > CX ? "start" : "end";
         return (
           <text key={c} data-testid="radar-axis" x={x} y={y + 3} fontSize={10.5} textAnchor={anchor} fill="var(--sg-soft)">

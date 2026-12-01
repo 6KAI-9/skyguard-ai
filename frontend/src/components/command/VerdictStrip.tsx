@@ -12,12 +12,12 @@ import { toStationState } from "@/lib/state/severity";
 export function VerdictStrip({ stationId, verdict }: { stationId: string; verdict: InferenceVerdict | null }) {
   return (
     <section aria-label="Latest verdict" className="flex items-center gap-6 border-y border-rule px-6 py-5">
-      <div className="w-40 shrink-0">
+      <div className="w-36 shrink-0">
         <p className="text-[15px] text-text">Latest verdict</p>
         <p className="text-sm text-muted">{stationId} · live</p>
       </div>
       {verdict ? (
-        <ol className="grid flex-1 grid-cols-6 gap-4">
+        <ol className="grid flex-1 grid-cols-6 gap-3">
           {stages(verdict).map((stage) => (
             <Cell key={stage.key} stage={stage} flagColour={stateColour(toStationState(verdict.anomaly.severity))} />
           ))}
@@ -42,7 +42,7 @@ function Cell({ stage, flagColour }: { stage: Stage; flagColour: string }) {
         />
         {stage.label}
       </div>
-      <div className="mt-1 text-[15px] text-text">{stage.result}</div>
+      <div className="mt-1 whitespace-nowrap text-[15px] text-text">{stage.result}</div>
     </li>
   );
 }
