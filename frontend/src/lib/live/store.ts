@@ -29,6 +29,8 @@ export type LiveFrame = {
 type LiveState = {
   connected: boolean;
   lastSequence: number | null;
+  /** Wall-clock milliseconds when the last frame of any kind arrived: the header's "updated". */
+  lastFrameAt: number | null;
   gaps: number;
   verdicts: readonly InferenceVerdict[];
   alerts: readonly AlertSummary[];
@@ -43,6 +45,7 @@ const alertBuffer = createRingBuffer<AlertSummary>(ALERT_CAPACITY);
 export const useLiveStore = create<LiveState>((set, get) => ({
   connected: false,
   lastSequence: null,
+  lastFrameAt: null,
   gaps: 0,
   verdicts: [],
   alerts: [],
@@ -57,6 +60,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
     set({
       lastSequence: frame.sequence,
+      lastFrameAt: Date.now(),
       gaps: get().gaps + (missed ? 1 : 0),
       verdicts: verdictBuffer.items(),
       alerts: alertBuffer.items(),
@@ -73,6 +77,25 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   reset() {
     verdictBuffer.clear();
     alertBuffer.clear();
-    set({ connected: false, lastSequence: null, gaps: 0, verdicts: [], alerts: [] });
+    set({ connected: false, lastSequence: null, lastFrameAt: null, gaps: 0, verdicts: [], alerts: [] });
   },
 }));
+
+/**
+ * The newest verdict for one station, by its own timestamp rather than arrival
+ * order, or null when the stream has not reached the station yet.
+ */
+export function latestVerdict(
+  verdicts: readonly InferenceVerdict[],
+  stationId: string,
+): InferenceVerdict | null {
+  let newest: InferenceVerdict | null = null;
+  for (const v of verdicts) {
+    if (v.station_id === stationId && (!newest || v.timestamp > newest.timestamp)) newest = v;
+  }
+  return newest;
+}
+
+export function useLatestVerdict(stationId: string): InferenceVerdict | null {
+  return useLiveStore((state) => latestVerdict(state.verdicts, stationId));
+}

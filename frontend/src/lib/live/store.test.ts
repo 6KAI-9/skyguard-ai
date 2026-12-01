@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useLiveStore, type LiveFrame } from "./store";
+import { verdict } from "@/lib/testing/fixtures";
+import { latestVerdict, useLiveStore, type LiveFrame } from "./store";
 
 const verdictFrame = (sequence: number): LiveFrame => ({
   kind: "verdict",
@@ -46,5 +47,28 @@ describe("useLiveStore", () => {
     const before = useLiveStore.getState().verdicts;
     useLiveStore.getState().ingest(verdictFrame(1));
     expect(useLiveStore.getState().verdicts).not.toBe(before);
+  });
+});
+
+describe("latestVerdict", () => {
+  it("returns the newest verdict for the station by timestamp, not arrival", () => {
+    const newer = verdict({ station_id: "AWS-004", timestamp: "2024-02-17T10:00:00Z" });
+    const older = verdict({ station_id: "AWS-004", timestamp: "2024-02-17T09:00:00Z" });
+    const other = verdict({ station_id: "AWS-001", timestamp: "2024-02-17T11:00:00Z" });
+    expect(latestVerdict([newer, older, other], "AWS-004")).toBe(newer);
+  });
+
+  it("is null for a station the stream has not reached yet", () => {
+    expect(latestVerdict([verdict({ station_id: "AWS-001" })], "AWS-004")).toBeNull();
+  });
+});
+
+describe("lastFrameAt", () => {
+  beforeEach(() => useLiveStore.getState().reset());
+
+  it("is null before any frame and set when one arrives", () => {
+    expect(useLiveStore.getState().lastFrameAt).toBeNull();
+    useLiveStore.getState().ingest({ kind: "heartbeat", sequence: 0 });
+    expect(useLiveStore.getState().lastFrameAt).not.toBeNull();
   });
 });
