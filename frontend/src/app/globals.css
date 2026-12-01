@@ -16,6 +16,9 @@
   --color-rule-strong: var(--sg-rule-strong);
   --color-text: var(--sg-text);
   --color-muted: var(--sg-muted);
+  --color-soft: var(--sg-soft);
+  --color-selection: var(--sg-selection);
+  --color-map-dot: var(--sg-map-dot);
   --color-accent: var(--sg-accent);
   --color-accent-hover: var(--sg-accent-hover);
   --color-state-normal: var(--sg-state-normal);

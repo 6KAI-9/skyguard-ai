@@ -2,47 +2,53 @@
  * The only file in this application where a colour literal appears
  * (backend/tests/unit/test_frontend_offline.py enforces it).
  *
- * ROADMAP section 15.4: an operations console for meteorologists, dense and calm,
- * legible at three metres, with colour reserved almost entirely for state.
- * The Apple "midnight endurance instrument" system supplies the surface ladder
- * and the elevation rule; four carve-outs are recorded in the spec, section 2.
+ * ADR-0093: the palette of the locked Command Centre design,
+ * docs/design/command-centre-final.html. Token names are the ones every page
+ * already reads, so the whole console takes the palette from this file alone.
  *
- * The rule this file exists to make enforceable: the state ramp is the ONLY
- * saturated ink on screen. Chrome is achromatic plus one blue accent, and blue
- * can never be mistaken for a station state.
+ * Rules the values serve: colour belongs to data (station state, the selection,
+ * the one accent); chrome is a near-black ladder; state is always named in
+ * words beside its colour, never by colour alone.
  */
 :root {
-  /* Surfaces — a ladder, not a gradient. Elevation is value, never light. */
-  --sg-canvas: #111111;
-  --sg-stage: #000000;
-  --sg-surface: #1a1a1c;
-  --sg-control: #333336;
+  /* Surfaces — a near-black ladder. */
+  --sg-canvas: #0f0f11;
+  --sg-stage: #0a0a0c;
+  --sg-surface: #1b1b1e;
+  --sg-control: #2a2a2e;
 
-  /* Rules do the work shadows would. No box-shadow on cards, ever. */
-  --sg-rule: #2a2a2e;
-  --sg-rule-strong: #6e6e73;
+  /* Rules */
+  --sg-rule: #1e1e22;
+  --sg-rule-strong: #3a3a40;
 
   /* Type */
-  --sg-text: #f5f5f7;
-  --sg-muted: #86868b;
-  --sg-on-light: #1d1d1f;
+  --sg-text: #f2f2f2;
+  --sg-soft: #b5b5ba;
+  --sg-muted: #8b8b90;
+  --sg-on-light: #0f0f11;
 
-  /* The single accent: focus, links, active state, the INJECT control.
-     Blue sits nowhere near the state ramp, so it is never read as status. */
-  --sg-accent: #0066cc;
-  --sg-accent-hover: #0071e3;
+  /* The single UI accent: focus, links, data that is not a state (scatter, score bar). */
+  --sg-accent: #5db8f2;
+  --sg-accent-hover: #8fcff7;
 
-  /* THE STATE RAMP — the only saturated ink in the application. */
-  --sg-state-normal: #34d399;
-  --sg-state-watch: #fbbf24;
-  --sg-state-suspicious: #fb923c;
-  --sg-state-critical: #f87171;
+  /* The selected station: its frame on the map, its row in the station tree, the primary action. */
+  --sg-selection: #8b6cf6;
+
+  /* THE STATE RAMP. Watch and suspicious are not in the mock; ADR-0094 extends
+     its ramp towards crimson, away from the violet selection and the ice accent. */
+  --sg-state-normal: #43d18b;
+  --sg-state-watch: #e8b04b;
+  --sg-state-suspicious: #f07a3c;
+  --sg-state-critical: #e5195e;
 
   /* "Never assessed" is a value, not an absence. It must not read as healthy. */
-  --sg-state-unknown: #4a4a4f;
+  --sg-state-unknown: #55555c;
 
-  /* Radius — cards and media tiles share one value; controls are pills. */
-  --sg-radius-card: 28px;
+  /* The land dots of the hero map. */
+  --sg-map-dot: #7a7a85;
+
+  /* Radius — cards, controls, chips. */
+  --sg-radius-card: 16px;
   --sg-radius-control: 980px;
-  --sg-radius-badge: 5px;
+  --sg-radius-badge: 6px;
 }
