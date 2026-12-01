@@ -4,6 +4,8 @@ Updated after every green gate. If this file doesn't fully describe where the bu
 
 ## Current phase
 
+**Console redesign (branch `ui-command-centre`, 2026-12-01):** the Command Centre design is **locked** — `docs/design/command-centre-final.html` (ADR-0093). Next: implement it in `frontend/`, then carry the same language to the other pages. P10 (freeze, deck, rehearsals) follows.
+
 **P9 · Benchmark + package** (ROADMAP.md §17.2's P9 row) is **COMPLETE — 9 of 9 items, tagged
 `phase-9-green`.** Phase gate (2026-09-26), from a fresh `git clone` of `7e14b02`:
 `docker compose up --build --wait` exit 0, `/health` 200, readiness `"ready": true` (9 stations,
