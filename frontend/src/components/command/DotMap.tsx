@@ -34,6 +34,9 @@ const ORB: Record<StationState, { r: number; n: number }> = {
   critical: { r: 22, n: 84 },
 };
 const FRAME = 26;
+/** Hit-area extents in viewBox units: orb radius plus margin, and orb plus label. */
+const HIT_ORB = 28;
+const HIT_LABEL = 84;
 
 type Props = {
   stations: readonly StationSummary[];
@@ -82,6 +85,15 @@ export function DotMap({ stations, latest, selected, onSelect }: Props) {
               onFocus={() => setHovered(s.id)}
               onBlur={() => setHovered((h) => (h === s.id ? null : h))}
             >
+              {/* One hit area over the orb and its label: a click anywhere on the
+                  station, including the gap between them, selects it. */}
+              <rect
+                x={leftLabel ? x - HIT_LABEL : x - HIT_ORB}
+                y={y - HIT_ORB}
+                width={HIT_LABEL + HIT_ORB}
+                height={HIT_ORB * 2}
+                fill="transparent"
+              />
               <Orb x={x} y={y} state={state} />
               {isSelected ? (
                 <rect
@@ -110,7 +122,7 @@ export function DotMap({ stations, latest, selected, onSelect }: Props) {
       </svg>
       {hoveredStation ? (
         <div
-          className="absolute z-10"
+          className="pointer-events-none absolute z-10"
           style={cardPosition(...project(hoveredStation.longitude, hoveredStation.latitude))}
         >
           <StationCard station={hoveredStation} verdict={latest[hoveredStation.id] ?? null} />

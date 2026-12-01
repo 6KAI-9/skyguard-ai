@@ -65,3 +65,13 @@ describe("DotMap", () => {
     expect(within(empty).queryByText(/°C/)).toBeNull();
   });
 });
+
+describe("DotMap hit area", () => {
+  it("covers the gap between a station's orb and its label", () => {
+    render(<DotMap stations={stations} latest={latest} selected="AWS-004" onSelect={vi.fn()} />);
+    const button = screen.getByRole("button", { name: /AWS-004/ });
+    const hit = button.querySelector("rect[fill='transparent']");
+    expect(hit).not.toBeNull();
+    expect(Number(hit?.getAttribute("width"))).toBeGreaterThan(80);
+  });
+});
