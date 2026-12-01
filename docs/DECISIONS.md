@@ -6955,3 +6955,33 @@ or marker navigation are replaced by tests that pin the same user-facing guarant
 components — an unassessed station never counted or drawn as healthy, every station reachable, the
 state named in words — never dropped. The Command Centre is built first and reviewed by the human
 before the shell reaches the other pages.
+
+---
+
+## ADR-0093 — the Command Centre design is locked: `docs/design/command-centre-final.html`
+
+**Date:** 2026-12-01
+
+**Status:** Accepted. Human decision (2026-12-01): the current design is final.
+
+**Context.** ADR-0092 opened the console redesign and required the Command Centre to be built
+first and reviewed by the human before the shell reached the other pages. Nine mocks followed
+(`docs/design/command-centre-mock-1.html` … `-9.html`), each iterating on the previous one, and
+then `command-centre-final.html`, which consolidates mock 9 (mock 2's map, the decluttered
+inspector, the app's own type).
+
+**Decision.**
+
+1. **`docs/design/command-centre-final.html` is the approved Command Centre design.** It is the
+   reference the frontend implementation is built against and reviewed against. Mocks 1–9 are kept
+   as history only; nothing is built from them.
+2. **Where the final mock and ADR-0092 differ, the final mock wins.** In particular its tokens
+   replace palette A: base `#0F0F11`, line `#1E1E22`, card `#1B1B1E`, chip `#2A2A2E`, text
+   `#F2F2F2`, muted `#8B8B90`, soft `#B5B5BA`, accent ice `#5DB8F2`, normal `#43D18B` green,
+   selection `#8B6CF6` violet, critical `#E5195E` crimson; Inter is the UI face. Colour literals
+   stay confined to `tokens.css`. ADR-0092's rules that the mock does not contradict — light
+   originates in data, state always named in words, numbers appear after their ring, the user-facing
+   guarantees carried from P8 — stand.
+3. **The design is frozen.** Further visual changes to the Command Centre need a new ADR; the pilot
+   review gate in ADR-0092 is closed by this decision, so the shell may proceed to the other pages
+   in the same visual language.
