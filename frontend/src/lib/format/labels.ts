@@ -79,3 +79,29 @@ export const VARIABLE_UNIT: Record<Schemas["Variable"], string> = {
   pressure: "hPa",
   humidity: "%",
 };
+
+/** The three variables as a meteorologist abbreviates them in a tight cell. */
+export const VARIABLE_SHORT: Record<Schemas["Variable"], string> = {
+  temperature: "T",
+  pressure: "P",
+  humidity: "RH",
+};
+
+/** Channel names short enough for a radar axis or a strip cell. */
+export const CHANNEL_SHORT: Record<Schemas["EvidenceChannel"], string> = {
+  statistical: "Statistical",
+  isolation: "Isolation",
+  temporal: "Temporal",
+  coherence: "Coherence",
+  persistence: "Persistence",
+  reanalysis: "ERA5",
+};
+
+/** Layer-0 QC codes (backend `QCFlag`) in words. */
+export const QC_LABEL: Record<Schemas["QCFlag"], string> = {
+  0: "good",
+  1: "inconsistent",
+  2: "doubtful",
+  3: "erroneous",
+  9: "missing",
+};
