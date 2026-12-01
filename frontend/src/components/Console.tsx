@@ -2,6 +2,8 @@
 
 /**
  * The console shell: the cold open over the Command Centre, then the console.
+ * The Command Centre carries its own sidebar (ADR-0093); the other pages keep
+ * `AppHeader` until the shell reaches them.
  *
  * The Command Centre mounts immediately beneath the entrance, so its reads and
  * the socket start at once and the entrance hides load time rather than adding
@@ -9,7 +11,6 @@
  */
 import { AnimatePresence } from "motion/react";
 import { useState } from "react";
-import { AppHeader } from "./AppHeader";
 import { ColdOpen } from "./ColdOpen";
 import { CommandCentre } from "./CommandCentre";
 
@@ -27,7 +28,6 @@ export function Console() {
   };
   return (
     <>
-      <AppHeader current="/" />
       <CommandCentre entered={!opening} />
       <AnimatePresence>{opening ? <ColdOpen onDone={done} /> : null}</AnimatePresence>
     </>

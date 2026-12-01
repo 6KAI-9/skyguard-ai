@@ -6,8 +6,10 @@
  * network with no stations, which is a different and false statement.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLiveStore } from "@/lib/live/store";
+import { useSelection } from "@/lib/state/selection";
 import { ColdOpen } from "./ColdOpen";
 import { CommandCentre } from "./CommandCentre";
 
@@ -57,72 +59,83 @@ describe("ColdOpen", () => {
   });
 });
 
+const STATIONS = [
+  { id: "AWS-001", name: "New Delhi / Palam", latitude: 28.56, longitude: 77.11, elevation_m: 233, status: "NORMAL", health: 90, trust: 85 },
+  { id: "AWS-004", name: "Calcutta / Dum Dum", latitude: 22.65, longitude: 88.45, elevation_m: 6, status: "CRITICAL", health: 98, trust: 61 },
+  { id: "AWS-009", name: "Ahmadabad", latitude: 23.07, longitude: 72.63, elevation_m: 55, status: null },
+];
+
+function api(stations: unknown[] = STATIONS) {
+  return vi.fn((url: string) => {
+    const path = new URL(url, "http://x").pathname;
+    const body = path.endsWith("/stations")
+      ? { stations }
+      : path.endsWith("/history")
+        ? { station_id: "AWS-004", start: "", end: "", interval_seconds: 3600, downsampled_from: 0, points: [] }
+        : { alerts: [], total: 0 };
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+  });
+}
+
+function mount() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CommandCentre />
+    </QueryClientProvider>,
+  );
+}
+
 describe("CommandCentre", () => {
+  beforeEach(() => {
+    useSelection.setState({ stationId: null });
+    useLiveStore.getState().reset();
+  });
+
   it("says the backend is unreachable rather than showing zero stations", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <CommandCentre />
-      </QueryClientProvider>,
-    );
+    mount();
     expect((await screen.findAllByText(/backend unreachable/i)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("group", { name: /normal/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /AWS-00/ })).not.toBeInTheDocument();
   });
 
   it("recovers by itself once the backend comes back, as its retrying message promises", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let up = false;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => {
-        if (!up) return Promise.reject(new TypeError("Failed to fetch"));
-        const body = url.endsWith("/stations") ? { stations: [] } : { alerts: [], total: 0 };
-        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-      }),
-    );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <CommandCentre />
-      </QueryClientProvider>,
-    );
+    const live = api();
+    vi.stubGlobal("fetch", vi.fn((url: string) => (up ? live(url) : Promise.reject(new TypeError("Failed to fetch")))));
+    mount();
     expect((await screen.findAllByText(/backend unreachable/i)).length).toBeGreaterThan(0);
     up = true;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6_000);
     });
-    expect(await screen.findByText(/no active alerts/i)).toBeInTheDocument();
+    expect(await screen.findByText("No alerts raised")).toBeInTheDocument();
   });
 
-  it("shows the network once the reads land", async () => {
-    const body = (path: string) =>
-      path.endsWith("/stations")
-        ? {
-            stations: [
-              {
-                id: "AWS-001",
-                name: "New Delhi / Palam",
-                latitude: 28.6,
-                longitude: 77.1,
-                elevation_m: 220,
-                status: null,
-              },
-            ],
-          }
-        : { alerts: [], total: 0 };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(body(url)), { status: 200 }))),
-    );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <CommandCentre />
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByRole("row", { name: /AWS-001/ })).toBeInTheDocument();
-    expect(screen.getByText(/no active alerts/i)).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: /never assessed/i })).toHaveTextContent("1");
+  it("shows the network, summarised in words, once the reads land", async () => {
+    vi.stubGlobal("fetch", api());
+    mount();
+    expect(await screen.findByRole("button", { name: "AWS-009 Ahmadabad, never assessed" })).toBeInTheDocument();
+    expect(screen.getByText(/^3 stations · 1 normal, 1 critical, 1 not yet assessed · /)).toBeInTheDocument();
+  });
+
+  it("opens on the most severe station and follows the operator's choice", async () => {
+    vi.stubGlobal("fetch", api());
+    mount();
+    const inspector = await screen.findByRole("region", { name: "Selected station" });
+    expect(within(inspector).getByText("AWS-004 · Calcutta / Dum Dum")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^AWS-001 New Delhi/ }));
+    expect(within(screen.getByRole("region", { name: "Selected station" })).getByText("AWS-001 · New Delhi / Palam")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for the next reading from AWS-001", { selector: "section[aria-label='Latest verdict'] p" })).toBeInTheDocument();
+  });
+
+  it("switches the hero between the map and the station table", async () => {
+    vi.stubGlobal("fetch", api());
+    mount();
+    await screen.findByRole("button", { name: /AWS-004 Calcutta/ });
+    fireEvent.click(screen.getByRole("button", { name: "Data" }));
+    expect(screen.getByRole("row", { name: /AWS-004/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Data" })).toHaveAttribute("aria-pressed", "true");
   });
 });

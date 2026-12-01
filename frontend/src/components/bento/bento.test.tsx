@@ -8,7 +8,6 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useLiveStore } from "@/lib/live/store";
 import { AlertStream, AlertTally } from "./AlertStream";
-import { CountTiles } from "./CountTiles";
 import { LiveStatus } from "./LiveStatus";
 import { StationGrid } from "./StationGrid";
 
@@ -80,20 +79,6 @@ describe("StationGrid", () => {
   it("links each station to its page", () => {
     render(<StationGrid stations={[station({})]} />);
     expect(screen.getByRole("link", { name: "AWS-001" })).toHaveAttribute("href", "/stations/AWS-001");
-  });
-});
-
-describe("CountTiles", () => {
-  it("counts by state and keeps unassessed separate from healthy", () => {
-    render(
-      <CountTiles
-        stations={[station({ status: "NORMAL" }), station({ status: null }), station({ status: "CRITICAL" })]}
-      />,
-    );
-    expect(screen.getByRole("group", { name: /^normal/i })).toHaveTextContent("1");
-    expect(screen.getByRole("group", { name: /never assessed/i })).toHaveTextContent("1");
-    expect(screen.getByRole("group", { name: /critical/i })).toHaveTextContent("1");
-    expect(screen.getByRole("group", { name: /watch/i })).toHaveTextContent("0");
   });
 });
 

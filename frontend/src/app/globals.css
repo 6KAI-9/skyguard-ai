@@ -17,6 +17,7 @@
   --color-text: var(--sg-text);
   --color-muted: var(--sg-muted);
   --color-soft: var(--sg-soft);
+  --color-on-light: var(--sg-on-light);
   --color-selection: var(--sg-selection);
   --color-map-dot: var(--sg-map-dot);
   --color-accent: var(--sg-accent);
