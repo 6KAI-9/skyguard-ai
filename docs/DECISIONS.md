@@ -7022,3 +7022,29 @@ things open that a live console must answer, and shows some controls whose featu
 7. **`CountTiles` is retired.** Its guarantee — an unassessed station is never counted as normal —
    is asserted by `situation.test.ts` and the Command Centre page test. The other pages keep
    `AppHeader` until the shell reaches them.
+
+---
+
+## ADR-0095 — SIH is over: P10 is dropped, the project continues as a portfolio piece
+
+**Date:** 2026-12-01
+
+**Status:** Accepted. Human decision (2026-12-01).
+
+**Context.** ROADMAP §17.2's P10 ("Freeze") and its tooling rows (§17.2's skill table) exist for
+the SIH 2026 demo hall: a deck, three demo rehearsals, a backup video, a judge Q&A drill, a booth
+poster. The competition is over. The project's purpose is now a public, resume-grade repository.
+
+**Decision.**
+
+1. **P10 is dropped**: no feature freeze, no deck, no rehearsals, no backup video, no Q&A drill, no
+   booth poster or SIH submission document. Items elsewhere in ROADMAP.md or this log that are
+   owned "at P10" or due "before P10" are re-read as due before the work they describe is called
+   finished, not as competition deliverables.
+2. **What "done" means now** is what a reviewer of the public repository sees: the console
+   complete in the ADR-0093 design, `main` green under `make ci`, an honest README (with the
+   console's screenshots and the benchmark's generated numbers), and the existing limitations stated
+   plainly.
+3. **Everything else stands**: the execution loop, the forbidden actions, number provenance
+   (§14.6), the scope locks (§2) and the refusal list (§20.1). The SIH framing in the README and
+   ROADMAP remains as the project's history.
